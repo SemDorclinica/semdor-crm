@@ -1,0 +1,96 @@
+{
+  "model": "jev-1.13.0",
+  "phase": "after",
+  "domain": "workspace-ui",
+  "source_hashes": {
+    "wwwroot/workspace-tools.js": "8b2d1d33a82112a6a33a3a466f7da2f4b53c4581187272ae3b58a790d2b10f2e",
+    "wwwroot/app.js": "8aa3c44513cd28b82f4b232459de856f94f538a4fa2361f868135438442add2e",
+    "../../tests/workspace-tools.test.cjs": "665d29a9423aad77070dc70fed5debe1ab2975dbd3911f397521463426a5ac0a"
+  },
+  "questions": {
+    "readonly": "Abrir Meu dia, busca ou próximo da fila evita enviar mensagens, alterar agenda ou tomar posse automática de conversa?",
+    "scope": "Busca usa apenas dados recebidos nas listas autorizadas; Meu dia restringe retornos ao operador atual e exclui tarefas concluídas?",
+    "days": "Consultas e retornos até hoje usam o dia de Brasília e excluem consultas canceladas?",
+    "queue": "Próximo da fila respeita número e fila selecionados e ignora conversas encerradas, com responsável e a conversa atual?",
+    "escape": "Campos vindos dos registros são escapados na renderização HTML dos resultados e painel diário?",
+    "navigation": "Abrir resultado de conversa limpa filtros incompatíveis; busca permite teclado e lista limitada; filtros podem ser limpos em uma ação?",
+    "freshness": "Agenda mostra sincronização e aviso de dados antigos, sem afirmar que a consulta foi confirmada ou enviada?"
+  },
+  "answers": {
+    "readonly": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.41,
+      "probabilities": {
+        "incerto": 0.17,
+        "atende": 0.6,
+        "falha": 0.23
+      }
+    },
+    "scope": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.49,
+      "probabilities": {
+        "incerto": 0.22,
+        "atende": 0.66,
+        "falha": 0.12
+      }
+    },
+    "days": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.87,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.92,
+        "falha": 0.07
+      }
+    },
+    "queue": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.96,
+        "falha": 0.04
+      }
+    },
+    "escape": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.59,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.73,
+        "falha": 0.26
+      }
+    },
+    "navigation": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.94,
+        "falha": 0.06
+      }
+    },
+    "freshness": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.75,
+      "probabilities": {
+        "incerto": 0.13,
+        "atende": 0.84,
+        "falha": 0.03
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 7339,
+    "output_tokens": 278
+  },
+  "nota": "Revisão auxiliar; exige conferência e testes."
+}

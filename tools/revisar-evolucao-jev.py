@@ -66,6 +66,18 @@ DOMAINS['patient-context']=(['PatientContext.cs','AccessPolicy.cs','Program.cs',
  'tasks':'Preparar acompanhamento abre uma tarefa para revisão; as tarefas consultadas obedecem ao acesso por responsável e conversa?',
  'escape':'Os campos vindos da clínica são escapados antes de inserção HTML, e respostas assíncronas antigas não substituem o contexto de outra conversa?'
 })
+DOMAINS['workspace-ui']=(['wwwroot/workspace-tools.js','wwwroot/app.js','../../tests/workspace-tools.test.cjs'],{
+ 'readonly':'Abrir Meu dia, busca ou próximo da fila evita enviar mensagens, alterar agenda ou tomar posse automática de conversa?',
+ 'scope':'Busca usa apenas dados recebidos nas listas autorizadas; Meu dia restringe retornos ao operador atual e exclui tarefas concluídas?',
+ 'days':'Consultas e retornos até hoje usam o dia de Brasília e excluem consultas canceladas?',
+ 'queue':'Próximo da fila respeita número e fila selecionados e ignora conversas encerradas, com responsável e a conversa atual?',
+ 'escape':'Campos vindos dos registros são escapados na renderização HTML dos resultados e painel diário?',
+ 'navigation':'Abrir resultado de conversa limpa filtros incompatíveis; busca permite teclado e lista limitada; filtros podem ser limpos em uma ação?',
+ 'freshness':'Agenda mostra sincronização e aviso de dados antigos, sem afirmar que a consulta foi confirmada ou enviada?',
+ 'pending':'A fila de confirmação inclui pacientes avisados sem resposta, exclui cancelados/passados e permite abrir atendimento?',
+ 'integration':'A interface distingue retomar registro na clínica de reenviar lembrete, restringe remarcação e falhas à gestão e não oferece reenviar lembrete de resultado incerto?'
+})
+
 def main():
  p=argparse.ArgumentParser();p.add_argument('domain',choices=DOMAINS);p.add_argument('--phase',default='before');a=p.parse_args()
  values=dict(l.split('=',1) for l in (Path.home()/'.codex/secrets/clinica-typesafe.env').read_text(encoding='utf-8-sig').splitlines() if '=' in l and not l.startswith('#'))
@@ -77,7 +89,9 @@ def main():
   if not path.exists():continue
   code=path.read_text(encoding='utf-8');hashes[n]=hashlib.sha256(path.read_bytes()).hexdigest()
   if n.endswith('app.js'):
-   if a.domain=='patient-context':
+   if a.domain=='workspace-ui':
+    code=code[code.index('// Agenda work queue'):code.index('mountSettings();')]+'\n'+'\n'.join(l for l in code.splitlines() if any(x in l for x in ['function dueMatches','const $=','function api(','function refresh(','async function open(']))
+   elif a.domain=='patient-context':
     code=code[code.index('// Clinic context:'):code.index('// Service workflow:')]+'\n'+'\n'.join(l for l in code.splitlines() if any(x in l for x in ['function taskEditor','function api(','function refresh(','const esc=']))
    else:
     extra=code[code.index('// Service workflow:'):code.index('mountSettings();')] if '// Service workflow:' in code else ''

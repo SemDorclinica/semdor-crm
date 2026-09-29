@@ -1,0 +1,43 @@
+'use strict';
+// Operates only on records already authorized and returned by the server.
+((root) => {
+  const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const dayKey = value => {
+    const d = new Date(value);
+    if (!Number.isFinite(d.getTime())) return '';
+    const parts = new Intl.DateTimeFormat('en-CA', {timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d);
+    return ['year','month','day'].map(key => parts.find(p => p.type === key).value).join('-');
+  };
+  function search(records, query, limit = 30) {
+    const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
+    return records.map((record, order) => {
+      const label = normalize(record.label), text = normalize([record.label, record.detail, record.keywords].join(' '));
+      const match = terms.every(term => text.includes(term));
+      return {record, order, match, score:label === normalize(query).trim() ? 0 : label.startsWith(terms.join(' ')) ? 1 : 2};
+    }).filter(r => r.match && (terms.length || r.record.kind === 'page'))
+      .sort((a,b) => a.score - b.score || a.order - b.order).slice(0,limit).map(r => r.record);
+  }
+  function daySummary({conversations = [], tasks = [], appointments = [], agentId, now = Date.now()}) {
+    const today = dayKey(now), mine = tasks.filter(t => !t.done && t.agentId === agentId);
+    const due = mine.filter(t => dayKey(t.dueAt) && dayKey(t.dueAt) <= today).sort((a,b) => new Date(a.dueAt)-new Date(b.dueAt));
+    const waiting = conversations.filter(c => !c.closed && c.waitingSince && Number.isFinite(Date.parse(c.waitingSince)))
+      .sort((a,b) => Date.parse(a.waitingSince)-Date.parse(b.waitingSince));
+    return {due, overdue:due.filter(t => Date.parse(t.dueAt) < now).length, waiting,
+      appointments:appointments.filter(a => a.status === 'scheduled' && dayKey(a.startsAt) === today).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt)),
+      mine:conversations.filter(c => !c.closed && c.agentId === agentId).length};
+  }
+  function nextUnassigned(conversations, {currentId,queue='',sender=''} = {}) {
+    return conversations.filter(c => !c.closed && !c.agentId && c.id !== currentId && (!queue || c.queue === queue) && (!sender || c.sender === sender))
+      .sort((a,b) => (Date.parse(a.waitingSince || a.lastIncoming) || Infinity) - (Date.parse(b.waitingSince || b.lastIncoming) || Infinity))[0] || null;
+  }
+  function clinicPending(appointments = [], jobs = [], now = Date.now()) {
+    const pending = appointments.filter(a => a.status === 'scheduled' && ['pending','notified'].includes(a.confirmation) && Date.parse(a.startsAt) >= now);
+    const appointmentKinds = ['reminder','decision','notice','reschedule'];
+    const issues = jobs.filter(j => appointmentKinds.includes(j.kind) && ['blocked','uncertain','failed'].includes(j.state));
+    const reschedules = jobs.filter(j => j.kind === 'reschedule' && j.state === 'attention');
+    return {pending,issues,reschedules};
+  }
+  const api = {normalize,dayKey,search,daySummary,nextUnassigned,clinicPending};
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.WorkspaceTools = Object.freeze(api);
+})(typeof globalThis === 'object' ? globalThis : this);

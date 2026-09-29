@@ -1,0 +1,118 @@
+{
+  "model": "jev-1.13.0",
+  "phase": "compact",
+  "domain": "workspace-ui",
+  "source_hashes": {
+    "wwwroot/workspace-tools.js": "9a223d3421af971ca7e35504ee65c7347151c4a4772a7b3335c5b17312358425",
+    "wwwroot/app.js": "4c27f9b8fd459afa0bc4d303625bb47feb800043e9bc3a8c7c493953ec3ba057",
+    "../../tests/workspace-tools.test.cjs": "09d5c589bc2f71cb3b3021a39a9c8ee7bf1dfac78499bd84639d54da2b7743d5"
+  },
+  "questions": {
+    "readonly": "Abrir Meu dia, busca ou próximo da fila evita enviar mensagens, alterar agenda ou tomar posse automática de conversa?",
+    "scope": "Busca usa apenas dados recebidos nas listas autorizadas; Meu dia restringe retornos ao operador atual e exclui tarefas concluídas?",
+    "days": "Consultas e retornos até hoje usam o dia de Brasília e excluem consultas canceladas?",
+    "queue": "Próximo da fila respeita número e fila selecionados e ignora conversas encerradas, com responsável e a conversa atual?",
+    "escape": "Campos vindos dos registros são escapados na renderização HTML dos resultados e painel diário?",
+    "navigation": "Abrir resultado de conversa limpa filtros incompatíveis; busca permite teclado e lista limitada; filtros podem ser limpos em uma ação?",
+    "freshness": "Agenda mostra sincronização e aviso de dados antigos, sem afirmar que a consulta foi confirmada ou enviada?",
+    "pending": "A fila de confirmação inclui pacientes avisados sem resposta, exclui cancelados/passados e permite abrir atendimento?",
+    "integration": "A interface distingue retomar registro na clínica de reenviar lembrete, restringe remarcação e falhas à gestão e não oferece reenviar lembrete de resultado incerto?"
+  },
+  "answers": {
+    "readonly": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.61,
+      "probabilities": {
+        "incerto": 0.06,
+        "atende": 0.74,
+        "falha": 0.2
+      }
+    },
+    "scope": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.62,
+      "probabilities": {
+        "incerto": 0.16,
+        "atende": 0.74,
+        "falha": 0.1
+      }
+    },
+    "days": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.93,
+        "falha": 0.06
+      }
+    },
+    "queue": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.98,
+        "falha": 0.02
+      }
+    },
+    "escape": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.72,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.81,
+        "falha": 0.18
+      }
+    },
+    "navigation": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.95,
+        "falha": 0.05
+      }
+    },
+    "freshness": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.79,
+      "probabilities": {
+        "incerto": 0.05,
+        "atende": 0.86,
+        "falha": 0.09
+      }
+    },
+    "pending": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "incerto": 0.02,
+        "atende": 0.92,
+        "falha": 0.06
+      }
+    },
+    "integration": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.75,
+      "probabilities": {
+        "incerto": 0.08,
+        "atende": 0.84,
+        "falha": 0.08
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 9389,
+    "output_tokens": 356
+  },
+  "nota": "Revisão auxiliar; exige conferência e testes."
+}
