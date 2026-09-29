@@ -167,3 +167,13 @@ Campos: {{1}} Primeiro nome; {{2}} Data do atendimento.
 ## Validação
 
 85 testes do CRM passaram, incluindo formato de botões e listas, resposta por identificador, isolamento entre conversas, janela expirada e lembrete com dois campos. A instalação da biblioteca foi executada novamente e adicionou zero duplicatas. O piloto usa a compilação MessageReadyV2.
+
+## Escolha de modelos dentro do atendimento
+
+O botão **Modelos WhatsApp** abre uma biblioteca com busca por nome, assunto e conteúdo, filtros de origem e finalidade e uma prévia lateral. A biblioteca da clínica aparece primeiro; os modelos adicionais do provedor ficam em **Outros da Infobip**. **Prontos para enviar** mostra somente os modelos aprovados e compatíveis com envio manual.
+
+A combinação usa nome e idioma exatos. O texto e a categoria registrados na Infobip prevalecem. Os títulos e campos descritivos da clínica são usados quando correspondem ao modelo registrado. Campos de modelos diferentes usam rótulos neutros, sem preencher dados do paciente por suposição. Dados incompletos, modelos sem aprovação e lembretes vinculados à agenda mantêm o envio bloqueado. Uma falha de consulta mostra aprovação não verificada, sem afirmar que o modelo está ausente.
+
+A prévia dos modelos pendentes identifica o texto como preparado pela clínica. Na consulta do piloto em 29/09/2026, os 12 modelos SemDor estavam pendentes de cadastro; havia 4 modelos do provedor compatíveis com envio manual. Essa disponibilidade é consultada novamente ao abrir a janela ou atualizar o catálogo.
+
+Validação desta interface: `node --test tests/template-picker.test.cjs` (8 testes), verificação de sintaxe e conferência no navegador de busca, filtros, campos obrigatórios, prévia, resultado vazio, reabertura, atualização e acesso às configurações. Nenhuma mensagem foi enviada durante esses testes.

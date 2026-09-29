@@ -124,11 +124,73 @@ async function upload(file,id){const form=new FormData();form.append('file',file
 on('fileInput','change',()=>{const file=$('fileInput').files[0],id=current?.id;$('fileInput').value='';if(file&&id)run(()=>upload(file,id));});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.clearattachment&&current){const d={...richDraft(current.id)};delete d.attachment;setRich(current.id,d);}if(b.dataset.clearquote&&current){const d={...richDraft(current.id)};delete d.quote;setRich(current.id,d);}if(b.dataset.quotemessage&&current){setRich(current.id,{...richDraft(current.id),quote:current.messages.find(m=>m.id===b.dataset.quotemessage)});$('replyText').focus();}if(b.dataset.editteam){teamEdit=structuredClone(data.team.find(t=>t.id===b.dataset.editteam));$('teamDialogTitle').textContent=agent(teamEdit.id);$('teamRole').value=teamEdit.role;$('teamAvailable').checked=teamEdit.available;html('teamQueues',session.queues.map(q=>`<label class="inline-label"><input type="checkbox" value="${esc(q)}" ${teamEdit.queues.includes(q)?'checked':''}>${esc(q)}</label>`).join(''));$('teamDialog').showModal();}});
 async function sendConversation(c,mode,text,extra={}){const key=c.id+':'+mode,payload={text,...extra},signature=JSON.stringify(payload);if(!text.trim()&&!extra.attachmentId&&!extra.template)throw Error('Escreva uma mensagem ou anexe um arquivo.');if(pending.has(key)&&pending.get(key).signature!==signature)throw Error('Existe um envio sem confirmação. Repita o mesmo conteúdo para consultar o resultado.');if(!pending.has(key))pending.set(key,{id:crypto.randomUUID(),...payload,signature});try{const updated=await api('conversations/'+c.id+'/'+(mode==='note'?'notes':'reply'),{version:c.version,...pending.get(key)});if(current?.id===c.id)current=updated;}catch(e){if(e.status&&e.status<500)pending.delete(key);throw e;}pending.delete(key);drafts.delete(key);if(mode==='reply')richDrafts.delete(c.id);if(current?.id===c.id&&compose===mode)$('replyText').value='';await refresh();$('messages').scrollTop=$('messages').scrollHeight;if(mode==='note')toast('Nota interna salva.');}
-function updateTemplatePreview(){const t=$('templateSelect').value===''?null:templateCatalog[Number($('templateSelect').value)];if(!t){$('templatePreview').textContent='Selecione um modelo para visualizar.';$('sendTemplate').disabled=true;return;}$('templatePreview').textContent=t.text.replace(/\{\{(\d+)\}\}/g,(_,n)=>$('templateParam'+n)?.value||'⟨Campo '+n+'⟩');$('sendTemplate').disabled=!t.supported;}
-on('templates','click',()=>run(async()=>{templateContext={id:current.id,name:name(current)};$('templateInfo').textContent='Destinatário: '+name(current)+'. Os modelos abaixo pertencem ao remetente configurado na Infobip.';$('templateDialog').showModal();$('templateSelect').innerHTML='<option>Carregando modelos…</option>';$('sendTemplate').disabled=true;html('templateParameters','');$('templatePreview').textContent='Consultando a Infobip…';templateCatalog=(await api('templates/'+current.sender)).map(t=>t.buttons?.length?{...t,supported:false,reason:'Disponível na automação da agenda'}:t);$('templateSelect').innerHTML='<option value="">Selecione um modelo</option>'+templateCatalog.map((t,i)=>`<option value="${i}" ${t.supported?'':'disabled'}>${esc(t.name)} · ${esc(t.language)}${t.supported?'':' · '+esc(t.reason||t.status)}</option>`).join('');$('templatePreview').textContent=templateCatalog.some(t=>t.supported)?'Selecione um modelo para visualizar.':'Nenhum modelo de texto compatível disponível neste remetente. Modelos com cabeçalho ou botões precisam de um editor adicional.';}));
-on('templateSelect','change',()=>{const t=$('templateSelect').value===''?null:templateCatalog[Number($('templateSelect').value)];html('templateParameters',t?Array.from({length:t.parameters},(_,i)=>`<label>Campo ${i+1}<input id="templateParam${i+1}" data-templateparam="true" maxlength="500" required placeholder="Valor para {{${i+1}}}"></label>`).join(''):'');updateTemplatePreview();});
-on('templateParameters','input',updateTemplatePreview);
-submit('templateForm',async()=>{if($('templateSelect').value==='')throw Error('Selecione um modelo.');const t=templateCatalog[Number($('templateSelect').value)];if(!t?.supported)throw Error('Modelo indisponível.');const c=await api('conversations/'+templateContext.id);await sendConversation(c,'reply','',{template:{name:t.name,language:t.language,parameters:Array.from({length:t.parameters},(_,i)=>$('templateParam'+(i+1)).value)}});$('templateDialog').close();toast('Modelo processado. Confira o status na conversa.');});
+let templateSelected=null,templateLoadVersion=0,templateValues=new Map();
+const chosenTemplate=()=>templateCatalog.find(t=>t.id===templateSelected);
+const templateCategoryName=t=>({UTILITY:'Atendimento',MARKETING:'Relacionamento (marketing)',AUTHENTICATION:'Autenticação'})[t.category]||'Mensagem';
+const templateLanguageName=t=>({pt_BR:'Português (Brasil)',pt_PT:'Português (Portugal)',en:'Inglês',en_US:'Inglês (EUA)',en_GB:'Inglês (Reino Unido)',es:'Espanhol'})[t.language]||t.language;
+function updateTemplatePreview(){
+ const t=chosenTemplate();if(!t){$('sendTemplate').disabled=true;return;}
+ const values=templateValues.get(t.id)||[];
+ $('templatePreview').textContent=t.text.replace(/\{\{(\d+)\}\}/g,(_,n)=>values[Number(n)-1]?.trim()||'['+(t.labels[Number(n)-1]||'Informação '+n)+']');
+ $('sendTemplate').disabled=!TemplatePicker.valid(t,values)||$('templateControls').disabled;
+}
+function renderTemplateDetail(){
+ const t=chosenTemplate();$('templateEmpty').hidden=!!t;$('templateDetail').hidden=!t;$('sendTemplate').disabled=true;$('templateError').hidden=true;
+ if(!t)return;
+ $('templateTitle').textContent=t.title;$('templatePurpose').textContent=t.purpose;
+ $('templateStatus').textContent=t.status;$('templateStatus').className='pill '+(t.sendable?'green':'amber');
+ $('templateLanguage').textContent=templateLanguageName(t)+' · '+templateCategoryName(t);
+ $('templateReason').textContent=t.reason;$('templateMarketing').hidden=t.category!=='MARKETING';
+ $('templateTechnical').textContent=t.name+' · '+t.language;
+ $('templatePreviewCaption').textContent=t.registered?'MENSAGEM CADASTRADA NA INFOBIP':'TEXTO PREPARADO PELA CLÍNICA';
+ html('templateButtons',t.buttons.map(b=>`<span>${esc(b)}</span>`).join(''));
+ if(!templateValues.has(t.id))templateValues.set(t.id,Array(t.parameters).fill(''));
+ const values=templateValues.get(t.id);
+ html('templateParameters',t.sendable&&t.parameters?'<h4>Personalizar mensagem</h4><p class="muted">Preencha os dados do paciente. A prévia acompanha suas alterações.</p>'+t.labels.map((label,i)=>`<label>${esc(label)}<input id="templateParam${i+1}" data-templateparam="${i}" value="${esc(values[i])}" maxlength="500" required autocomplete="off" placeholder="${esc(t.examples[i]?'Ex.: '+t.examples[i]:'Preencha a informação '+(i+1))}"></label>`).join(''):'');
+ $('templateParameters').querySelectorAll('[data-templateparam]').forEach(input=>{input.value=values[Number(input.dataset.templateparam)]||'';});
+ updateTemplatePreview();
+}
+function renderTemplateChoices(){
+ const q=norm($('templateSearch').value),source=$('templateSource').value,category=$('templateCategory').value;
+ const visible=templateCatalog.filter(t=>(source==='all'||source==='ready'&&t.sendable||source===t.source)&&(!category||t.category===category)&&(!q||norm(t.title+' '+t.purpose+' '+t.name+' '+t.text).includes(q)));
+ if(!visible.some(t=>t.id===templateSelected)){templateSelected=visible[0]?.id||null;renderTemplateDetail();}
+ $('templateResultCount').textContent=visible.length+' modelo'+(visible.length===1?'':'s');
+ html('templateChoices',visible.map(t=>`<button type="button" class="template-choice ${t.id===templateSelected?'selected':''}" data-template-choice="${esc(t.id)}" aria-pressed="${t.id===templateSelected}"><span class="template-choice-top"><strong>${esc(t.title)}</strong><span aria-hidden="true">›</span></span><small>${esc(templateCategoryName(t))} · ${esc(templateLanguageName(t))}</small><span class="template-choice-excerpt">${esc(t.purpose)}</span><span class="pill ${t.sendable?'green':'amber'}">${esc(t.status)}</span></button>`).join('')||'<div class="template-list-empty"><strong>Nenhum modelo nesta seleção</strong><p>Altere a busca ou os filtros para encontrar outra mensagem.</p></div>');
+}
+async function loadTemplateChoices(){
+ const version=++templateLoadVersion,context=templateContext;
+ templateCatalog=[];templateSelected=null;renderTemplateDetail();$('templateResultCount').textContent='';html('templateChoices','<p class="template-list-empty">Consultando modelos…</p>');html('templateCatalogNotice','Verificando a biblioteca e a disponibilidade na Infobip…');
+ const [library,provider]=await Promise.allSettled([getClinicLibrary(),api('templates/'+encodeURIComponent(context.sender))]);
+ if(version!==templateLoadVersion||!$('templateDialog').open)return;
+ if(provider.status==='fulfilled'){approvalCatalog=provider.value;approvalSender=context.sender;}
+ templateCatalog=TemplatePicker.merge(library.status==='fulfilled'?library.value.templates:[],provider.status==='fulfilled'?provider.value:[],provider.status==='fulfilled');
+ const ready=templateCatalog.filter(t=>t.sendable).length,missing=templateCatalog.filter(t=>t.source==='clinic'&&!t.registered).length;
+ let message=provider.status==='rejected'?'Não foi possível consultar a Infobip. A prévia da biblioteca continua disponível; o envio aguarda a verificação.':ready+' modelo'+(ready===1?' pronto':'s prontos')+' para envio neste número.'+(missing?' '+missing+' da clínica aguardam cadastro na Infobip.':'');
+ if(library.status==='rejected')message+=' Não foi possível carregar a biblioteca da clínica.';
+ html('templateCatalogNotice',`<span>${esc(message)}</span><button type="button" id="templateRetry" class="text-button">Atualizar consulta</button>`);
+ $('templateRetry').addEventListener('click',()=>run(loadTemplateChoices));renderTemplateChoices();
+}
+on('templates','click',()=>run(async()=>{
+ if(!current)return;templateContext={id:current.id,name:name(current),sender:current.sender};templateValues=new Map();templateSelected=null;
+ $('templateInfo').textContent='Para '+templateContext.name+' · '+inbox(current.sender);
+ $('templateSearch').value='';$('templateSource').value='clinic';$('templateCategory').value='';$('templateControls').disabled=false;
+ $('templateManage').hidden=!canManage();$('templateDialog').showModal();await loadTemplateChoices();
+}));
+on('templateDialog','close',()=>{templateLoadVersion++;});
+on('templateSearch','input',renderTemplateChoices);on('templateSource','change',renderTemplateChoices);on('templateCategory','change',renderTemplateChoices);
+on('templateForm','keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.preventDefault();});
+on('templateChoices','click',e=>{const b=e.target.closest('[data-template-choice]');if(!b)return;templateSelected=b.dataset.templateChoice;renderTemplateDetail();renderTemplateChoices();});
+on('templateParameters','input',e=>{const i=e.target.dataset.templateparam,t=chosenTemplate();if(i===undefined||!t)return;templateValues.get(t.id)[Number(i)]=e.target.value;updateTemplatePreview();});
+on('templateManage','click',()=>{const t=chosenTemplate();if(t?.source==='clinic')selectedDraft=t.name;$('templateDialog').close();showPage('settings',true,'templates');$('librarySender').value=templateContext.sender;renderTemplateLibrary();});
+submit('templateForm',async()=>{
+ const t=chosenTemplate(),values=(templateValues.get(t?.id)||[]).map(v=>v.trim());
+ if(!TemplatePicker.valid(t,values))return;
+ $('templateControls').disabled=true;$('sendTemplate').disabled=true;$('sendTemplate').textContent='Enviando…';$('templateError').hidden=true;
+ const context=templateContext;
+ try{const c=await api('conversations/'+context.id);await sendConversation(c,'reply','',{template:{name:t.name,language:t.language,parameters:values}});$('templateDialog').close();toast('Modelo processado. Confira o status na conversa.');}
+ catch(e){$('templateError').textContent=e.message||'Não foi possível enviar. Tente novamente.';$('templateError').hidden=false;}
+ finally{$('templateControls').disabled=false;$('sendTemplate').textContent='Enviar mensagem';updateTemplatePreview();}
+});
 on('recordAudio','click',async()=>{if(busy||recorder)return;try{const id=current.id,stream=await navigator.mediaDevices.getUserMedia({audio:true});if(current?.id!==id||!own(current)){stream.getTracks().forEach(t=>t.stop());return;}recordConversation=id;discardAudio=false;recordChunks=[];recorder=new MediaRecorder(stream,{mimeType:'audio/webm;codecs=opus'});recorder.ondataavailable=e=>{if(e.data.size)recordChunks.push(e.data);};recorder.onstop=()=>{stream.getTracks().forEach(t=>t.stop());clearInterval(recordTimer);$('recordDialog').close();recorder=null;if(!discardAudio){const file=new File(recordChunks,'Gravação.webm',{type:'audio/webm'});run(()=>upload(file,recordConversation));}};recorder.start();recordStarted=Date.now();$('recordTime').textContent='00:00';$('recordDialog').showModal();recordTimer=setInterval(()=>{const seconds=Math.floor((Date.now()-recordStarted)/1000);$('recordTime').textContent=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');if(seconds>=120&&recorder?.state==='recording')recorder.stop();},250);}catch(e){if(recorder){recorder.stream.getTracks().forEach(t=>t.stop());recorder=null;}error('Não foi possível acessar o microfone. Confira a permissão do navegador.');}});
 function stopRecording(discard){discardAudio=discard;if(recorder?.state==='recording')recorder.stop();}
 on('stopRecording','click',()=>stopRecording(false));on('cancelRecording','click',()=>stopRecording(true));on('discardRecording','click',()=>stopRecording(true));on('recordDialog','cancel',e=>{e.preventDefault();stopRecording(true);});
