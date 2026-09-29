@@ -11,10 +11,12 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - Menu de atendimento por opções numeradas e encaminhamento por fila, atendente e especialidade.
 - Consulta da agenda, lembrete de consulta e processamento de respostas explícitas de confirmação/cancelamento.
 - Anexos e modelos aprovados da Infobip; controle de duplicidade e de envios com resultado incerto.
+- Recall integrado ao sistema da clínica, com prazo por modalidade, consentimento, intervalo entre contatos, limite diário, suspensão e histórico.
+- Pedidos de remarcação assistida, botões de confirmação em modelos compatíveis e painel de espera/consumo.
 
 ## Estado atual
 
-O CRM funciona no navegador e continua em piloto. A leitura da agenda real foi validada; menu e lembretes permanecem pausados. Os envios reais estão limitados ao destinatário de teste. A confirmação/cancelamento precisa de homologação controlada no PostgreSQL antes de ser ativada para pacientes reais. A avaliação de qualidade é humana, sem atribuição automática de notas por IA.
+O CRM funciona no navegador e continua em piloto. A leitura da agenda e do recall reais foi validada; menu, lembretes e recall permanecem pausados. Os envios reais estão limitados ao destinatário de teste. Confirmação, cancelamento e registro de recall passaram em PostgreSQL isolado com dados fictícios. A ativação exige modelos aprovados e remetente de produção. A avaliação de qualidade é humana, sem atribuição automática de notas por IA.
 
 Instagram, Facebook Messenger e aplicativo desktop ainda não estão implementados. O projeto não representa paridade integral com o SplitApp.
 
@@ -61,7 +63,7 @@ As dependências da clínica foram copiadas do projeto original no commit `d026c
 
 ## Configuração real
 
-Veja [menu e agenda](docs/crm-agenda-e-menu.md), [auditoria de qualidade](docs/crm-auditoria.md) e [evolução do piloto Infobip](docs/crm-infobip.md).
+Veja [recall e operação](docs/crm-recall-e-operacao.md), [menu e agenda](docs/crm-agenda-e-menu.md) e [evolução do piloto Infobip](docs/crm-infobip.md).
 
 Credenciais ficam em arquivos externos ao repositório. Os scripts do piloto usam a configuração local já existente e precisam ser adaptados em outro computador. Não execute os scripts de instalação diretamente em outro servidor: eles verificam um pacote e uma versão específicos da clínica. A ponte não cria nem migra o banco clínico.
 

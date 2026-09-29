@@ -9,6 +9,8 @@ public interface IClinicConnector
     bool Configured { get; }
     Task<ClinicSnapshot> Snapshot(CancellationToken ct);
     Task<ClinicDecisionResult> Decide(ClinicDecision command,CancellationToken ct);
+    Task<RecallSnapshot> Recall(CancellationToken ct)=>Task.FromException<RecallSnapshot>(new CrmException(409,"Atualize a integração para consultar recall."));
+    Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a integração para registrar recall."));
 }
 public sealed class ClinicConnector(IConfiguration configuration,HttpClient http) : IClinicConnector
 {
@@ -25,6 +27,8 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
         if(!res.IsSuccessStatusCode)throw new CrmException((int)res.StatusCode==409?409:502,(int)res.StatusCode==409?"A agenda mudou. A recepção precisa conferir este pedido.":"Não foi possível consultar ou atualizar a agenda da clínica.");
         return await res.Content.ReadFromJsonAsync<T>(cancellationToken:ct)??throw new CrmException(502,"Resposta inválida da agenda.");
     }
+    public Task<RecallSnapshot> Recall(CancellationToken ct)=>Send<RecallSnapshot>("/crm/recall",null,ct);
+    public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
     public Task<ClinicSnapshot> Snapshot(CancellationToken ct)=>Send<ClinicSnapshot>("/crm/snapshot",null,ct);
     public Task<ClinicDecisionResult> Decide(ClinicDecision command,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/decision",command,ct);
 }
@@ -33,6 +37,10 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
 {
     public DateTimeOffset? LastSync {get;private set;}
     public string ConnectionStatus {get;private set;}="Aguardando conexão com a agenda";
+    DateTimeOffset? lastRecallAttempt;
+    public DateTimeOffset? LastRecallSync {get;private set;}
+    public string RecallStatus {get;private set;}="Aguardando sincronização do recall";
+    public async Task SyncRecall(CancellationToken ct) { lastRecallAttempt=DateTimeOffset.UtcNow;var snapshot=await clinic.Recall(ct);store.SyncRecall(snapshot);LastRecallSync=DateTimeOffset.UtcNow;RecallStatus="Recall sincronizado com a clínica"; }
     readonly SemaphoreSlim gate=new(1,1);
     public async Task Sync(CancellationToken ct)
     {
@@ -55,12 +63,22 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
         {
             if(clinic.Configured && (LastSync is null||DateTimeOffset.UtcNow-LastSync>TimeSpan.FromMinutes(1)))
                 try {await Sync(ct);} catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or CrmException){ConnectionStatus="Agenda indisponível; lembretes aguardam sincronização";}
+            if(clinic.Configured && (lastRecallAttempt is null||DateTimeOffset.UtcNow-lastRecallAttempt>TimeSpan.FromMinutes(2)))
+                try {await SyncRecall(ct);}catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or CrmException){RecallStatus="Recall indisponível; envios aguardam sincronização";}
+            // Recover missing clinic acknowledgements from persisted successful sends or delivery receipts.
+            // This only registers history; it never re-submits a WhatsApp message.
+            foreach(var sent in store.Jobs().Where(j=>j.Kind is "recall" or "reminder" && j.State is "accepted" or "delivered" or "seen" or "simulated"))
+                if(sent.Kind=="recall")store.PlanRecallNotice(sent);else store.PlanSentNotice(sent);
             store.PlanReminders(DateTimeOffset.UtcNow);
+            store.PlanRecall(DateTimeOffset.UtcNow);
             foreach(var pending in store.Jobs().Where(j=>j.State=="queued").OrderBy(j=>j.At).Take(50))
             {
                 var job=store.TakeFlowJob(pending.Id);if(job is null)continue;
                 try
                 {
+                    if(job.Kind=="recall-notice") {
+                        await clinic.RecordRecall(job.RecallNotice!,ct);store.FinishJob(job.Id,"done","Envio de recall registrado no sistema da clínica");LastRecallSync=null;continue;
+                    }
                     if(job.Kind is "decision" or "notice")
                     {
                         if(!clinic.Configured)throw new CrmException(409,"Conecte a agenda para processar a resposta do paciente.");
@@ -69,6 +87,16 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                         LastSync=null;continue;
                     }
                     Message message=new(){Text=job.Text};
+                    if(job.Kind=="recall") {
+                        await SyncRecall(ct);
+                        var config=store.RecallConfig();var c=store.Get(job.ConversationId);
+                        var template=(await rich.Templates(c.Sender)).FirstOrDefault(t=>t.Name==config.TemplateName&&t.Language==config.TemplateLanguage&&t.Supported&&t.Parameters==1&&t.Buttons.Length==0);
+                        if(template is null)throw new CrmException(409,"Recall exige modelo aprovado com um parâmetro: primeiro nome. Inclua a opção PARAR no texto aprovado.");
+                        if(!template.Text.Contains("PARAR",StringComparison.OrdinalIgnoreCase))throw new CrmException(409,"O modelo de recall precisa informar a opção PARAR.");
+                        var name=job.Recall!.Name.Split(' ',StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()??"Olá";
+                        if(name.Length>100||name.Contains('\n')||name.Contains('\r'))throw new CrmException(409,"Nome inválido para o modelo.");
+                        message=new(){Type="TEMPLATE",Template=new(template.Name,template.Language,[name]),Text=template.Text.Replace("{{1}}",name)};
+                    }
                     if(job.Kind=="reminder")
                     {
                         // Re-read the source before sending: moved/cancelled appointments invalidate the old reminder.
@@ -79,15 +107,17 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                         var config=store.FlowConfig();var c=store.Get(job.ConversationId);
                         var template=(await rich.Templates(c.Sender)).FirstOrDefault(t=>t.Name==config.TemplateName&&t.Language==config.TemplateLanguage&&t.Supported&&t.Parameters==3);
                         if(template is null)throw new CrmException(409,"O lembrete exige modelo aprovado de texto, com 3 parâmetros: nome, horário e instruções de resposta.");
+                        if(template.Buttons.Length>0&&!template.Buttons.SequenceEqual(new[]{"Confirmar","Remarcar","Cancelar"},StringComparer.OrdinalIgnoreCase))throw new CrmException(409,"Use os botões Confirmar, Remarcar e Cancelar, nessa ordem.");
                         // The full instructions occupy the last placeholder; numeric menu choices never cancel appointments.
                         var local=TimeZoneInfo.ConvertTime(ap.StartsAt,TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
-                        string[] values=[ap.Name.Split(' ')[0],local.ToString("dd/MM/yyyy 'às' HH:mm"),$"Responda CONFIRMAR {job.Token} para confirmar ou CANCELAR {job.Token} para cancelar este horário."];
+                        string[] values=[ap.Name.Split(' ')[0],local.ToString("dd/MM/yyyy 'às' HH:mm"),$"Responda CONFIRMAR {job.Token}, REMARCAR {job.Token} ou CANCELAR {job.Token}. Remarcações serão atendidas pela equipe."];
                         if(values.Any(v=>v.Length>500||v.Contains('\n')||v.Contains('\r')))throw new CrmException(409,"Confira os dados do agendamento antes de enviar o lembrete.");
-                        message=new(){Type="TEMPLATE",Template=new(template.Name,template.Language,values),Text=Regex.Replace(template.Text,@"\{\{(\d+)\}\}",m=>values[int.Parse(m.Groups[1].Value)-1])};
+                        message=new(){Type="TEMPLATE",Template=new(template.Name,template.Language,values,template.Buttons.Length==0?null:[$"CONFIRMAR {job.Token}",$"REMARCAR {job.Token}",$"CANCELAR {job.Token}"]),Text=Regex.Replace(template.Text,@"\{\{(\d+)\}\}",m=>values[int.Parse(m.Groups[1].Value)-1])};
                     }
                     var reservation=store.ReserveFlowMessage(job,message);var resultSend=await sender.Send(reservation.Conversation,reservation.Message);
                     store.Complete(job.ConversationId,job.MessageId,resultSend);store.FinishJob(job.Id,resultSend.Status,resultSend.Error??"Mensagem "+resultSend.Status);
                     if(job.Kind=="reminder"&&resultSend.Status is "accepted" or "delivered" or "seen" or "simulated")store.PlanSentNotice(job);
+                    if(job.Kind=="recall"&&resultSend.Status is "accepted" or "delivered" or "seen" or "simulated")store.PlanRecallNotice(job);
                 }
                 catch(CrmException ex){store.FinishJob(job.Id,"blocked",ex.Message);}
                 catch(Exception)

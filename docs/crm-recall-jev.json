@@ -1,0 +1,54 @@
+{
+  "model": "jev-1.13.0",
+  "sha256": "adc08a1ea3440ff9cc8d76234ac3a8a803c50e8d82c26e39a9797554c1f2f7ff",
+  "source_hashes": {
+    "RecallFlow.cs": "82a9c54936157bb538d1b76312c87c2f4699005f0c4c250ef84450984b096c8b",
+    "Operations.cs": "3a8c834950007069c7cf2bc10dba2483bbd4b22634919fca2922992a21362431",
+    "ClinicFlow.cs": "47dab64b145a686bb275d3d668cdb5f0a412fbf51b65d49d11491f58146bf814",
+    "ClinicConnector.cs": "f1ef957401c14e69a6fb215031ad15de01c901bc9aef82f0ed55ee94d2722209",
+    "ClinicContracts.cs": "46305f1d032c78599cfc854dc31ba6febe4fc1e797e0a38b79d9d28a808c5e1b",
+    "Infobip.cs": "48224a625cfc9214645555c103ab569eebbef8a06b5c1a973ce6bbda6fdfc225",
+    "RichMessaging.cs": "4f8e55f4ef91a892c9d47047cb4863a874e698caa54600cf7adf4b6c8a838dab",
+    "Store.cs": "3c0b0d074f0ad2f133b6f2691c9cf32264ea8671cd6d90b29da234b816231e06",
+    "ClinicRecallBridge.cs": "bd4353568772499cbad708b7a3c78bf8d94b078f84ac325270244f238cb447d6"
+  },
+  "answers": {
+    "modalidades": {
+      "choice": "atende",
+      "confidence": 0.63
+    },
+    "consentimento": {
+      "choice": "atende",
+      "confidence": 0.97
+    },
+    "agenda": {
+      "choice": "atende",
+      "confidence": 0.96
+    },
+    "duplicidade": {
+      "choice": "atende",
+      "confidence": 0.77
+    },
+    "incerto": {
+      "choice": "atende",
+      "confidence": 0.31
+    },
+    "historico": {
+      "choice": "atende",
+      "confidence": 0.9
+    },
+    "remarcacao": {
+      "choice": "atende",
+      "confidence": 1.0
+    },
+    "custos": {
+      "choice": "atende",
+      "confidence": 0.77
+    }
+  },
+  "usage": {
+    "input_tokens": 24906,
+    "output_tokens": 327
+  },
+  "nota": "Revisão auxiliar de código, não substitui testes executáveis."
+}

@@ -168,6 +168,16 @@ api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker wo
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClinicConnector clinic,ClinicFlowWorker worker)=>{
+    workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    return Results.Ok(new {configured=clinic.Configured,worker.RecallStatus,worker.LastRecallSync,config=store.RecallConfig(),preview=store.RecallPreview(DateTimeOffset.UtcNow),
+        jobs=store.Jobs().Where(j=>j.Kind is "recall" or "recall-notice").Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.RespondedAt,j.ConversationId,name=j.Recall?.Name,modality=j.Recall?.Modality})});
+});
+api.MapPost("/recall/config",(RecallConfig input,HttpContext ctx,WorkspaceStore workspace,Store store)=>store.SaveRecall(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapPost("/recall/sync",async(HttpContext ctx,WorkspaceStore workspace,ClinicFlowWorker worker)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);await worker.SyncRecall(ctx.RequestAborted);return Results.Ok();});
+api.MapGet("/operations",(HttpContext ctx,WorkspaceStore workspace,Store store)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);return store.Operations(DateTimeOffset.UtcNow);});
+api.MapPost("/operations/rates",(UsageRates input,HttpContext ctx,WorkspaceStore workspace,Store store)=>store.SaveRates(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapPost("/operations/reschedule/{id}",(string id,ResolveRequest input,HttpContext ctx,WorkspaceStore workspace,Store store)=>{store.ResolveReschedule(id,input.Note,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace);return Results.Ok();});
 api.MapPost("/clinic/jobs/{id}/retry",(string id,HttpContext ctx,Store store,WorkspaceStore workspace)=>{store.RetryDecision(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace);return Results.Ok();});
 api.MapPost("/clinic/sync",async(HttpContext ctx,WorkspaceStore workspace,ClinicFlowWorker worker)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);await worker.Sync(ctx.RequestAborted);return Results.Ok();});
 api.MapPost("/conversations/{id}/specialty",(string id,SpecialtyChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SetSpecialty(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input.Version,input.Code,workspace));

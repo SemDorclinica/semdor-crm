@@ -13,6 +13,7 @@ var connection=builder.Configuration.GetConnectionString("Clinica");
 if(string.IsNullOrWhiteSpace(connection))throw new InvalidOperationException("Configure a conexão da clínica. A ponte não cria nem migra bancos.");
 builder.Services.AddClinica(connection);
 builder.Services.AddScoped<ClinicAgendaBridge>();
+builder.Services.AddScoped<ClinicRecallBridge>();
 builder.Logging.AddFilter("Microsoft.AspNetCore",LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore",LogLevel.Critical);
 var app=builder.Build();
@@ -27,5 +28,7 @@ app.Use(async(ctx,next)=>{
     catch(Microsoft.EntityFrameworkCore.DbUpdateException){ctx.Response.StatusCode=409;await ctx.Response.WriteAsJsonAsync(new{error="Conflito na agenda. Atualize antes de continuar."});}
 });
 app.MapGet("/crm/snapshot",(ClinicAgendaBridge bridge,CancellationToken ct)=>bridge.Snapshot(ct));
+app.MapGet("/crm/recall",(ClinicRecallBridge bridge,CancellationToken ct)=>bridge.Snapshot(ct));
+app.MapPost("/crm/recall/notice",(RecallNotice input,ClinicRecallBridge bridge,CancellationToken ct)=>bridge.Notice(input,ct));
 app.MapPost("/crm/decision",(ClinicDecision input,ClinicAgendaBridge bridge,CancellationToken ct)=>bridge.Decide(input,ct));
 app.Run();

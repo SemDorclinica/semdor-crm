@@ -24,6 +24,8 @@ public static class Webhooks
                 throw new CrmException(400, "Mensagem recebida com campos inválidos.");
             var type = Str(message, "type");
             var text = type == "TEXT" ? Str(message, "text") : Str(message, "caption");
+            if(type=="BUTTON") {text=Str(message,"payload");type="TEXT";}
+            else if(type=="INTERACTIVE_BUTTON_REPLY") {text=Str(message,"id");type="TEXT";}
             if (text.Length == 0 && type is not ("IMAGE" or "DOCUMENT" or "VIDEO" or "AUDIO" or "TEXT")) text = $"[{type}: mensagem recebida]";
             if (text.Length > 16000 || type.Length is 0 or > 80) throw new CrmException(400, "Conteúdo recebido inválido.");
             var name = r.TryGetProperty("contact", out var details) && details.ValueKind == JsonValueKind.Object ? Str(details, "name") : "";
@@ -64,7 +66,11 @@ public sealed class InfobipSender(Settings settings, HttpClient client) : IMessa
         request.Headers.Authorization = new AuthenticationHeaderValue("App", settings.ApiKey);
         var payload = new Dictionary<string, object?> { ["from"] = c.Sender, ["to"] = c.Contact, ["messageId"] = m.Id };
         if (m.Template is { } template)
-            payload["content"] = new { templateName = template.Name, language = template.Language, templateData = new { body = new { placeholders = template.Parameters } } };
+        {
+            var data=new Dictionary<string,object>{["body"]=new{placeholders=template.Parameters}};
+            if(template.ButtonPayloads is {Length:>0})data["buttons"]=template.ButtonPayloads.Select(p=>new{type="QUICK_REPLY",parameter=p}).ToArray();
+            payload["content"] = new { templateName = template.Name, language = template.Language, templateData = data };
+        }
         else if (m.AttachmentId is not null)
         {
             var content = new Dictionary<string, object?> { ["mediaUrl"] = m.MediaUrl };

@@ -32,5 +32,5 @@ if (-not $env:CRM_PUBLIC_URL -and (Test-Path -LiteralPath $crmConnection)) {
 $env:ASPNETCORE_URLS = 'http://127.0.0.1:5187;http://127.0.0.1:5188'
 $crmDotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
 Set-Location -LiteralPath (Join-Path $crmRoot 'src\Clinica.Crm')
-& $crmDotnet (Join-Path $crmRoot 'src\Clinica.Crm\bin\ClinicFlowReady\net8.0\Clinica.Crm.dll')
+& $crmDotnet (Join-Path $crmRoot 'src\Clinica.Crm\bin\RecallReady\net8.0\Clinica.Crm.dll')
 exit $LASTEXITCODE

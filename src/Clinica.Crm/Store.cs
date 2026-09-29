@@ -213,7 +213,12 @@ public sealed partial class Store
             if (cmd.ExecuteScalar() is not string id) continue;
             var c = Read(db, id); var m = c.Messages.Single(m => m.Direction == "out" && m.Id == item.Id);
             if (m.Status == "seen" || (m.Status == "delivered" && item.Status != "seen")) continue;
-            if (item.Status is "delivered" or "seen" or "failed") { m.Status = item.Status; m.Error = item.Status == "failed" ? "A Infobip informou falha na entrega." : null; Save(db,c); }
+            if (item.Status is "delivered" or "seen" or "failed") {
+                m.Status = item.Status; m.Error = item.Status == "failed" ? "A Infobip informou falha na entrega." : null; Save(db,c);
+                foreach(var job in FlowJobs(db).Where(j=>j.MessageId==item.Id&&j.Kind is "reminder" or "recall" or "menu" or "route" or "ack")) {
+                    job.State=item.Status;job.Description=item.Status=="seen"?"Leitura confirmada pela Infobip":item.Status=="delivered"?"Entrega confirmada pela Infobip":"A Infobip informou falha na entrega";FlowPut(db,"flowjob",job.Id,job);
+                }
+            }
         }
         return true;
     });

@@ -7,7 +7,7 @@ public sealed record Incoming(string Id, string Sender, string Contact, string N
 public sealed record Receipt(string Id, string Status);
 public sealed record Change(int Version, string? AgentId, string? Queue);
 public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null);
-public sealed record TemplateSelection(string Name, string Language, string[] Parameters);
+public sealed record TemplateSelection(string Name, string Language, string[] Parameters, string[]? ButtonPayloads = null);
 public sealed record NewConversation(string Sender, string Contact, string Name);
 public sealed record ReadMarker(int IncomingCount);
 public sealed record Login(string AgentId, string Password);
