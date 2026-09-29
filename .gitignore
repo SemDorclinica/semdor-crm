@@ -1,0 +1,44 @@
+# Compilacao e ferramentas
+**/bin/
+**/obj/
+**/__pycache__/
+*.pyc
+.vs/
+.idea/
+.vscode/
+node_modules/
+TestResults/
+artifacts/
+outputs/
+vendor/
+
+# Credenciais e configuracao local
+.env
+*.env
+!.env.example
+!*.env.example
+secrets/
+*.secret.json
+appsettings.Development.json
+appsettings.*.Local.json
+*login.json
+*agents.json
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Dados de execucao, anexos, copias e registros
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+*.dump
+*.bak
+*.zip
+*.tar.gz
+data/
+backups/
+uploads/
+media/

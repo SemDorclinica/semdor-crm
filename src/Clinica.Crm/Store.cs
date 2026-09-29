@@ -1,0 +1,220 @@
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
+
+namespace Clinica.Crm;
+
+// One SQLite file per installation. Every state transition uses a database write transaction,
+// so optimistic versions and duplicate detection also work across separate connections.
+public sealed partial class Store
+{
+    private readonly string connectionString;
+    private readonly Settings settings;
+    public Store(Settings settings)
+    {
+        this.settings = settings;
+        connectionString = new SqliteConnectionStringBuilder { DataSource = settings.Database, DefaultTimeout = 10 }.ToString();
+        using var db = Open();
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = """
+            PRAGMA journal_mode=WAL;
+            CREATE TABLE IF NOT EXISTS conversations(id TEXT PRIMARY KEY, sender TEXT NOT NULL, contact TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(sender,contact));
+            CREATE TABLE IF NOT EXISTS incoming(sender TEXT NOT NULL, message_id TEXT NOT NULL, PRIMARY KEY(sender,message_id));
+            CREATE TABLE IF NOT EXISTS outgoing(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS workspace(kind TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(kind,id));
+            CREATE TABLE IF NOT EXISTS read_markers(actor TEXT NOT NULL,conversation_id TEXT NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(actor,conversation_id));
+            """;
+        cmd.ExecuteNonQuery();
+        // After a process interruption, never automatically resend an ambiguous submission.
+        Write(db => { foreach (var c in All(db)) { var changed = false;
+            foreach (var m in c.Messages.Where(m => m.Status == "sending")) { m.Status = "uncertain"; m.Error = "Envio interrompido. Confira na Infobip antes de tentar novamente."; changed = true; }
+            if (changed) Save(db, c);
+        } return true; });
+    }
+    private SqliteConnection Open() { var db = new SqliteConnection(connectionString); db.Open(); return db; }
+    private T Write<T>(Func<SqliteConnection,T> action)
+    {
+        using var db = Open(); using var tx = db.BeginTransaction(deferred: false);
+        var result = action(db); tx.Commit(); return result;
+    }
+    private static List<Conversation> All(SqliteConnection db)
+    {
+        using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT data FROM conversations";
+        using var rows = cmd.ExecuteReader(); var result = new List<Conversation>();
+        while (rows.Read()) result.Add(JsonSerializer.Deserialize<Conversation>(rows.GetString(0))!);
+        return result;
+    }
+    private static Conversation Read(SqliteConnection db, string id)
+    {
+        using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT data FROM conversations WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id);
+        return cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<Conversation>(json)! : throw new CrmException(404, "Conversa não encontrada.");
+    }
+    private static void Save(SqliteConnection db, Conversation c)
+    {
+        c.Version++; c.UpdatedAt = DateTimeOffset.UtcNow;
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "INSERT INTO conversations VALUES($id,$sender,$contact,$data) ON CONFLICT(id) DO UPDATE SET data=$data";
+        cmd.Parameters.AddWithValue("$id", c.Id); cmd.Parameters.AddWithValue("$sender", c.Sender);
+        cmd.Parameters.AddWithValue("$contact", c.Contact); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(c)); cmd.ExecuteNonQuery();
+    }
+    public List<Conversation> List() { using var db = Open(); return All(db).OrderByDescending(c => c.UpdatedAt).ToList(); }
+    public Conversation Get(string id) { using var db = Open(); return Read(db, id); }
+    public Dictionary<string,int> ReadMarkers(string actor)
+    {
+        using var db=Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT conversation_id,count FROM read_markers WHERE actor=$actor";cmd.Parameters.AddWithValue("$actor",actor);
+        using var rows=cmd.ExecuteReader();var result=new Dictionary<string,int>();while(rows.Read())result[rows.GetString(0)]=rows.GetInt32(1);return result;
+    }
+    public void MarkRead(string id,string actor,int count) => Write(db =>
+    {
+        var c=Read(db,id);if(count<0||count>c.Messages.Count(m=>m.Direction=="in"))throw new CrmException(400,"Contagem inválida.");
+        using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO read_markers VALUES($a,$c,$n) ON CONFLICT(actor,conversation_id) DO UPDATE SET count=MAX(count,$n)";
+        cmd.Parameters.AddWithValue("$a",actor);cmd.Parameters.AddWithValue("$c",id);cmd.Parameters.AddWithValue("$n",count);cmd.ExecuteNonQuery();return true;
+    });
+    public Conversation Start(string actor, NewConversation input) => Write(db =>
+    {
+        if(!settings.Inboxes.Any(i=>i.Sender==input.Sender)||string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>120||input.Contact is null||input.Contact.Length is <10 or >15||input.Contact.Any(c=>!char.IsAsciiDigit(c)))throw new CrmException(400,"Preencha nome, telefone com DDI e número de origem válido.");
+        if(!settings.Demo&&input.Contact!=settings.TestRecipient)throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário verificado na Infobip.");
+        using var cmd=db.CreateCommand();cmd.CommandText="SELECT id FROM conversations WHERE sender=$s AND contact=$c";cmd.Parameters.AddWithValue("$s",input.Sender);cmd.Parameters.AddWithValue("$c",input.Contact);
+        if(cmd.ExecuteScalar() is string existing)return Read(db,existing);
+        var c=new Conversation{Sender=input.Sender,Contact=input.Contact,Name=input.Name.Trim(),AgentId=actor};
+        c.Audit.Add(new(DateTimeOffset.UtcNow,settings.Agents.Single(a=>a.Id==actor).Name,"Criou um novo atendimento. Aguardando envio de modelo ou mensagem do contato."));Save(db,c);return c;
+    });
+    public static readonly string[] Stages = ["Novo contato", "Em conversa", "Agendamento", "Confirmado", "Concluído"];
+    public static readonly string[] Priorities = ["Normal", "Alta", "Urgente"];
+    public Conversation Details(string id, string actor, ConversationDetails input) => Write(db =>
+    {
+        var c = Read(db, id); Check(c, input.Version); Owner(c, actor);
+        if (!Stages.Contains(input.Stage) || !Priorities.Contains(input.Priority)) throw new CrmException(400, "Etapa ou prioridade inválida.");
+        c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name,
+            $"Etapa: {c.Stage} → {input.Stage}. Prioridade: {c.Priority} → {input.Priority}."));
+        c.Stage = input.Stage; c.Priority = input.Priority; Save(db, c); return c;
+    });
+    public Conversation AddNote(string id, string actor, InternalNote input) => Write(db =>
+    {
+        var c = Read(db, id);
+        if (!Guid.TryParseExact(input.Id, "D", out _) || string.IsNullOrWhiteSpace(input.Text) || input.Text.Length > 4000)
+            throw new CrmException(400, "Preencha uma nota de até 4.000 caracteres.");
+        var previous = c.Notes.FirstOrDefault(n => n.Id == input.Id);
+        if (previous is not null)
+        {
+            if (previous.AgentId != actor || previous.Text != input.Text) throw new CrmException(409, "Identificador de nota já utilizado.");
+            return c;
+        }
+        Check(c, input.Version); Owner(c, actor);
+        c.Notes.Add(new(input.Id, input.Text, actor, DateTimeOffset.UtcNow));
+        c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name, "Adicionou uma nota interna"));
+        Save(db, c); return c;
+    });
+    public int Receive(IReadOnlyList<Incoming> batch) => Write(db =>
+    {
+        var added = 0;
+        foreach (var item in batch)
+        {
+            if (!settings.Inboxes.Any(i => i.Sender == item.Sender)) throw new CrmException(400, "Remetente não configurado.");
+            using var dedup = db.CreateCommand(); dedup.CommandText = "INSERT OR IGNORE INTO incoming VALUES($s,$m)";
+            dedup.Parameters.AddWithValue("$s", item.Sender); dedup.Parameters.AddWithValue("$m", item.Id);
+            if (dedup.ExecuteNonQuery() == 0) continue;
+            using var lookup = db.CreateCommand(); lookup.CommandText = "SELECT id FROM conversations WHERE sender=$s AND contact=$c";
+            lookup.Parameters.AddWithValue("$s", item.Sender); lookup.Parameters.AddWithValue("$c", item.Contact);
+            var existingId = lookup.ExecuteScalar() as string;
+            var c = existingId is string id ? Read(db, id) : new Conversation { Sender = item.Sender, Contact = item.Contact, Name = item.Name };
+            var route = existingId is null || c.Closed;
+            c.Messages.Add(new Message { Id = item.Id, Text = item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
+            if (item.At > c.LastIncoming) c.LastIncoming = item.At;
+            if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
+            if (!ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
+            Save(db, c); added++;
+        }
+        return added;
+    });
+    private void Route(SqliteConnection db, Conversation c, string text)
+    {
+        using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT data FROM workspace WHERE kind='rule'";
+        var rules = new List<RoutingRule>();
+        using (var rows = cmd.ExecuteReader()) while (rows.Read()) rules.Add(JsonSerializer.Deserialize<RoutingRule>(rows.GetString(0))!);
+        var rule = rules.Where(r => r.Enabled && Settings.Queues.Contains(r.Queue))
+            .OrderBy(r => r.Order).ThenBy(r => r.Id, StringComparer.Ordinal)
+            .FirstOrDefault(r => r.Keywords.Length == 0 || r.Keywords.Any(k => text.Contains(k, StringComparison.OrdinalIgnoreCase)));
+        if (rule is null) return;
+        c.Queue = rule.Queue;
+        var profiles = new List<TeamProfile>();
+        cmd.CommandText = "SELECT data FROM workspace WHERE kind='team'";
+        using (var rows = cmd.ExecuteReader()) while (rows.Read()) profiles.Add(JsonSerializer.Deserialize<TeamProfile>(rows.GetString(0))!);
+        var eligible = settings.Agents.Where(a => profiles.FirstOrDefault(t => t.Id == a.Id) is not { } p || p.Available && p.Queues.Contains(c.Queue)).ToList();
+        c.AgentId = rule.Assignment == "agent" && eligible.Any(a => a.Id == rule.AgentId) ? rule.AgentId : null;
+        if (rule.Assignment == "balanced")
+        {
+            var workload = All(db).Where(x => !x.Closed && x.Id != c.Id).ToList();
+            c.AgentId = eligible.OrderBy(a => workload.Count(x => x.AgentId == a.Id)).ThenBy(a => a.Id, StringComparer.Ordinal).FirstOrDefault()?.Id;
+        }
+        c.Audit.Add(new(DateTimeOffset.UtcNow, "Automação", $"Regra {rule.Name}: encaminhou para {c.Queue} / {settings.Agents.FirstOrDefault(a => a.Id == c.AgentId)?.Name ?? "fila sem responsável"}"));
+    }
+    private static void Check(Conversation c, int version)
+    { if (c.Version != version) throw new CrmException(409, "A conversa mudou. Atualize e tente novamente."); }
+    private static void Owner(Conversation c, string actor)
+    { if (c.Closed || c.AgentId != actor) throw new CrmException(409, "Assuma uma conversa aberta antes de alterar ou responder."); }
+    public Conversation Change(string id, string actor, string action, Change input) => Write(db =>
+    {
+        var c = Read(db, id); Check(c, input.Version);
+        if (c.Messages.Any(m => m.Status == "sending")) throw new CrmException(409, "Aguarde o envio em andamento.");
+        string note;
+        switch (action)
+        {
+            case "claim":
+                if (c.Closed || c.AgentId is not null) throw new CrmException(409, "Esta conversa já tem responsável ou está encerrada.");
+                c.AgentId = actor; note = "Assumiu o atendimento"; break;
+            case "transfer":
+                Owner(c, actor);
+                if (!Settings.Queues.Contains(input.Queue)) throw new CrmException(400, "Escolha uma fila válida.");
+                if (input.AgentId is not null && !settings.Agents.Any(a => a.Id == input.AgentId)) throw new CrmException(400, "Atendente inválido.");
+                var previousQueue = c.Queue;
+                c.AgentId = input.AgentId; c.Queue = input.Queue!;
+                note = $"Transferiu de {previousQueue} / {settings.Agents.Single(a => a.Id == actor).Name} para {c.Queue} / {settings.Agents.FirstOrDefault(a => a.Id == c.AgentId)?.Name ?? "fila sem responsável"}"; break;
+            case "close": Owner(c, actor); c.Closed = true; c.ClosedAt = DateTimeOffset.UtcNow; note = "Encerrou o atendimento"; break;
+            case "reopen":
+                if (!c.Closed) throw new CrmException(409, "Esta conversa já está aberta.");
+                c.Closed = false; c.ClosedAt = null; c.AgentId = actor; note = "Reabriu e assumiu o atendimento"; break;
+            default: throw new CrmException(400, "Ação inválida.");
+        }
+        c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name, note)); Save(db, c); return c;
+    });
+    public (Conversation Conversation, Message Message, bool Created) Reserve(string id, string actor, Reply input, Message? prepared = null) => Write(db =>
+    {
+        var c = Read(db, id);
+        if (!Guid.TryParseExact(input.Id, "D", out _) || input.Text is null || (string.IsNullOrWhiteSpace(input.Text) && (prepared is null || prepared.Type == "TEXT")) || input.Text.Length > 4096)
+            throw new CrmException(400, "Mensagem inválida (limite de 4.096 caracteres).");
+        var old = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.Id == input.Id);
+        if (old is not null)
+        {
+            if (old.AgentId != actor || old.Text != (input.Template is not null ? prepared?.Text : input.Text) || old.AttachmentId != input.AttachmentId || old.ReplyToId != input.ReplyToId || JsonSerializer.Serialize(old.Template) != JsonSerializer.Serialize(input.Template)) throw new CrmException(409, "Identificador de envio já utilizado.");
+            return (c, old, false);
+        }
+        Check(c, input.Version); Owner(c, actor);
+        if (prepared?.Template is null && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24))
+            throw new CrmException(409, "A janela de 24 horas terminou. Use um modelo aprovado do WhatsApp.");
+        if (c.Messages.Any(m => m.Status == "sending")) throw new CrmException(409, "Aguarde o envio em andamento.");
+        using var cmd = db.CreateCommand(); cmd.CommandText = "INSERT OR IGNORE INTO outgoing VALUES($id,$c)";
+        cmd.Parameters.AddWithValue("$id", input.Id); cmd.Parameters.AddWithValue("$c", c.Id);
+        if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador já utilizado em outra conversa.");
+        var message = prepared ?? new Message { Text = input.Text };
+        message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";
+        c.Messages.Add(message); Save(db, c); return (c, message, true);
+    });
+    public void Complete(string id, string messageId, SendResult result) => Write(db =>
+    {
+        var c = Read(db, id); var m = c.Messages.Single(m => m.Id == messageId && m.Direction == "out");
+        if (m.Status is "sending" or "uncertain") { m.Status = result.Status; m.Error = result.Error; Save(db, c); }
+        return true;
+    });
+    public void Receipts(IReadOnlyList<Receipt> batch) => Write(db =>
+    {
+        foreach (var item in batch)
+        {
+            using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT conversation_id FROM outgoing WHERE id=$id"; cmd.Parameters.AddWithValue("$id", item.Id);
+            if (cmd.ExecuteScalar() is not string id) continue;
+            var c = Read(db, id); var m = c.Messages.Single(m => m.Direction == "out" && m.Id == item.Id);
+            if (m.Status == "seen" || (m.Status == "delivered" && item.Status != "seen")) continue;
+            if (item.Status is "delivered" or "seen" or "failed") { m.Status = item.Status; m.Error = item.Status == "failed" ? "A Infobip informou falha na entrega." : null; Save(db,c); }
+        }
+        return true;
+    });
+}

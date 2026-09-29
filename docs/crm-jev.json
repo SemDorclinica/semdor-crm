@@ -1,0 +1,77 @@
+{
+  "model": "jev-1.13.0",
+  "sha256": "f401d78aed3b54878dec5d36f472ef67e51d967753954a52be2fe3c231979409",
+  "source_hashes": {
+    "Infobip.cs": "2fbcd9ab24908c0fc41f5bb56f24f8132e1101eeacdc1a903129988736439be1",
+    "MediaStore.cs": "fc34e4437cd3fc792174356c419582e1ea96b8c22067f34e2eddb0927638e95f",
+    "Models.cs": "d90e3f04a6bfb0b67fde3c1e5fd898a6acbfb19e71b3f5dbeaf01a99736ae9b0",
+    "Program.cs": "be210edaa8b07b8281fc1cf86d8eb13dc4ac3f67914e52e29b6f100457b1b540",
+    "RichMessaging.cs": "b9f0ed835d12220a20e35cd807b358467635a44641a27786dbf942b4554f42c0",
+    "Settings.cs": "951789e975a76a6f59a4d1f1ea132a05e2de852e3ba0a61f75cc31fca96076e3",
+    "Store.cs": "93e3df4ed4fd4582739e6ad7468dc7bedfff480aca0ba75ca66b7de01fbb103a",
+    "WorkspaceStore.cs": "9041de72c871a4786d3d4dfbf5e9dca57b90082110b0e604417be48c1cb31dd9"
+  },
+  "answers": {
+    "transferencia": {
+      "choice": "atende",
+      "confidence": 0.94
+    },
+    "concorrencia": {
+      "choice": "atende",
+      "confidence": 0.78
+    },
+    "idempotencia": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "timeout": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "webhook": {
+      "choice": "atende",
+      "confidence": 1.0
+    },
+    "isolamento": {
+      "choice": "atende",
+      "confidence": 1.0
+    },
+    "notas_internas": {
+      "choice": "atende",
+      "confidence": 0.99
+    },
+    "registros_crm": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "roteamento": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "reabertura": {
+      "choice": "atende",
+      "confidence": 0.53
+    },
+    "midia_privada": {
+      "choice": "atende",
+      "confidence": 0.96
+    },
+    "origem_midia": {
+      "choice": "atende",
+      "confidence": 0.71
+    },
+    "modelos": {
+      "choice": "atende",
+      "confidence": 0.95
+    },
+    "perfis": {
+      "choice": "atende",
+      "confidence": 0.64
+    }
+  },
+  "usage": {
+    "input_tokens": 22438,
+    "output_tokens": 581
+  },
+  "nota": "Revisão auxiliar de código, não substitui testes executáveis."
+}

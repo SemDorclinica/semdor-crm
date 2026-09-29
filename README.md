@@ -1,0 +1,72 @@
+# SemDor CRM
+
+Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via API oficial da Infobip e integração privada com a agenda da clínica.
+
+## Funcionalidades
+
+- Caixa de entrada com filas, responsáveis, transferência, histórico e notas internas.
+- Contatos, etiquetas de especialidade, funil, tarefas e respostas rápidas.
+- Perfis de administrador, supervisor e atendente.
+- Auditoria humana de qualidade, com critérios, evidências das conversas e histórico das avaliações.
+- Menu de atendimento por opções numeradas e encaminhamento por fila, atendente e especialidade.
+- Consulta da agenda, lembrete de consulta e processamento de respostas explícitas de confirmação/cancelamento.
+- Anexos e modelos aprovados da Infobip; controle de duplicidade e de envios com resultado incerto.
+
+## Estado atual
+
+O CRM funciona no navegador e continua em piloto. A leitura da agenda real foi validada; menu e lembretes permanecem pausados. Os envios reais estão limitados ao destinatário de teste. A confirmação/cancelamento precisa de homologação controlada no PostgreSQL antes de ser ativada para pacientes reais. A avaliação de qualidade é humana, sem atribuição automática de notas por IA.
+
+Instagram, Facebook Messenger e aplicativo desktop ainda não estão implementados. O projeto não representa paridade integral com o SplitApp.
+
+## Executar uma demonstração
+
+Requisito: SDK .NET 8. A demonstração usa dados fictícios e não envia mensagens.
+
+```powershell
+./tools/iniciar-crm-demo.ps1
+```
+
+Acesse http://127.0.0.1:5186.
+
+Alternativa, definindo as variáveis de ambiente no seu sistema:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = 'Development'
+$env:CRM_DEMO = 'true'
+$env:CRM_SEND_ENABLED = 'false'
+dotnet run --project src/Clinica.Crm --no-launch-profile --urls http://127.0.0.1:5186
+```
+
+## Compilar e testar
+
+```text
+dotnet build SemDor.Crm.sln -c Debug
+dotnet test SemDor.Crm.sln -c Debug
+```
+
+Os testes usam bancos isolados. Não precisam de credenciais da Infobip nem do banco real da clínica.
+
+## Organização
+
+| Pasta | Conteúdo |
+| --- | --- |
+| `src/Clinica.Crm` | Aplicação web, armazenamento próprio e conector Infobip |
+| `src/Clinica.Crm.Bridge` | Serviço privado de integração com a agenda |
+| `src/Clinica.Domain`, `Clinica.Application`, `Clinica.Infrastructure` | Dependências da clínica usadas pela ponte |
+| `tests` | Testes do CRM e da integração |
+| `docs` | Operação, auditoria e integração |
+| `deploy/crm` | Unidade de serviço, exemplo de configuração e scripts da instalação verificada |
+
+As dependências da clínica foram copiadas do projeto original no commit `d026c403ab72`. Alterações futuras nesses modelos devem ser conciliadas com o sistema da clínica. Este repositório não contém o histórico completo nem os aplicativos desktop da clínica.
+
+## Configuração real
+
+Veja [menu e agenda](docs/crm-agenda-e-menu.md), [auditoria de qualidade](docs/crm-auditoria.md) e [evolução do piloto Infobip](docs/crm-infobip.md).
+
+Credenciais ficam em arquivos externos ao repositório. Os scripts do piloto usam a configuração local já existente e precisam ser adaptados em outro computador. Não execute os scripts de instalação diretamente em outro servidor: eles verificam um pacote e uma versão específicos da clínica. A ponte não cria nem migra o banco clínico.
+
+O CRM local depende do computador ligado. Uso contínuo exige hospedagem e operação apropriadas. A integração da agenda escuta somente em loopback, exige chave própria e usa túnel SSH no desenvolvimento.
+
+## Dados e segurança
+
+Não versionar chaves, senhas, bancos, backups, anexos ou capturas que identifiquem pacientes. O `.gitignore` exclui esses artefatos comuns. Jev foi usado para revisar código-fonte; os relatórios não substituem testes nem homologação.

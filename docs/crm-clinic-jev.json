@@ -1,0 +1,62 @@
+{
+  "model": "jev-1.13.0",
+  "sha256": "4285c522f7b9103620880efbde9adf3a3c0e002a1b79044235d323c7c43251a6",
+  "source_hashes": {
+    "ClinicFlow.cs": "9690dcc1a78c3c2518abab1a8cf4e118adbd026a9ec1a092c54b780983368947",
+    "ClinicConnector.cs": "09fea5cb659d591c88c825614327a6a5d1532451c08e4a193a8575fb12a29f4f",
+    "ClinicContracts.cs": "e2d361d25e8048c2b5f51506744453504f784b7f375b6bbcca33463a7a638663",
+    "Store.cs": "44d71084a4f185d270cd8c99a60a073b8cab48ca9e650edfe27070cf93f60af8",
+    "Models.cs": "c0b2af2aac4411c6b6813c1cff96d3da6e49051d0e3521c6c7c5c1dc9073bedf",
+    "QualityAudit.cs": "c447adc1f9481a83f1838926ee934a36a166b88e203b0dde362a7f398eed90b9",
+    "Infobip.cs": "2fbcd9ab24908c0fc41f5bb56f24f8132e1101eeacdc1a903129988736439be1",
+    "ClinicAgendaBridge.cs": "09905db258e6750564411048e967d07c308d8fa715f7e631c5632aa7fec7ec86",
+    "Program.cs": "4c5ac0a6770a1e6dace7e29be78fafe9832226a6ccb3bfc17ac8e340f54014c4"
+  },
+  "answers": {
+    "menu_deduplicado": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "respeita_atendente": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "especialidade": {
+      "choice": "atende",
+      "confidence": 0.89
+    },
+    "confirmacao": {
+      "choice": "atende",
+      "confidence": 0.99
+    },
+    "cancelamento": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "idempotencia_agenda": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "modelo": {
+      "choice": "atende",
+      "confidence": 0.97
+    },
+    "ausencia_resposta": {
+      "choice": "atende",
+      "confidence": 0.99
+    },
+    "auditoria_humana": {
+      "choice": "atende",
+      "confidence": 0.84
+    },
+    "segredo": {
+      "choice": "atende",
+      "confidence": 0.98
+    }
+  },
+  "usage": {
+    "input_tokens": 21673,
+    "output_tokens": 424
+  },
+  "nota": "Revisão auxiliar de código, não substitui testes executáveis."
+}

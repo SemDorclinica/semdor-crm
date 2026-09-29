@@ -1,0 +1,54 @@
+{
+  "model": "jev-1.13.0",
+  "sha256": "db9f83687d1d4ffc85d18b24a75c4fe946f5ddc8460e8a28509ea2674e119a12",
+  "source_hashes": {
+    "Models.cs": "d90e3f04a6bfb0b67fde3c1e5fd898a6acbfb19e71b3f5dbeaf01a99736ae9b0",
+    "Program.cs": "7fb71ea8c5126395fe65dba7688ad8c5f2ce2dd813afbe6567c75bd84eafb830",
+    "QualityAudit.cs": "b3a0769f0d7250c6853cff3c870d76905f931f0a15b62362932d00041f4a87ac",
+    "Store.cs": "93e3df4ed4fd4582739e6ad7468dc7bedfff480aca0ba75ca66b7de01fbb103a",
+    "WorkspaceStore.cs": "9041de72c871a4786d3d4dfbf5e9dca57b90082110b0e604417be48c1cb31dd9"
+  },
+  "answers": {
+    "acesso_gestao": {
+      "choice": "atende",
+      "confidence": 0.99
+    },
+    "evidencias": {
+      "choice": "atende",
+      "confidence": 0.96
+    },
+    "autoria": {
+      "choice": "atende",
+      "confidence": 1.0
+    },
+    "humana": {
+      "choice": "atende",
+      "confidence": 0.98
+    },
+    "historico": {
+      "choice": "atende",
+      "confidence": 0.48
+    },
+    "concorrencia": {
+      "choice": "atende",
+      "confidence": 0.99
+    },
+    "nao_avaliavel": {
+      "choice": "atende",
+      "confidence": 0.31
+    },
+    "envio_externo": {
+      "choice": "atende",
+      "confidence": 0.81
+    },
+    "retorno": {
+      "choice": "atende",
+      "confidence": 0.98
+    }
+  },
+  "usage": {
+    "input_tokens": 18356,
+    "output_tokens": 376
+  },
+  "nota": "Revisão auxiliar de código, não substitui testes executáveis."
+}

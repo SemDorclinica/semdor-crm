@@ -1,0 +1,212 @@
+using Clinica.Crm;
+using System.Net;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.DataProtection;
+
+var builder = WebApplication.CreateBuilder(args);
+Settings settings = null!;
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 1_048_576);
+builder.Services.AddSingleton(sp => Settings.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IWebHostEnvironment>()));
+builder.Services.AddSingleton<Store>();
+builder.Services.AddSingleton<WorkspaceStore>();
+builder.Services.AddSingleton<QualityAudit>();
+builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<ClinicFlowWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicFlowWorker>());
+builder.Services.AddSingleton<MediaStore>();
+builder.Services.AddHttpClient<RichMessaging>(c => c.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("media", c => c.Timeout = TimeSpan.FromSeconds(30))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<IMessageSender, InfobipSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
+{
+    o.Cookie.Name = "clinica.crm"; o.Cookie.HttpOnly = true; o.Cookie.SameSite = SameSiteMode.Strict;
+    o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    o.ExpireTimeSpan = TimeSpan.FromHours(2);
+    o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
+    o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
+    o.Events.OnValidatePrincipal = ctx => {
+        if (!settings.Agents.Any(a => a.Id == ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier))) ctx.RejectPrincipal();
+        return Task.CompletedTask;
+    };
+});
+builder.Services.AddAuthorization();
+builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
+    .Configure<Settings, IDataProtectionProvider>((o, s, protection) =>
+    {
+        o.Cookie.Name = s.Demo ? "clinica.crm.demo" : "clinica.crm.piloto";
+        o.TicketDataFormat = new TicketDataFormat(protection.CreateProtector("Clinica.Crm", s.Demo ? "demo" : "piloto"));
+    });
+builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SameSite = SameSiteMode.Strict; });
+builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429;
+    o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
+var app = builder.Build();
+settings = app.Services.GetRequiredService<Settings>();
+// This pilot has one app instance per SQLite database. Prevent a second instance
+// from resetting an active submission while the first is still using the database.
+using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+app.Use(async (ctx, next) =>
+{
+    // The tunnel serves only authenticated webhooks and expiring file capabilities.
+    // UI, session and CRM data endpoints stay on the local listener.
+    if (app.Configuration.GetValue<int?>("CRM_WEBHOOK_PORT") is int webhookPort && ctx.Connection.LocalPort == webhookPort
+        && !(ctx.Request.Method == "POST" && ctx.Request.Path.Value is "/webhooks/infobip/incoming" or "/webhooks/infobip/reports")
+        && !(ctx.Request.Method is "GET" or "HEAD" && ctx.Request.Path.StartsWithSegments("/media-delivery")))
+    { ctx.Response.StatusCode = 404; return; }
+    if (settings.Demo && (ctx.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip))) { ctx.Response.StatusCode = 403; return; }
+    // Demo must also reject Host spoofing / DNS rebinding on the loopback listener.
+    if (settings.Demo && ctx.Request.Host.Host is not ("localhost" or "127.0.0.1" or "[::1]")) { ctx.Response.StatusCode = 403; return; }
+    ctx.Response.Headers.CacheControl = "no-store";
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    try { await next(); }
+    catch (CrmException ex) { ctx.Response.StatusCode = ex.Status; await ctx.Response.WriteAsJsonAsync(new { error = ex.Message }); }
+    catch (AntiforgeryValidationException) { ctx.Response.StatusCode = 400; await ctx.Response.WriteAsJsonAsync(new { error = "Sessão desatualizada. Recarregue a página." }); }
+    catch (JsonException) { ctx.Response.StatusCode = 400; await ctx.Response.WriteAsJsonAsync(new { error = "JSON inválido." }); }
+});
+if (!app.Environment.IsDevelopment()) { app.UseHsts(); app.UseHttpsRedirection(); }
+app.UseDefaultFiles(); app.UseStaticFiles(); app.UseRateLimiter(); app.UseAuthentication(); app.UseAuthorization();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+// Static-file updates appear locally without compiling or deploying the app.
+if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
+    new { version = string.Join('-', new[] { "index.html", "style.css", "app.js" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
+app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
+{
+    demo = settings.Demo, sendEnabled = settings.SendEnabled,
+    agentId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), csrf = csrf.GetAndStoreTokens(ctx).RequestToken,
+    agents = ctx.User.Identity?.IsAuthenticated == true || settings.Demo ? settings.Agents.Select(a => new { a.Id, a.Name }) : [],
+    inboxes = ctx.User.Identity?.IsAuthenticated == true ? settings.Inboxes : [], queues = Settings.Queues,
+    stages = Store.Stages, priorities = Store.Priorities, development = app.Environment.IsDevelopment(),
+    attachmentsEnabled = media.Available, recordingEnabled = media.RecordingAvailable
+}));
+app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf) =>
+{
+    await csrf.ValidateRequestAsync(ctx);
+    var agent = settings.Agents.FirstOrDefault(a => a.Id == input.AgentId);
+    var valid = settings.Demo;
+    if (!valid && agent is not null)
+        try { valid = new PasswordHasher<Agent>().VerifyHashedPassword(agent, agent.PasswordHash, input.Password ?? "") != PasswordVerificationResult.Failed; }
+        catch (FormatException) { valid = false; }
+    if (agent is null || !valid) return Results.Json(new { error = "Usuário ou senha inválidos." }, statusCode: 401);
+    var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, agent.Id), new Claim(ClaimTypes.Name, agent.Name)], CookieAuthenticationDefaults.AuthenticationScheme);
+    await ctx.SignInAsync(new ClaimsPrincipal(identity)); return Results.Ok();
+}).RequireRateLimiting("login");
+var api = app.MapGroup("/api").RequireAuthorization();
+api.AddEndpointFilter(async (context, next) =>
+{
+    if (context.HttpContext.Request.Method != "GET")
+        await context.HttpContext.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context.HttpContext);
+    return await next(context);
+});
+api.MapPost("/logout", async (HttpContext ctx) => { await ctx.SignOutAsync(); return Results.Ok(); });
+api.MapGet("/conversations", (Store store, HttpContext ctx) => { var reads = store.ReadMarkers(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return store.List().Select(c => new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority,
+    c.ClosedAt, c.SpecialtyCode, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
+    firstIncomingAt = c.Messages.Where(m => m.Direction == "in").OrderBy(m => m.At).FirstOrDefault()?.At,
+    firstReplyAt = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.AgentId != "automation" && m.Status is "accepted" or "delivered" or "seen" or "simulated")?.At,
+    incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
+    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.FileName ?? last.Type) : "Nova conversa" }); });
+api.MapPost("/conversations", (NewConversation input, HttpContext ctx, Store store) => store.Start(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
+api.MapPost("/conversations/{id}/read", (string id, ReadMarker input, HttpContext ctx, Store store) => { store.MarkRead(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.IncomingCount); return Results.Ok(); });
+api.MapGet("/templates/{sender}", (string sender, RichMessaging rich) => rich.Templates(sender));
+api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx, Store store, MediaStore media) =>
+{
+    var c = store.Get(id); var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    if (c.Closed || c.AgentId != actor) throw new CrmException(403, "Assuma esta conversa antes de anexar um arquivo.");
+    if (!media.Available) throw new CrmException(409, "Entrega de anexos ainda não configurada.");
+    var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+    if (size is { IsReadOnly: false }) size.MaxRequestBodySize = MediaStore.Limit + 65536;
+    if (!ctx.Request.HasFormContentType) throw new CrmException(400, "Selecione um arquivo.");
+    var form = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
+    if (form.Files.Count != 1 || form.Files[0].Length is 0 or > MediaStore.Limit) throw new CrmException(400, "Selecione um arquivo de até 16 MB.");
+    var file = form.Files[0]; await using var stream = file.OpenReadStream();
+    return await media.Save(id, actor, file.FileName, stream, ctx.RequestAborted);
+});
+api.MapGet("/attachments/{id}", (string id, HttpContext ctx, Store store, MediaStore media) =>
+{
+    var a = media.Get(id); var c = store.Get(a.ConversationId);
+    if (a.Actor != ctx.User.FindFirstValue(ClaimTypes.NameIdentifier) && !c.Messages.Any(m => m.AttachmentId == id)) throw new CrmException(403, "Arquivo não disponível.");
+    return Results.File(media.FilePath(id), a.Mime, enableRangeProcessing: true);
+});
+api.MapGet("/conversations/{id}/media/{messageId}", async (string id, string messageId, HttpContext ctx, Store store, MediaStore media) =>
+{
+    var c = store.Get(id); var m = c.Messages.FirstOrDefault(m => m.Id == messageId && m.Direction == "in") ?? throw new CrmException(404, "Mensagem não encontrada.");
+    try { var a = await media.Incoming(c, m, ctx.RequestAborted); return Results.File(media.FilePath(a.Id), a.Mime, enableRangeProcessing: true); }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new CrmException(502, "Não foi possível carregar a mídia da Infobip."); }
+});
+app.MapMethods("/media-delivery/{id}/{token}", ["GET", "HEAD"], (string id, string token, MediaStore media) =>
+{
+    var a = media.VerifyDelivery(id, token); return Results.File(media.FilePath(id), a.Mime, enableRangeProcessing: true);
+});
+api.MapGet("/conversations/{id}", (string id, Store store) => store.Get(id));
+api.MapPost("/conversations/{id}/details", (string id, ConversationDetails input, HttpContext ctx, Store store) => store.Details(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
+api.MapPost("/conversations/{id}/notes", (string id, InternalNote input, HttpContext ctx, Store store) => store.AddNote(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
+api.MapGet("/workspace", (WorkspaceStore workspace, Store store) => new { contacts = workspace.Contacts(store.List()), tasks = workspace.List<CrmTask>("task"), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.List<RoutingRule>("rule"), team = workspace.Team() });
+api.MapPost("/routing-rules", (RoutingRule input, HttpContext ctx, WorkspaceStore workspace) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; workspace.RequireManager(actor); return workspace.SaveRule(input, actor); });
+api.MapPost("/team", (TeamProfile input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveTeam(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
+api.MapPost("/availability", (Availability input, HttpContext ctx, WorkspaceStore workspace) => workspace.SetAvailability(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Available));
+api.MapGet("/quality", (HttpContext ctx, QualityAudit audit, Store store) => audit.Overview(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
+api.MapGet("/quality/{id}", (string id, HttpContext ctx, QualityAudit audit, Store store) => audit.Detail(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
+api.MapPost("/quality", (QualityReview input, HttpContext ctx, QualityAudit audit) => audit.Save(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
+api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore workspace, Store store) => workspace.SaveContact(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store.List()));
+api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
+    var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(),
+        appointments=store.ClinicData()?.Appointments??[], config=manager?store.FlowConfig():null,
+        jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
+});
+api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapPost("/clinic/jobs/{id}/retry",(string id,HttpContext ctx,Store store,WorkspaceStore workspace)=>{store.RetryDecision(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace);return Results.Ok();});
+api.MapPost("/clinic/sync",async(HttpContext ctx,WorkspaceStore workspace,ClinicFlowWorker worker)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);await worker.Sync(ctx.RequestAborted);return Results.Ok();});
+api.MapPost("/conversations/{id}/specialty",(string id,SpecialtyChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SetSpecialty(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input.Version,input.Code,workspace));
+api.MapPost("/tasks", (CrmTask input, HttpContext ctx, WorkspaceStore workspace, Store store) => workspace.SaveTask(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
+api.MapPost("/quick-replies", (QuickReply input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveQuickReply(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
+api.MapPost("/conversations/{id}/{action:regex(^(claim|transfer|close|reopen)$)}", (string id, string action, Change change, HttpContext ctx, Store store) => store.Change(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, action, change));
+api.MapPost("/conversations/{id}/reply", async (string id, Reply reply, HttpContext ctx, Store store, IMessageSender sender, RichMessaging rich, MediaStore media) =>
+{
+    var c = store.Get(id);
+    if (!settings.Demo && (!settings.SendEnabled || c.Contact != settings.TestRecipient))
+        throw new CrmException(409, "Envio bloqueado. Este piloto só responde ao destinatário de teste quando o envio real está habilitado.");
+    var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    // Resolve idempotent retries before calling the provider's template catalog.
+    var prior = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.Id == reply.Id);
+    var prepared = prior is not null ? prior : await rich.Prepare(c, actor, reply, media);
+    var reservation = store.Reserve(id, actor, reply, prepared);
+    if (reservation.Created) store.Complete(id, reply.Id, await sender.Send(reservation.Conversation, reservation.Message));
+    return store.Get(id);
+});
+api.MapPost("/demo/incoming", (Store store) =>
+{
+    if (!settings.Demo) return Results.NotFound();
+    store.Receive([new Incoming(Guid.NewGuid().ToString(), settings.Inboxes[0].Sender, "5511999990001", "Marina • exemplo", "Olá! Gostaria de agendar uma consulta. Quais horários vocês têm disponíveis?", "TEXT", DateTimeOffset.UtcNow)]);
+    return Results.Ok();
+});
+bool AuthorizedWebhook(HttpContext ctx)
+{
+    if (settings.WebhookPassword.Length < 24) return false;
+    var expected = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(settings.WebhookUser + ":" + settings.WebhookPassword));
+    return CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(ctx.Request.Headers.Authorization.ToString())));
+}
+app.MapPost("/webhooks/infobip/{kind}", async (string kind, HttpContext ctx, Store store) =>
+{
+    if (!AuthorizedWebhook(ctx)) return Results.Unauthorized();
+    using var json = await JsonDocument.ParseAsync(ctx.Request.Body);
+    if (kind == "incoming") return Results.Ok(new { received = store.Receive(Webhooks.ParseIncoming(json.RootElement)) });
+    if (kind == "reports") { store.Receipts(Webhooks.ParseReceipts(json.RootElement)); return Results.Ok(); }
+    return Results.NotFound();
+});
+_ = app.Services.GetRequiredService<Store>();
+app.Run();
+public partial class Program { }

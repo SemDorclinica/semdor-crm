@@ -1,0 +1,28 @@
+[Unit]
+Description=Integração privada entre CRM e agenda SemDor
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=clinica-crm
+Group=clinica-crm
+WorkingDirectory=/opt/clinica-crm-bridge/current
+ExecStart=/opt/clinica-crm-bridge/current/Clinica.Crm.Bridge
+EnvironmentFile=/etc/clinica-crm-bridge/bridge.env
+Environment=TZ=America/Sao_Paulo
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=512M
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

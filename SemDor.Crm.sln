@@ -1,0 +1,50 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{CCDAEDDD-A018-4989-9E4F-EBB160978B19}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clinica.Crm", "src\Clinica.Crm\Clinica.Crm.csproj", "{CBE7B90C-1AA1-4AF8-8DC8-D75059E08BEF}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clinica.Crm.Bridge", "src\Clinica.Crm.Bridge\Clinica.Crm.Bridge.csproj", "{B88EB1A4-023C-480A-895A-076CDBAFA144}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{1E24028F-6688-4A0C-AD72-243617E82C28}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clinica.Crm.Tests", "tests\Clinica.Crm.Tests\Clinica.Crm.Tests.csproj", "{2EC41A8D-7D20-40E9-8F9D-348D73B40578}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Clinica.Crm.Bridge.Tests", "tests\Clinica.Crm.Bridge.Tests\Clinica.Crm.Bridge.Tests.csproj", "{3BE04298-9666-46E5-8832-C8FD61AEE9E7}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{CBE7B90C-1AA1-4AF8-8DC8-D75059E08BEF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CBE7B90C-1AA1-4AF8-8DC8-D75059E08BEF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CBE7B90C-1AA1-4AF8-8DC8-D75059E08BEF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CBE7B90C-1AA1-4AF8-8DC8-D75059E08BEF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{B88EB1A4-023C-480A-895A-076CDBAFA144}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B88EB1A4-023C-480A-895A-076CDBAFA144}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B88EB1A4-023C-480A-895A-076CDBAFA144}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B88EB1A4-023C-480A-895A-076CDBAFA144}.Release|Any CPU.Build.0 = Release|Any CPU
+		{2EC41A8D-7D20-40E9-8F9D-348D73B40578}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2EC41A8D-7D20-40E9-8F9D-348D73B40578}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2EC41A8D-7D20-40E9-8F9D-348D73B40578}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2EC41A8D-7D20-40E9-8F9D-348D73B40578}.Release|Any CPU.Build.0 = Release|Any CPU
+		{3BE04298-9666-46E5-8832-C8FD61AEE9E7}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{3BE04298-9666-46E5-8832-C8FD61AEE9E7}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{3BE04298-9666-46E5-8832-C8FD61AEE9E7}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{3BE04298-9666-46E5-8832-C8FD61AEE9E7}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{CBE7B90C-1AA1-4AF8-8DC8-D75059E08BEF} = {CCDAEDDD-A018-4989-9E4F-EBB160978B19}
+		{B88EB1A4-023C-480A-895A-076CDBAFA144} = {CCDAEDDD-A018-4989-9E4F-EBB160978B19}
+		{2EC41A8D-7D20-40E9-8F9D-348D73B40578} = {1E24028F-6688-4A0C-AD72-243617E82C28}
+		{3BE04298-9666-46E5-8832-C8FD61AEE9E7} = {1E24028F-6688-4A0C-AD72-243617E82C28}
+	EndGlobalSection
+EndGlobal

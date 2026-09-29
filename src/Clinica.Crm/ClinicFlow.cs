@@ -1,0 +1,178 @@
+using Clinica.Crm.Contracts;
+using Microsoft.Data.Sqlite;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Clinica.Crm;
+
+public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode);
+public sealed class ClinicFlowConfig : WorkspaceItem
+{
+    public bool MenuEnabled { get; set; }
+    public string Greeting { get; set; } = "Olá! Bem-vindo(a) à Clínica SemDor. Como podemos ajudar? Responda com o número da opção.";
+    public MenuOption[] Options { get; set; } = [new("1", "Agendar uma consulta", "Agendamento", null, ""), new("2", "Remarcar ou cancelar", "Agendamento", null, ""), new("3", "Falar com a recepção", "Recepção", null, "")];
+    public bool RemindersEnabled { get; set; }
+    public string Sender { get; set; } = "";
+    public string TemplateName { get; set; } = "";
+    public string TemplateLanguage { get; set; } = "pt_BR";
+}
+public sealed class ClinicFlowJob
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Kind { get; set; } = "menu";
+    public string ConversationId { get; set; } = "";
+    public string State { get; set; } = "queued";
+    public string Description { get; set; } = "Aguardando processamento";
+    public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
+    public string Text { get; set; } = "";
+    public string MessageId { get; set; } = Guid.NewGuid().ToString();
+    public string Token { get; set; } = "";
+    public ClinicAppointment? Appointment { get; set; }
+    public ClinicDecision? Decision { get; set; }
+}
+public sealed record PendingMenu(DateTimeOffset At, MenuOption[] Options, string JobId);
+
+public sealed partial class Store
+{
+    static T? FlowRead<T>(SqliteConnection db, string kind, string id)
+    {
+        using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT data FROM workspace WHERE kind=$k AND id=$i";
+        cmd.Parameters.AddWithValue("$k", kind); cmd.Parameters.AddWithValue("$i", id);
+        return cmd.ExecuteScalar() is string raw ? JsonSerializer.Deserialize<T>(raw) : default;
+    }
+    static void FlowPut<T>(SqliteConnection db, string kind, string id, T value)
+    {
+        using var cmd = db.CreateCommand(); cmd.CommandText = "INSERT INTO workspace VALUES($k,$i,$d) ON CONFLICT(kind,id) DO UPDATE SET data=$d";
+        cmd.Parameters.AddWithValue("$k", kind); cmd.Parameters.AddWithValue("$i", id); cmd.Parameters.AddWithValue("$d", JsonSerializer.Serialize(value)); cmd.ExecuteNonQuery();
+    }
+    static List<ClinicFlowJob> FlowJobs(SqliteConnection db)
+    {
+        using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT data FROM workspace WHERE kind='flowjob'";
+        using var r = cmd.ExecuteReader(); var jobs = new List<ClinicFlowJob>();
+        while (r.Read()) jobs.Add(JsonSerializer.Deserialize<ClinicFlowJob>(r.GetString(0))!); return jobs;
+    }
+    public ClinicFlowConfig FlowConfig() { using var db = Open(); return FlowConfig(db); }
+    ClinicFlowConfig FlowConfig(SqliteConnection db) => FlowRead<ClinicFlowConfig>(db,"flow","main") ?? new() { Id="main", Sender=settings.Inboxes.FirstOrDefault()?.Sender??"" };
+    public ClinicSnapshot? ClinicData() { using var db=Open(); return FlowRead<ClinicSnapshot>(db,"clinic","snapshot"); }
+    public Specialty[] Specialties() => ClinicData()?.Specialties ?? [new("Psiquiatria","Psiquiatria"),new("Geriatria","Geriatria"),new("Ginecologia","Ginecologia"),new("Acupuntura","Acupuntura"),new("ClinicaDaDor","Clínica da Dor"),new("Endocrinologia","Endocrinologia")];
+    public ClinicFlowConfig SaveFlow(ClinicFlowConfig input, string actor, WorkspaceStore workspace)
+    {
+        workspace.RequireManager(actor);
+        if (input.Greeting is null || input.Greeting.Trim().Length is < 5 or > 700 || input.Options is null || input.Options.Length is <1 or >9 || input.Options.Any(o=>o is null)
+            || input.Options.Select(o=>o.Key).Distinct().Count()!=input.Options.Length
+            || input.Options.Any(o=>!Regex.IsMatch(o.Key??"", "^[1-9]$") || string.IsNullOrWhiteSpace(o.Label) || o.Label.Length>80 || !Settings.Queues.Contains(o.Queue)
+                || o.AgentId is not null && !settings.Agents.Any(a=>a.Id==o.AgentId)
+                || !string.IsNullOrEmpty(o.SpecialtyCode) && !Specialties().Any(s=>s.Active&&s.Code==o.SpecialtyCode)))
+            throw new CrmException(400,"Confira a saudação, opções únicas de 1 a 9, filas, atendentes e especialidades.");
+        if (!settings.Inboxes.Any(i=>i.Sender==input.Sender) || input.TemplateName is null || input.TemplateName.Length>100 || !Regex.IsMatch(input.TemplateLanguage??"", "^[a-z]{2}(_[A-Z]{2})?$"))
+            throw new CrmException(400,"Confira o número e o modelo de lembrete.");
+        if(input.RemindersEnabled && !Regex.IsMatch(input.TemplateName,"^[a-z0-9_]{1,100}$")) throw new CrmException(400,"Informe o nome do modelo aprovado para os lembretes.");
+        return Write(db=> { var old=FlowConfig(db); if(old.Version!=input.Version)throw new CrmException(409,"A configuração mudou. Atualize antes de salvar.");
+            input.Id="main";input.Version++;input.UpdatedAt=DateTimeOffset.UtcNow;input.Audit=old.Audit;
+            input.Audit.Add(new(input.UpdatedAt,settings.Agents.Single(a=>a.Id==actor).Name,"Atualizou menu e lembretes"));
+            FlowPut(db,"flow","main",input);return input; });
+    }
+    public List<ClinicFlowJob> Jobs() { using var db=Open();return FlowJobs(db).OrderByDescending(j=>j.At).ToList(); }
+    public void SyncClinic(ClinicSnapshot snapshot) => Write(db=>{FlowPut(db,"clinic","snapshot",snapshot);return true;});
+    // Runs in the same transaction as inbound deduplication. No HTTP calls here.
+    bool ApplyPatientFlow(SqliteConnection db, Conversation c, Incoming input, bool newSession)
+    {
+        if (DateTimeOffset.UtcNow-input.At>TimeSpan.FromHours(24) || input.Type!="TEXT") return false;
+        var text=input.Text.Trim();
+        var decision=Regex.Match(text,@"^(CONFIRMAR|CANCELAR)\s+([A-F0-9]{12})$",RegexOptions.IgnoreCase);
+        if(decision.Success)
+        {
+            var reminder=FlowJobs(db).FirstOrDefault(j=>j.Kind=="reminder" && j.Token==decision.Groups[2].Value.ToUpperInvariant() && j.ConversationId==c.Id);
+            if(reminder?.Appointment is not {} ap || ap.StartsAt<=DateTimeOffset.UtcNow || reminder.State is not ("accepted" or "delivered" or "seen" or "simulated" or "uncertain")) return false;
+            var action=decision.Groups[1].Value.ToUpperInvariant()=="CONFIRMAR"?"confirm":"cancel";
+            // One decision per reminder. Opposite/later responses need human review.
+            if(FlowJobs(db).Any(j=>j.Kind=="decision"&&j.Token==reminder.Token))return true;
+            var command=new ClinicDecision(Guid.NewGuid().ToString("N"),ap.Id,ap.Revision,c.Contact,action,input.Id);
+            var job=new ClinicFlowJob{Kind="decision",ConversationId=c.Id,Token=reminder.Token,Appointment=ap,Decision=command,Description=action=="confirm"?"Confirmação recebida; atualização da agenda pendente":"Cancelamento solicitado; atualização da agenda pendente"};
+            FlowPut(db,"flowjob",job.Id,job);c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente",job.Description));return true;
+        }
+        var config=FlowConfig(db);
+        if(!config.MenuEnabled || c.AgentId is not null) { c.Menu=null; return false; }
+        if(c.Menu is {} pending && DateTimeOffset.UtcNow-pending.At<TimeSpan.FromHours(24))
+        {
+            var sent=FlowRead<ClinicFlowJob>(db,"flowjob",pending.JobId);
+            if(sent?.State is not ("accepted" or "delivered" or "seen" or "simulated"))return true;
+            var option=pending.Options.FirstOrDefault(o=>o.Key==text);
+            if(option is null)return true;
+            c.Queue=option.Queue;c.AgentId=null;
+            var p=option.AgentId is null?null:FlowRead<TeamProfile>(db,"team",option.AgentId);
+            if(option.AgentId is {} id && settings.Agents.Any(a=>a.Id==id) && (p is null || p.Available&&p.Queues.Contains(option.Queue)))c.AgentId=id;
+            c.SpecialtyCode=option.SpecialtyCode;c.Menu=null;
+            c.Audit.Add(new(DateTimeOffset.UtcNow,"Menu automático",$"Opção {option.Key}: {option.Label} → {c.Queue}; responsável: {settings.Agents.FirstOrDefault(a=>a.Id==c.AgentId)?.Name??"aguardando na fila"}"));
+            EnqueueText(db,c,"route","Recebemos sua escolha: "+option.Label+". Nossa equipe dará continuidade ao atendimento.");return true;
+        }
+        c.Menu=null;
+        if(!newSession && !text.Equals("MENU",StringComparison.OrdinalIgnoreCase))return false;
+        var message=config.Greeting.Trim()+"\n\n"+string.Join("\n",config.Options.Select(o=>$"{o.Key} — {o.Label}"))+"\n\nVocê também pode aguardar para falar com nossa equipe.";
+        var menu=EnqueueText(db,c,"menu",message);c.Menu=new(DateTimeOffset.UtcNow,config.Options.ToArray(),menu.Id);return true;
+    }
+    static ClinicFlowJob EnqueueText(SqliteConnection db,Conversation c,string kind,string text)
+    {var j=new ClinicFlowJob{Kind=kind,ConversationId=c.Id,Text=text};FlowPut(db,"flowjob",j.Id,j);return j;}
+    public void PlanReminders(DateTimeOffset now) => Write(db=>
+    {
+        var config=FlowConfig(db);var snapshot=FlowRead<ClinicSnapshot>(db,"clinic","snapshot");
+        if(!config.RemindersEnabled || snapshot is null || now-snapshot.SyncedAt>TimeSpan.FromMinutes(5))return false;
+        var jobs=FlowJobs(db);
+        foreach(var ap in snapshot.Appointments.Where(a=>a.Status=="scheduled" && a.Confirmation=="pending" && a.StartsAt>now && a.StartsAt<=now.AddHours(24)))
+        {
+            if(!Regex.IsMatch(ap.Phone,"^[0-9]{10,15}$") || !settings.Demo&&ap.Phone!=settings.TestRecipient)continue;
+            if(jobs.Any(j=>j.Kind=="reminder" && j.Appointment?.Id==ap.Id && j.Appointment.Revision==ap.Revision))continue;
+            var c=All(db).FirstOrDefault(c=>c.Contact==ap.Phone && c.Sender==config.Sender)??new Conversation{Sender=config.Sender,Contact=ap.Phone,Name=ap.Name,Queue="Agendamento"};
+            if(c.SpecialtyCode.Length==0)c.SpecialtyCode=ap.SpecialtyCode;
+            var job=new ClinicFlowJob{Kind="reminder",ConversationId=c.Id,Appointment=ap,Token=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)),Description="Lembrete de 24 horas aguardando envio"};
+            Save(db,c);FlowPut(db,"flowjob",job.Id,job);jobs.Add(job);
+        }
+        return true;
+    });
+    public ClinicFlowJob? TakeFlowJob(string id) => Write(db=>
+    {
+        var job=FlowRead<ClinicFlowJob>(db,"flowjob",id);if(job?.State!="queued")return null;
+        var config=FlowConfig(db);var c=Read(db,job.ConversationId);
+        if(job.Kind is "menu" or "route" && (!config.MenuEnabled || job.Kind=="menu"&&c.AgentId is not null)
+            || job.Kind=="reminder"&&!config.RemindersEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
+        if(job.Kind is not ("decision" or "notice") && !settings.Demo && (!settings.SendEnabled||c.Contact!=settings.TestRecipient))
+        {job.State="blocked";job.Description="Envio bloqueado pelas restrições do piloto";FlowPut(db,"flowjob",id,job);return null;}
+        if(job.Kind is "menu" or "route" or "ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
+        {job.State="blocked";job.Description="Janela de atendimento expirada";FlowPut(db,"flowjob",id,job);return null;}
+        job.State="processing";FlowPut(db,"flowjob",id,job);return job;
+    });
+    public void FinishJob(string id,string state,string description) => Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)!;j.State=state;j.Description=description;FlowPut(db,"flowjob",id,j);return true;});
+    public void RetryDecision(string id,string actor,WorkspaceStore workspace)
+    {workspace.RequireManager(actor);Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)??throw new CrmException(404,"Ação não encontrada.");
+        if(j.Kind is not ("decision" or "notice")||j.State is not("blocked" or "uncertain"))throw new CrmException(409,"Esta ação não pode ser repetida. Envios de mensagens exigem conferência na Infobip.");
+        j.State="queued";j.Description="Nova tentativa de sincronização solicitada pela gestão";FlowPut(db,"flowjob",id,j);return true;});}
+    public void PlanSentNotice(ClinicFlowJob reminder) => Write(db=>{
+        var j=new ClinicFlowJob{Id="notice-"+reminder.Id,Kind="notice",ConversationId=reminder.ConversationId,Appointment=reminder.Appointment,
+            Decision=new(reminder.Id,reminder.Appointment!.Id,reminder.Appointment.Revision,Read(db,reminder.ConversationId).Contact,"notified",reminder.MessageId)};
+        if(FlowRead<ClinicFlowJob>(db,"flowjob",j.Id) is null)FlowPut(db,"flowjob",j.Id,j);return true;
+    });
+    public void RecoverFlowJobs() => Write(db=>{foreach(var j in FlowJobs(db).Where(j=>j.State=="processing")){j.State=j.Kind is "decision" or "notice"?"queued":"uncertain";j.Description="Processamento interrompido; confira o resultado antes de reenviar";FlowPut(db,"flowjob",j.Id,j);}return true;});
+    public (Conversation Conversation,Message Message) ReserveFlowMessage(ClinicFlowJob job,Message prepared) => Write(db=>
+    {
+        var c=Read(db,job.ConversationId);var config=FlowConfig(db);
+        if(job.Kind=="menu" && (c.Closed||c.AgentId is not null||!config.MenuEnabled)||job.Kind=="reminder"&&!config.RemindersEnabled)
+            throw new CrmException(409,"Automação pausada ou conversa assumida antes do envio.");
+        if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");
+        prepared.Id=job.MessageId;prepared.AgentId="automation";prepared.Direction="out";prepared.At=DateTimeOffset.UtcNow;prepared.Status="sending";
+        using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO outgoing VALUES($i,$c)";cmd.Parameters.AddWithValue("$i",prepared.Id);cmd.Parameters.AddWithValue("$c",c.Id);cmd.ExecuteNonQuery();
+        c.Messages.Add(prepared);Save(db,c);return(c,prepared);
+    });
+    public void DecisionApplied(ClinicFlowJob job,ClinicDecisionResult result) => Write(db=>
+    {
+        var latest=FlowRead<ClinicFlowJob>(db,"flowjob",job.Id)!;if(latest.State=="done")return true;
+        latest.State="done";latest.Description=result.Description;FlowPut(db,"flowjob",job.Id,latest);
+        var c=Read(db,job.ConversationId);c.Audit.Add(new(DateTimeOffset.UtcNow,"Agenda da clínica",result.Description));
+        EnqueueText(db,c,"ack",result.Status=="confirmed"?"Sua intenção de comparecer foi registrada. Esperamos você no horário combinado.":"Seu agendamento foi cancelado. Para marcar outro horário, fale com nossa equipe.");Save(db,c);return true;
+    });
+    public Conversation SetSpecialty(string id,string actor,int version,string code,WorkspaceStore workspace) => Write(db=>
+    {var c=Read(db,id);Check(c,version);if(c.AgentId!=actor&&!workspace.Manager(actor))throw new CrmException(403,"Somente o responsável ou a gestão pode alterar a especialidade.");
+        if(code is null)throw new CrmException(400,"Especialidade inválida.");
+        if(code.Length>0&&!Specialties().Any(s=>s.Code==code&&s.Active))throw new CrmException(400,"Especialidade não disponível no catálogo.");
+        c.SpecialtyCode=code;c.Audit.Add(new(DateTimeOffset.UtcNow,actor,"Especialidade do atendimento: "+code));Save(db,c);return c;});
+}
+public sealed record SpecialtyChange(int Version,string Code);

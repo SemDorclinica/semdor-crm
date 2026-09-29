@@ -1,0 +1,59 @@
+namespace Clinica.Crm;
+
+public sealed record Agent(string Id, string Name, string PasswordHash = "");
+public sealed record Inbox(string Sender, string Name);
+public sealed record Incoming(string Id, string Sender, string Contact, string Name,
+    string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null);
+public sealed record Receipt(string Id, string Status);
+public sealed record Change(int Version, string? AgentId, string? Queue);
+public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null);
+public sealed record TemplateSelection(string Name, string Language, string[] Parameters);
+public sealed record NewConversation(string Sender, string Contact, string Name);
+public sealed record ReadMarker(int IncomingCount);
+public sealed record Login(string AgentId, string Password);
+public sealed record SendResult(string Status, string? Error = null);
+public sealed record ConversationDetails(int Version, string Stage, string Priority);
+public sealed record InternalNote(int Version, string Id, string Text);
+public sealed record Note(string Id, string Text, string AgentId, DateTimeOffset At);
+public sealed class Conversation
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string Sender { get; set; } = "";
+    public string Contact { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Queue { get; set; } = "Recepção";
+    public string? AgentId { get; set; }
+    public bool Closed { get; set; }
+    public int Version { get; set; }
+    public DateTimeOffset LastIncoming { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public List<Message> Messages { get; set; } = [];
+    public List<Audit> Audit { get; set; } = [];
+    public string Stage { get; set; } = "Novo contato";
+    public string Priority { get; set; } = "Normal";
+    public List<Note> Notes { get; set; } = [];
+    public DateTimeOffset? ClosedAt { get; set; }
+    public string SpecialtyCode { get; set; } = "";
+    public PendingMenu? Menu { get; set; }
+}
+public sealed class Message
+{
+    public string Id { get; set; } = "";
+    public string Direction { get; set; } = "in";
+    public string Text { get; set; } = "";
+    public string Type { get; set; } = "TEXT";
+    public string? AgentId { get; set; }
+    public DateTimeOffset At { get; set; }
+    public string Status { get; set; } = "received";
+    public string? Error { get; set; }
+    public string? AttachmentId { get; set; }
+    public string? MediaUrl { get; set; }
+    public string? FileName { get; set; }
+    public TemplateSelection? Template { get; set; }
+    public string? ReplyToId { get; set; }
+}
+public sealed record Audit(DateTimeOffset At, string Actor, string Action);
+public sealed class CrmException(int status, string message) : Exception(message)
+{
+    public int Status { get; } = status;
+}
