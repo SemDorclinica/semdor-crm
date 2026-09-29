@@ -13,10 +13,13 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - Anexos e modelos aprovados da Infobip; controle de duplicidade e de envios com resultado incerto.
 - Recall integrado ao sistema da clínica, com prazo por modalidade, consentimento, intervalo entre contatos, limite diário, suspensão e histórico.
 - Pedidos de remarcação assistida, botões de confirmação em modelos compatíveis e painel de espera/consumo.
+- Acesso aos atendimentos e anexos por fila, com tarefas próprias e carteira de contatos para atendentes.
+- Conclusão com resultado e resumo, histórico das conclusões e criação de tarefa para retornos pendentes.
+- Transferência com contexto interno e acompanhamento do tempo sem resposta humana.
 
 ## Estado atual
 
-O CRM funciona no navegador e continua em piloto. A leitura da agenda e do recall reais foi validada; menu, lembretes e recall permanecem pausados. Os envios reais estão limitados ao destinatário de teste. Confirmação, cancelamento e registro de recall passaram em PostgreSQL isolado com dados fictícios. A ativação exige modelos aprovados e remetente de produção. A avaliação de qualidade é humana, sem atribuição automática de notas por IA.
+O CRM funciona no navegador e continua em piloto. A leitura da agenda e do recall reais foi validada; a configuração atual de cada automação deve ser conferida em Configurações. Os envios reais estão limitados ao destinatário de teste. Confirmação, cancelamento e registro de recall passaram em PostgreSQL isolado com dados fictícios. A ativação exige modelos aprovados e remetente de produção. A avaliação de qualidade é humana, sem atribuição automática de notas por IA.
 
 Instagram, Facebook Messenger e aplicativo desktop ainda não estão implementados. O projeto não representa paridade integral com o SplitApp.
 
@@ -75,4 +78,8 @@ Não versionar chaves, senhas, bancos, backups, anexos ou capturas que identifiq
 
 ### Mensagens da clínica
 
-Biblioteca com 27 respostas rápidas, 12 modelos em português e menu por botões ou lista. Administração em Configurações. [Uso e modelos preparados](docs/crm-biblioteca-mensagens.md). O piloto inicia pela compilação `MessageReadyV2`.
+Biblioteca com 27 respostas rápidas, 12 modelos em português e menu por botões ou lista. Administração em Configurações. [Uso e modelos preparados](docs/crm-biblioteca-mensagens.md). O piloto inicia pela compilação `ServiceDesk`.
+
+### Evolução do atendimento
+
+[Regras de acesso, conclusão, acompanhamento e validação com Jev](docs/crm-evolucao-atendimento.md). A revisão acrescenta 21 testes ao CRM (106 no total) e dois testes do envio no navegador (10 testes JavaScript no total, incluindo o seletor de modelos).

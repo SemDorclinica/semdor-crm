@@ -17,6 +17,7 @@ builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 1_048_576);
 builder.Services.AddSingleton(sp => Settings.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IWebHostEnvironment>()));
 builder.Services.AddSingleton<Store>();
 builder.Services.AddSingleton<WorkspaceStore>();
+builder.Services.AddSingleton<AccessPolicy>();
 builder.Services.AddSingleton<QualityAudit>();
 builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
@@ -109,11 +110,15 @@ api.AddEndpointFilter(async (context, next) =>
 {
     if (context.HttpContext.Request.Method != "GET")
         await context.HttpContext.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context.HttpContext);
+    var ctx = context.HttpContext;
+    var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    if (ctx.Request.Path.StartsWithSegments("/api/conversations") && ctx.Request.RouteValues["id"] is string conversationId)
+        ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, conversationId);
     return await next(context);
 });
 api.MapPost("/logout", async (HttpContext ctx) => { await ctx.SignOutAsync(); return Results.Ok(); });
-api.MapGet("/conversations", (Store store, HttpContext ctx) => { var reads = store.ReadMarkers(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return store.List().Select(c => new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority,
-    c.ClosedAt, c.SpecialtyCode, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
+api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var reads = store.ReadMarkers(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return access.Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c => new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority,
+    c.ClosedAt, c.SpecialtyCode, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = c.Messages.Where(m => m.Direction == "in").OrderBy(m => m.At).FirstOrDefault()?.At,
     firstReplyAt = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.AgentId != "automation" && m.Status is "accepted" or "delivered" or "seen" or "simulated")?.At,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
@@ -136,7 +141,7 @@ api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx
 });
 api.MapGet("/attachments/{id}", (string id, HttpContext ctx, Store store, MediaStore media) =>
 {
-    var a = media.Get(id); var c = store.Get(a.ConversationId);
+    var a = media.Get(id); var c = ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, a.ConversationId);
     if (a.Actor != ctx.User.FindFirstValue(ClaimTypes.NameIdentifier) && !c.Messages.Any(m => m.AttachmentId == id)) throw new CrmException(403, "Arquivo não disponível.");
     return Results.File(media.FilePath(id), a.Mime, enableRangeProcessing: true);
 });
@@ -153,18 +158,19 @@ app.MapMethods("/media-delivery/{id}/{token}", ["GET", "HEAD"], (string id, stri
 api.MapGet("/conversations/{id}", (string id, Store store) => store.Get(id));
 api.MapPost("/conversations/{id}/details", (string id, ConversationDetails input, HttpContext ctx, Store store) => store.Details(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
 api.MapPost("/conversations/{id}/notes", (string id, InternalNote input, HttpContext ctx, Store store) => store.AddNote(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
-api.MapGet("/workspace", (WorkspaceStore workspace, Store store) => new { contacts = workspace.Contacts(store.List()), tasks = workspace.List<CrmTask>("task"), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.List<RoutingRule>("rule"), team = workspace.Team() });
+api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, HttpContext ctx) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;return new { contacts = access.Contacts(actor), tasks = access.Tasks(actor), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.Manager(actor)?workspace.List<RoutingRule>("rule"):[], team = workspace.Team(), outcomes=Store.Outcomes };});
 api.MapPost("/routing-rules", (RoutingRule input, HttpContext ctx, WorkspaceStore workspace) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; workspace.RequireManager(actor); return workspace.SaveRule(input, actor); });
 api.MapPost("/team", (TeamProfile input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveTeam(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/availability", (Availability input, HttpContext ctx, WorkspaceStore workspace) => workspace.SetAvailability(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Available));
 api.MapGet("/quality", (HttpContext ctx, QualityAudit audit, Store store) => audit.Overview(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapGet("/quality/{id}", (string id, HttpContext ctx, QualityAudit audit, Store store) => audit.Detail(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapPost("/quality", (QualityReview input, HttpContext ctx, QualityAudit audit) => audit.Save(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore workspace, Store store) => workspace.SaveContact(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store.List()));
+api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().ContactWrite(actor,input);return workspace.SaveContact(input, actor, store.List());});
 api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
     return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(),
-        appointments=store.ClinicData()?.Appointments??[], config=manager?store.FlowConfig():null,
+        appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).ToArray(), config=manager?store.FlowConfig():null,
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
@@ -181,9 +187,10 @@ api.MapPost("/operations/reschedule/{id}",(string id,ResolveRequest input,HttpCo
 api.MapPost("/clinic/jobs/{id}/retry",(string id,HttpContext ctx,Store store,WorkspaceStore workspace)=>{store.RetryDecision(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace);return Results.Ok();});
 api.MapPost("/clinic/sync",async(HttpContext ctx,WorkspaceStore workspace,ClinicFlowWorker worker)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);await worker.Sync(ctx.RequestAborted);return Results.Ok();});
 api.MapPost("/conversations/{id}/specialty",(string id,SpecialtyChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SetSpecialty(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input.Version,input.Code,workspace));
-api.MapPost("/tasks", (CrmTask input, HttpContext ctx, WorkspaceStore workspace, Store store) => workspace.SaveTask(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
-api.MapPost("/quick-replies", (QuickReply input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveQuickReply(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-api.MapPost("/conversations/{id}/{action:regex(^(claim|transfer|close|reopen)$)}", (string id, string action, Change change, HttpContext ctx, Store store) => store.Change(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, action, change));
+api.MapPost("/tasks", (CrmTask input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().TaskWrite(actor,input);return workspace.SaveTask(input,actor,store);});
+api.MapPost("/quick-replies", (QuickReply input, HttpContext ctx, WorkspaceStore workspace) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;workspace.RequireManager(actor);return workspace.SaveQuickReply(input,actor);});
+api.MapPost("/conversations/{id}/{action:regex(^(claim|transfer|reopen)$)}", (string id, string action, Change change, HttpContext ctx, Store store) => store.Change(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, action, change));
+api.MapPost("/conversations/{id}/close", (string id, ServiceClose input, HttpContext ctx, Store store) => store.CloseService(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input));
 api.MapPost("/conversations/{id}/reply", async (string id, Reply reply, HttpContext ctx, Store store, IMessageSender sender, RichMessaging rich, MediaStore media) =>
 {
     var c = store.Get(id);

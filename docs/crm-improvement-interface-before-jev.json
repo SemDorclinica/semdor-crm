@@ -1,0 +1,106 @@
+{
+  "model": "jev-1.13.0",
+  "phase": "before",
+  "domain": "interface",
+  "source_hashes": {
+    "wwwroot/app.js": "7b5cb9f71aa9e1900d3a79f549b75789b50cf098921f21b5e334b01ab0186427",
+    "wwwroot/index.html": "e467f3490c740fcb62f2dc0207fb80f8622a3d18fb2267df558285d5a6d1c2cf"
+  },
+  "questions": {
+    "priorizacao": "A lista de atendimentos permite filtrar e ordenar por espera humana sem confundir não lidas com sem resposta?",
+    "conclusao": "Concluir abre revisão de resultado e próximo passo antes de salvar, com erros visíveis no diálogo?",
+    "contexto": "Transferência mostra os atendentes elegíveis para a fila e permite registrar contexto interno?",
+    "rascunho": "Falha de envio mantém texto e dados da mensagem para nova tentativa idempotente?",
+    "reconexao": "Falha de atualização mantém os dados anteriores visíveis e sinaliza conexão indisponível de forma clara?",
+    "permissao": "A interface esconde edição de respostas compartilhadas para atendentes e limpa uma conversa que perde acesso?",
+    "nota": "A composição distingue claramente nota interna de mensagem enviada ao paciente?",
+    "fechamento": "O atendimento encerrado apresenta resultado, resumo e retorno agendado quando existente?"
+  },
+  "answers": {
+    "priorizacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.4,
+      "probabilities": {
+        "falha": 0.37,
+        "atende": 0.6,
+        "incerto": 0.03
+      }
+    },
+    "conclusao": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.99,
+        "atende": 0.0,
+        "incerto": 0.01
+      }
+    },
+    "contexto": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.68,
+      "probabilities": {
+        "falha": 0.79,
+        "atende": 0.17,
+        "incerto": 0.04
+      }
+    },
+    "rascunho": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.53,
+      "probabilities": {
+        "falha": 0.68,
+        "atende": 0.3,
+        "incerto": 0.02
+      }
+    },
+    "reconexao": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.45,
+      "probabilities": {
+        "falha": 0.63,
+        "atende": 0.32,
+        "incerto": 0.05
+      }
+    },
+    "permissao": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.74,
+      "probabilities": {
+        "falha": 0.83,
+        "atende": 0.1,
+        "incerto": 0.07
+      }
+    },
+    "nota": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.77,
+      "probabilities": {
+        "falha": 0.11,
+        "atende": 0.84,
+        "incerto": 0.05
+      }
+    },
+    "fechamento": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.78,
+      "probabilities": {
+        "falha": 0.85,
+        "atende": 0.01,
+        "incerto": 0.14
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 20300,
+    "output_tokens": 329
+  },
+  "nota": "Revisão auxiliar; exige conferência e testes."
+}

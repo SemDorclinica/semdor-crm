@@ -74,8 +74,9 @@ public sealed partial class Store
         if(!settings.Inboxes.Any(i=>i.Sender==input.Sender)||string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>120||input.Contact is null||input.Contact.Length is <10 or >15||input.Contact.Any(c=>!char.IsAsciiDigit(c)))throw new CrmException(400,"Preencha nome, telefone com DDI e número de origem válido.");
         if(!settings.Demo&&input.Contact!=settings.TestRecipient)throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário verificado na Infobip.");
         using var cmd=db.CreateCommand();cmd.CommandText="SELECT id FROM conversations WHERE sender=$s AND contact=$c";cmd.Parameters.AddWithValue("$s",input.Sender);cmd.Parameters.AddWithValue("$c",input.Contact);
-        if(cmd.ExecuteScalar() is string existing)return Read(db,existing);
-        var c=new Conversation{Sender=input.Sender,Contact=input.Contact,Name=input.Name.Trim(),AgentId=actor};
+        if(cmd.ExecuteScalar() is string existing){var previous=Read(db,existing);if(!new AccessPolicy(new WorkspaceStore(settings),this).CanRead(actor,previous))throw new CrmException(403,"Este atendimento está fora das suas filas.");return previous;}
+        var profile=new WorkspaceStore(settings).Team().Single(t=>t.Id==actor);
+        var c=new Conversation{Sender=input.Sender,Contact=input.Contact,Name=input.Name.Trim(),AgentId=actor,Queue=profile.Queues.First()};
         c.Audit.Add(new(DateTimeOffset.UtcNow,settings.Agents.Single(a=>a.Id==actor).Name,"Criou um novo atendimento. Aguardando envio de modelo ou mensagem do contato."));Save(db,c);return c;
     });
     public static readonly string[] Stages = ["Novo contato", "Em conversa", "Agendamento", "Confirmado", "Concluído"];
@@ -155,6 +156,7 @@ public sealed partial class Store
     public Conversation Change(string id, string actor, string action, Change input) => Write(db =>
     {
         var c = Read(db, id); Check(c, input.Version);
+        if(!new AccessPolicy(new WorkspaceStore(settings),this).CanRead(actor,c))throw new CrmException(403,"Atendimento fora das suas filas.");
         if (c.Messages.Any(m => m.Status == "sending")) throw new CrmException(409, "Aguarde o envio em andamento.");
         string note;
         switch (action)
@@ -166,6 +168,10 @@ public sealed partial class Store
                 Owner(c, actor);
                 if (!Settings.Queues.Contains(input.Queue)) throw new CrmException(400, "Escolha uma fila válida.");
                 if (input.AgentId is not null && !settings.Agents.Any(a => a.Id == input.AgentId)) throw new CrmException(400, "Atendente inválido.");
+                if(input.AgentId is not null && !new WorkspaceStore(settings).Team().Any(t=>t.Id==input.AgentId && t.Queues.Contains(input.Queue!)))throw new CrmException(400,"O atendente não está habilitado na fila de destino.");
+                var context = (input.Note ?? "").Trim();
+                if(context.Length>2000)throw new CrmException(400,"O contexto da transferência deve ter até 2.000 caracteres.");
+                if(context.Length>0)c.Notes.Add(new(Guid.NewGuid().ToString(),"Transferência: "+context,actor,DateTimeOffset.UtcNow));
                 var previousQueue = c.Queue;
                 c.AgentId = input.AgentId; c.Queue = input.Queue!;
                 note = $"Transferiu de {previousQueue} / {settings.Agents.Single(a => a.Id == actor).Name} para {c.Queue} / {settings.Agents.FirstOrDefault(a => a.Id == c.AgentId)?.Name ?? "fila sem responsável"}"; break;

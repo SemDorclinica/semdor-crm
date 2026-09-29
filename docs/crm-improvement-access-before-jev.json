@@ -1,0 +1,119 @@
+{
+  "model": "jev-1.13.0",
+  "phase": "before",
+  "domain": "access",
+  "source_hashes": {
+    "Program.cs": "b71d4731a145f0570932c6d7dea8cbda6f4a35e97152c2d7dafe11eb1783d1af",
+    "WorkspaceStore.cs": "9041de72c871a4786d3d4dfbf5e9dca57b90082110b0e604417be48c1cb31dd9",
+    "Store.cs": "0a4a63a16c95c396d9e8d4d21b03e1fb8847dff84cc3a6bd095cabb2e948664a",
+    "Models.cs": "ccdad6ed1989999c4756d5c8eaabab46cfe1f5c6cf80ca4024c42e2c73147c61"
+  },
+  "questions": {
+    "listagem": "A lista de conversas é filtrada no servidor pelas filas autorizadas do atendente, com acesso global apenas para a gestão?",
+    "direto": "Todas as rotas de conversa, inclusive anexos, leitura, notas, detalhes e mídia, verificam acesso ao atendimento antes da operação?",
+    "contatos": "Contatos e tarefas na resposta workspace respeitam o acesso do atendente às conversas e sua carteira, sem expor registros de outras equipes?",
+    "escrita": "Salvar contato ou tarefa impede alterar registros de outras equipes usando um ID conhecido e impede vincular conversa sem acesso?",
+    "transferencia": "Transferência para atendente específico verifica se ele pode receber a fila de destino?",
+    "agenda": "A listagem da agenda limita dados de pacientes para atendentes sem acesso às respectivas conversas?",
+    "revogacao": "Alterações de filas/perfil são consultadas a cada requisição, sem confiar em permissões antigas do navegador?",
+    "gestao": "Apenas administradores editam perfis e a última conta administradora é preservada?",
+    "modelos_compartilhados": "Alteração de respostas rápidas compartilhadas exige gestão no servidor?"
+  },
+  "answers": {
+    "listagem": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.98,
+      "probabilities": {
+        "atende": 0.01,
+        "falha": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "direto": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.88,
+      "probabilities": {
+        "atende": 0.08,
+        "falha": 0.92,
+        "incerto": 0.0
+      }
+    },
+    "contatos": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.93,
+      "probabilities": {
+        "atende": 0.04,
+        "falha": 0.96,
+        "incerto": 0.0
+      }
+    },
+    "escrita": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.76,
+      "probabilities": {
+        "atende": 0.15,
+        "falha": 0.84,
+        "incerto": 0.01
+      }
+    },
+    "transferencia": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.98,
+      "probabilities": {
+        "atende": 0.01,
+        "falha": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "agenda": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.8,
+      "probabilities": {
+        "atende": 0.05,
+        "falha": 0.86,
+        "incerto": 0.09
+      }
+    },
+    "revogacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.51,
+      "probabilities": {
+        "atende": 0.68,
+        "falha": 0.32,
+        "incerto": 0.0
+      }
+    },
+    "gestao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.61,
+      "probabilities": {
+        "atende": 0.73,
+        "falha": 0.26,
+        "incerto": 0.01
+      }
+    },
+    "modelos_compartilhados": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.62,
+      "probabilities": {
+        "atende": 0.74,
+        "falha": 0.25,
+        "incerto": 0.01
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 16463,
+    "output_tokens": 370
+  },
+  "nota": "Revisão auxiliar; exige conferência e testes."
+}

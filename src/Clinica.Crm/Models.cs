@@ -5,7 +5,7 @@ public sealed record Inbox(string Sender, string Name);
 public sealed record Incoming(string Id, string Sender, string Contact, string Name,
     string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null);
 public sealed record Receipt(string Id, string Status);
-public sealed record Change(int Version, string? AgentId, string? Queue);
+public sealed record Change(int Version, string? AgentId, string? Queue, string? Note = null);
 public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null);
 public sealed record TemplateSelection(string Name, string Language, string[] Parameters, string[]? ButtonPayloads = null);
 public sealed record NewConversation(string Sender, string Contact, string Name);
@@ -34,6 +34,7 @@ public sealed class Conversation
     public List<Note> Notes { get; set; } = [];
     public DateTimeOffset? ClosedAt { get; set; }
     public string SpecialtyCode { get; set; } = "";
+    public List<ServiceResolution> Resolutions { get; set; } = [];
     public PendingMenu? Menu { get; set; }
 }
 public sealed class Message

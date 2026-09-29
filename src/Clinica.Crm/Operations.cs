@@ -26,9 +26,8 @@ public sealed partial class Store
         bool Billable(Message m)=>m.Direction=="out"&&m.Status is "accepted" or "delivered" or "seen";
         var free=messages.Count(x=>Billable(x.Message)&&x.Message.Template is null);var templates=messages.Count(x=>Billable(x.Message)&&x.Message.Template is not null);var rates=Rates();
         var waiting=conversations.Where(c=>!c.Closed).Select(c=>{
-            var lastReply=c.Messages.Where(m=>m.Direction=="out"&&m.AgentId!="automation"&&m.Status is "accepted" or "delivered" or "seen" or "simulated").Select(m=>(DateTimeOffset?)m.At).Max();
-            var firstPending=c.Messages.Where(m=>m.Direction=="in"&&(lastReply is null||m.At>lastReply)).OrderBy(m=>m.At).FirstOrDefault();
-            return new{c.Id,c.Name,c.AgentId,c.Queue,Minutes=firstPending is null?0:Math.Max(0,(int)(now-firstPending.At).TotalMinutes)};
+            var firstPending=WaitingSince(c);
+            return new{c.Id,c.Name,c.AgentId,c.Queue,Minutes=firstPending is null?0:Math.Max(0,(int)(now-firstPending.Value).TotalMinutes)};
         }).Where(c=>c.Minutes>=15).OrderByDescending(c=>c.Minutes).ToArray();
         return new{month=local.ToString("MM/yyyy"),incoming=messages.Count(x=>x.Message.Direction=="in"),freeForm=free,templates,
             failed=messages.Count(x=>x.Message.Direction=="out"&&x.Message.Status=="failed"),uncertain=messages.Count(x=>x.Message.Direction=="out"&&x.Message.Status is "uncertain" or "sending"),

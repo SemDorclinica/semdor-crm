@@ -1,0 +1,109 @@
+{
+  "model": "jev-1.13.0",
+  "phase": "focused",
+  "domain": "automation",
+  "source_hashes": {
+    "ClinicFlow.cs": "82625cad76d1663173982a7eb2e912f046f5943f73f8baeaaa0d8f415ad71093",
+    "RecallFlow.cs": "1cce0da5ef5f264e378ac8ef5bf53449d8ef99fc1106e0b7d80ebc4e087a5f9f",
+    "Infobip.cs": "29c275481c10e3af061b04eb49f5e0ad9eeb0fc98e567a91fe798c4226f403f2",
+    "RichMessaging.cs": "20909e18910c9b6889bf5f947c1a1038a5fdc091e2efe61652b17429f01973cb",
+    "InteractiveMenu.cs": "b75d448fa29f45628bf5d0d6dabdaf9b4c49ba82e2907b36e70698ee9253da8a"
+  },
+  "questions": {
+    "limite": "O sender mantém a restrição do destinatário de teste mesmo para rotinas automáticas?",
+    "sem_cancelamento_silencio": "As rotinas não cancelam consulta apenas por falta de resposta?",
+    "confirmacao": "O processamento de decisões usa token vinculado à conversa e ao lembrete?",
+    "pausa": "As rotinas de lembrete e recall verificam configuração habilitada antes de planejar envios?",
+    "optout": "O recall verifica a suspensão local de contato antes de enviar?",
+    "incerto": "O fluxo mantém envio incerto como estado que impede nova submissão automática?",
+    "menu": "O menu interativo tem IDs persistentes e limites de botões/listas validados?",
+    "midia": "Modelos manuais com botões destinados à automação são recusados no backend?"
+  },
+  "answers": {
+    "limite": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.61,
+      "probabilities": {
+        "atende": 0.74,
+        "falha": 0.25,
+        "incerto": 0.01
+      }
+    },
+    "sem_cancelamento_silencio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "atende": 0.92,
+        "falha": 0.06,
+        "incerto": 0.02
+      }
+    },
+    "confirmacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.79,
+      "probabilities": {
+        "atende": 0.87,
+        "falha": 0.13,
+        "incerto": 0.0
+      }
+    },
+    "pausa": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "optout": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "atende": 0.95,
+        "falha": 0.05,
+        "incerto": 0.0
+      }
+    },
+    "incerto": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.3,
+      "probabilities": {
+        "atende": 0.54,
+        "falha": 0.44,
+        "incerto": 0.02
+      }
+    },
+    "menu": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.58,
+      "probabilities": {
+        "atende": 0.27,
+        "falha": 0.72,
+        "incerto": 0.01
+      }
+    },
+    "midia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "atende": 0.98,
+        "falha": 0.02,
+        "incerto": 0.0
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 14180,
+    "output_tokens": 329
+  },
+  "nota": "Revisão auxiliar; exige conferência e testes."
+}

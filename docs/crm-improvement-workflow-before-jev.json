@@ -1,0 +1,108 @@
+{
+  "model": "jev-1.13.0",
+  "phase": "before",
+  "domain": "workflow",
+  "source_hashes": {
+    "Store.cs": "0a4a63a16c95c396d9e8d4d21b03e1fb8847dff84cc3a6bd095cabb2e948664a",
+    "Models.cs": "ccdad6ed1989999c4756d5c8eaabab46cfe1f5c6cf80ca4024c42e2c73147c61",
+    "WorkspaceStore.cs": "9041de72c871a4786d3d4dfbf5e9dca57b90082110b0e604417be48c1cb31dd9",
+    "Operations.cs": "3a8c834950007069c7cf2bc10dba2483bbd4b22634919fca2922992a21362431"
+  },
+  "questions": {
+    "motivo": "O encerramento registra resultado estruturado, resumo, autor e data, mantendo histórico após reabertura?",
+    "pendencia": "Encerrar como pendente exige tarefa de retorno com prazo e responsável, salva atomicamente com o encerramento?",
+    "concorrencia": "Encerramento e transferência verificam versão e autoria antes de alterar conversa ou criar tarefa?",
+    "envio_incerto": "Um envio incerto impede nova submissão automática e permanece visível para acompanhamento?",
+    "espera": "O tempo de espera começa na primeira mensagem recebida ainda sem resposta humana aceita; robôs, notas e envios falhos não zeram o tempo?",
+    "isolamento": "Demonstração e revisão não ampliam os destinatários permitidos no piloto?",
+    "historico": "Encerrar atendimento não muda automaticamente a etapa comercial nem registra presença ou procedimento médico?",
+    "transferencia_contexto": "Transferências permitem registrar contexto interno para a próxima atendente sem enviar esse contexto ao paciente?"
+  },
+  "answers": {
+    "motivo": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.94,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.04,
+        "falha": 0.96
+      }
+    },
+    "pendencia": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.98,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.0,
+        "falha": 0.99
+      }
+    },
+    "concorrencia": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.51,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.32,
+        "falha": 0.67
+      }
+    },
+    "envio_incerto": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.37,
+      "probabilities": {
+        "incerto": 0.07,
+        "atende": 0.58,
+        "falha": 0.35
+      }
+    },
+    "espera": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.54,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.29,
+        "falha": 0.7
+      }
+    },
+    "isolamento": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.27,
+      "probabilities": {
+        "incerto": 0.02,
+        "atende": 0.52,
+        "falha": 0.46
+      }
+    },
+    "historico": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "incerto": 0.02,
+        "atende": 0.9299999999999999,
+        "falha": 0.05
+      }
+    },
+    "transferencia_contexto": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.5,
+      "probabilities": {
+        "incerto": 0.11,
+        "atende": 0.22,
+        "falha": 0.67
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 11400,
+    "output_tokens": 333
+  },
+  "nota": "Revisão auxiliar; exige conferência e testes."
+}

@@ -1,0 +1,110 @@
+{
+  "model": "jev-1.13.0",
+  "phase": "focused",
+  "domain": "verification",
+  "source_hashes": {
+    "Program.cs": "f9e1daa8ce0ae4b5cb309668a911b5ac2297d43638e80d1ee8315cda398185af",
+    "AccessPolicy.cs": "4ea3ca7c12f83afdbb6c1b6d964c7f534cc3dd47fe0dcfb1432f8386d75fbe18",
+    "ServiceWorkflow.cs": "a45711116b2a8466f0bb63d9f4d45bb678d3b34089d625371b0439ed70d2838d",
+    "Infobip.cs": "29c275481c10e3af061b04eb49f5e0ad9eeb0fc98e567a91fe798c4226f403f2",
+    "../../tests/Clinica.Crm.Tests/AccessHttpTests.cs": "53ffcb504a272105f78aefac5cd9163509b79fbd627fdc35b081d39704d3e1d2",
+    "../../tests/Clinica.Crm.Tests/ServiceWorkflowTests.cs": "54c11a2edc0fcc98909a4a13d55040fc2b2e486e089ae39ea985bdf3cfa3179e"
+  },
+  "questions": {
+    "filtro_rota": "O filtro do grupo /api executa AccessPolicy.Require para cada rota /conversations/{id}, antes do handler, inclusive leitura, anexos, mídia e mutações?",
+    "anexo": "GET /api/attachments/{id} verifica a conversa associada com AccessPolicy.Require antes de retornar o arquivo?",
+    "agenda_filtrada": "/api/clinic restringe appointments aos telefones de conversas acessíveis para atendentes, mantendo visão global somente para a gestão?",
+    "edicao_contato": "A rota de salvar contatos chama ContactWrite, que bloqueia contatos existentes fora do escopo e impede troca de carteira por atendente?",
+    "edicao_tarefa": "A rota de salvar tarefas chama TaskWrite e bloqueia alteração de tarefa alheia mesmo mudando AgentId ou removendo ConversationId?",
+    "sender": "InfobipSender retorna simulated em Demo antes de HTTP e recusa envio real sem SendEnabled ou para telefone diferente de TestRecipient?",
+    "regressao_acesso": "Os testes HTTP cobrem tentativa de ler/alterar conversa de outra fila, anexos, agenda, contatos, tarefas e revogação durante sessão?",
+    "regressao_retorno": "Os testes de workflow cobrem atomicidade, ausência de tarefa em falha, concorrência, reabertura e espera humana?"
+  },
+  "answers": {
+    "filtro_rota": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.51,
+      "probabilities": {
+        "atende": 0.32,
+        "falha": 0.68,
+        "incerto": 0.0
+      }
+    },
+    "anexo": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.83,
+      "probabilities": {
+        "atende": 0.89,
+        "falha": 0.11,
+        "incerto": 0.0
+      }
+    },
+    "agenda_filtrada": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "atende": 0.93,
+        "falha": 0.07,
+        "incerto": 0.0
+      }
+    },
+    "edicao_contato": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "atende": 0.93,
+        "falha": 0.07,
+        "incerto": 0.0
+      }
+    },
+    "edicao_tarefa": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.66,
+      "probabilities": {
+        "atende": 0.78,
+        "falha": 0.22,
+        "incerto": 0.0
+      }
+    },
+    "sender": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "atende": 0.98,
+        "falha": 0.02,
+        "incerto": 0.0
+      }
+    },
+    "regressao_acesso": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.87,
+      "probabilities": {
+        "atende": 0.92,
+        "falha": 0.08,
+        "incerto": 0.0
+      }
+    },
+    "regressao_retorno": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.55,
+      "probabilities": {
+        "atende": 0.7,
+        "falha": 0.29,
+        "incerto": 0.01
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 16073,
+    "output_tokens": 339
+  },
+  "nota": "Revisão auxiliar; exige conferência e testes."
+}
