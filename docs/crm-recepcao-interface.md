@@ -2,7 +2,7 @@
 
 ## Entrega
 
-- Atendimento compacto: lateral de 166 px, lista de 270 px e campo de resposta menor no desktop. Busca no histórico recolhível pela lupa. Adaptado também para 1024 px e 390 px.
+- Atendimento com lateral branca de 72 px, lista de 306 px e ficha do contato no desktop. Busca no histórico recolhível pela lupa. Em tablet, a ficha abre em painel; no celular, a navegação horizontal exibe os nomes das telas.
 - Busca global com Ctrl/Cmd K: páginas, conversas, contatos e tarefas pendentes. Acentos ignorados; termos combinados; resultados limitados a 30. Enter abre e Esc fecha. Usa somente registros já autorizados pelas APIs.
 - Meu dia: retornos do operador com prazo até hoje, conversas aguardando resposta humana e consultas do dia em Brasília. Mostra a data da sincronização e sinaliza dados antigos.
 - Próximo da fila: abre a conversa sem responsável com maior espera, respeitando fila e número selecionados. Não assume a conversa automaticamente.
@@ -32,3 +32,17 @@ Retomar uma sincronização de confirmação/cancelamento reaplica o comando do 
 - Nenhuma mensagem real enviada e nenhuma consulta real alterada durante a verificação.
 
 Esta entrega não certifica prontidão para produção.
+
+
+## Identidade visual aprovada — setembro de 2026
+
+A segunda proposta, aprovada na prévia local, foi implementada no CRM. A barra lateral branca usa o símbolo oficial da clínica; o cabeçalho mantém a logo completa. O sistema visual compartilhado em `clinic-ui.css` define fundo claro, cartões brancos, bordas discretas, ações azuis e cores suaves para os estados. O arquivo do Figma acima registra a proposta anterior.
+
+O estilo abrange as 12 telas de navegação: Meu dia, Atendimentos, Agenda, Contatos, Recall, Tarefas, Funil, Visão geral, Operação, Relatórios, Auditoria e Configurações. Também abrange login, busca global, diálogos e as sete seções de configuração: atendimento e agenda, recall, modelos WhatsApp, respostas salvas, equipe, canais e tarifas. Os controles com ícones mantêm nomes acessíveis.
+
+Verificação desta atualização:
+
+- Compilação da solução e 125 testes .NET aprovados; 20 testes JavaScript aprovados.
+- Inspeção visual das 12 telas e sete seções de configuração em 1440 × 900 e 390 × 844, sem overflow horizontal do documento. Tabelas e funil mantêm rolagem interna quando necessário.
+- Atendimento e ficha lateral conferidos em 1024 × 768; busca global e diálogos de atendimento conferidos na demonstração.
+- Dados fictícios e envio desativado durante a demonstração.
