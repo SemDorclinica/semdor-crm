@@ -1,0 +1,99 @@
+{
+  "model": "jev-1.13.0",
+  "phase": "after",
+  "domain": "patient-context",
+  "source_hashes": {
+    "PatientContext.cs": "90b8b1a0f039f7f5703caab423631e361bf75bc7d5b7d5c829d6a04068d8638f",
+    "AccessPolicy.cs": "4ea3ca7c12f83afdbb6c1b6d964c7f534cc3dd47fe0dcfb1432f8386d75fbe18",
+    "Program.cs": "edd71c2b8bbf38ed5384fc6443c885a7f279228251435249f4ceeff61b1af8df",
+    "RecallFlow.cs": "e340118e8a7f48093955a458e5087deea571da041142c50305c409cd1bda251b",
+    "wwwroot/app.js": "76aa4eb3b1f5b9465b7cf0b2e10739cb41225fb8e348118470117fd34e1368f2",
+    "../../tests/Clinica.Crm.Tests/AccessHttpTests.cs": "afa61832d2f1502e8575ba8fe7757eb2d911cef053d596ba9fe039f32c123ef3"
+  },
+  "questions": {
+    "scope": "O contexto verifica acesso à conversa e restringe agenda e recall ao telefone associado, sem expor pacientes de outro telefone?",
+    "identity": "Quando há múltiplos pacientes associados ao telefone, a interface sinaliza a ambiguidade e mantém nomes por registro sem vincular uma identidade automaticamente?",
+    "readonly": "Abrir ou atualizar o contexto apenas consulta dados, sem enviar mensagens, ativar automações ou alterar a agenda?",
+    "freshness": "Dados ausentes ou antigos são identificados como tal sem afirmar que não existem consultas no sistema clínico?",
+    "pause": "A interface mostra se lembretes e recall estão pausados e não apresenta recall elegível como disparo já realizado?",
+    "tasks": "Preparar acompanhamento abre uma tarefa para revisão; as tarefas consultadas obedecem ao acesso por responsável e conversa?",
+    "escape": "Os campos vindos da clínica são escapados antes de inserção HTML, e respostas assíncronas antigas não substituem o contexto de outra conversa?"
+  },
+  "answers": {
+    "scope": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.77,
+      "probabilities": {
+        "atende": 0.85,
+        "falha": 0.15,
+        "incerto": 0.0
+      }
+    },
+    "identity": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "readonly": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "atende": 0.96,
+        "falha": 0.04,
+        "incerto": 0.0
+      }
+    },
+    "freshness": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.78,
+      "probabilities": {
+        "atende": 0.86,
+        "falha": 0.14,
+        "incerto": 0.0
+      }
+    },
+    "pause": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.75,
+      "probabilities": {
+        "atende": 0.83,
+        "falha": 0.16,
+        "incerto": 0.01
+      }
+    },
+    "tasks": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.81,
+      "probabilities": {
+        "atende": 0.87,
+        "falha": 0.12,
+        "incerto": 0.01
+      }
+    },
+    "escape": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.71,
+      "probabilities": {
+        "atende": 0.81,
+        "falha": 0.16,
+        "incerto": 0.03
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 19317,
+    "output_tokens": 278
+  },
+  "nota": "Revisão auxiliar; exige conferência e testes."
+}

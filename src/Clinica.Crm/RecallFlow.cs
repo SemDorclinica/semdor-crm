@@ -46,13 +46,14 @@ public sealed partial class Store
             input.Id="main";input.Version++;input.UpdatedAt=DateTimeOffset.UtcNow;input.Audit=old.Audit;input.Audit.Add(new(input.UpdatedAt,actor,"Atualizou as regras de recall"));FlowPut(db,"recall","config",input);return input;});
     }
     public List<RecallPreview> RecallPreview(DateTimeOffset now){using var db=Open();return RecallPreview(db,now);}
-    List<RecallPreview> RecallPreview(SqliteConnection db,DateTimeOffset now)
+    public List<RecallPreview> RecallForPhone(DateTimeOffset now,string phone){using var db=Open();return RecallPreview(db,now,phone);}
+    List<RecallPreview> RecallPreview(SqliteConnection db,DateTimeOffset now,string? phone=null)
     {
         var config=RecallConfig(db);var snapshot=FlowRead<RecallSnapshot>(db,"recall","snapshot");
         if(snapshot is null)return [];
         var jobs=FlowJobs(db);var conversations=All(db);var result=new List<RecallPreview>();
         var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now,RecallZone).DateTime);
-        foreach(var candidate in snapshot.Candidates.OrderBy(c=>Array.IndexOf(RecallKinds,c.Kind)).ThenByDescending(c=>c.Days))
+        foreach(var candidate in snapshot.Candidates.Where(c=>phone is null||c.Phone==phone).OrderBy(c=>Array.IndexOf(RecallKinds,c.Kind)).ThenByDescending(c=>c.Days))
         {
             var rule=config.Rules.Single(r=>r.Kind==candidate.Kind);
             var prior=jobs.Where(j=>j.Kind=="recall"&&j.Recall?.PatientId==candidate.PatientId).OrderByDescending(j=>j.At).FirstOrDefault();

@@ -78,8 +78,12 @@ Não versionar chaves, senhas, bancos, backups, anexos ou capturas que identifiq
 
 ### Mensagens da clínica
 
-Biblioteca com 27 respostas rápidas, 12 modelos em português e menu por botões ou lista. Administração em Configurações. [Uso e modelos preparados](docs/crm-biblioteca-mensagens.md). O piloto inicia pela compilação `ServiceDesk`.
+Biblioteca com 27 respostas rápidas, 12 modelos em português e menu por botões ou lista. Administração em Configurações. [Uso e modelos preparados](docs/crm-biblioteca-mensagens.md). O piloto inicia pela compilação `ClinicContext`.
 
 ### Evolução do atendimento
 
 [Regras de acesso, conclusão, acompanhamento e validação com Jev](docs/crm-evolucao-atendimento.md). A revisão acrescenta 21 testes ao CRM (106 no total) e dois testes do envio no navegador (10 testes JavaScript no total, incluindo o seletor de modelos).
+
+### Agenda e retornos na conversa
+
+[Consultas, confirmações, recall de BSV/acupuntura e preparação de acompanhamento](docs/crm-contexto-integrado.md) acessíveis dentro do atendimento. A suíte atual tem 111 testes .NET do CRM e 10 testes JavaScript.

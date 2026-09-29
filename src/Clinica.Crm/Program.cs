@@ -18,6 +18,7 @@ builder.Services.AddSingleton(sp => Settings.Read(sp.GetRequiredService<IConfigu
 builder.Services.AddSingleton<Store>();
 builder.Services.AddSingleton<WorkspaceStore>();
 builder.Services.AddSingleton<AccessPolicy>();
+builder.Services.AddSingleton<PatientContext>();
 builder.Services.AddSingleton<QualityAudit>();
 builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
@@ -174,6 +175,8 @@ api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker wo
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapGet("/conversations/{id}/clinic-context", (string id,HttpContext ctx,PatientContext context) =>
+    context.Get(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,id,DateTimeOffset.UtcNow));
 api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClinicConnector clinic,ClinicFlowWorker worker)=>{
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     return Results.Ok(new {configured=clinic.Configured,worker.RecallStatus,worker.LastRecallSync,config=store.RecallConfig(),preview=store.RecallPreview(DateTimeOffset.UtcNow),
