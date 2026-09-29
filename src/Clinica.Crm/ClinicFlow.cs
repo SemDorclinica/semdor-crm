@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Clinica.Crm;
 
-public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode);
+public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false);
 public sealed class ClinicFlowConfig : WorkspaceItem
 {
     public bool MenuEnabled { get; set; }
@@ -106,7 +106,7 @@ public sealed partial class Store
         }
         if(ApplyRecallResponse(db,c,input))return true;
         var config=FlowConfig(db);
-        if(!config.MenuEnabled || c.AgentId is not null) { c.Menu=null; return false; }
+        if(!config.MenuEnabled || c.AgentId is not null || c.AttendanceMode is "waiting-human" or "human") { c.Menu=null; return false; }
         if(c.Menu is {} pending && DateTimeOffset.UtcNow-pending.At<TimeSpan.FromHours(24))
         {
             var sent=FlowRead<ClinicFlowJob>(db,"flowjob",pending.JobId);
@@ -124,9 +124,9 @@ public sealed partial class Store
         }
         c.Menu=null;
         if(!newSession && !text.Equals("MENU",StringComparison.OrdinalIgnoreCase))return false;
-        var message=config.Greeting.Trim()+"\n\n"+string.Join("\n",config.Options.Select(o=>$"{o.Key} — {o.Label}"))+"\n\nVocê também pode aguardar para falar com nossa equipe.";
+        var message=config.Greeting.Trim()+"\n\n"+string.Join("\n",config.Options.Select(o=>$"{o.Key} — {o.Label}"))+"\n\nPara falar com uma pessoa a qualquer momento, escreva HUMANO.";
         var menu=EnqueueText(db,c,"menu",message);
-        if(config.InteractiveMenuEnabled){menu.Interactive=InteractiveMenu.Create(config.Greeting,config.Options,menu.Id);FlowPut(db,"flowjob",menu.Id,menu);}
+        if(config.InteractiveMenuEnabled){menu.Interactive=InteractiveMenu.Create(config.Greeting + "\nPara falar com uma pessoa a qualquer momento, escreva HUMANO.",config.Options,menu.Id);FlowPut(db,"flowjob",menu.Id,menu);}
         c.Menu=new(DateTimeOffset.UtcNow,config.Options.ToArray(),menu.Id);return true;
     }
     static ClinicFlowJob EnqueueText(SqliteConnection db,Conversation c,string kind,string text)
@@ -151,11 +151,12 @@ public sealed partial class Store
     {
         var job=FlowRead<ClinicFlowJob>(db,"flowjob",id);if(job?.State!="queued")return null;
         var config=FlowConfig(db);var c=Read(db,job.ConversationId);
-        if(job.Kind is "menu" or "route" && (!config.MenuEnabled || job.Kind=="menu"&&c.AgentId is not null)
+        if(job.Kind is "menu" or "route" && (!config.MenuEnabled || c.AttendanceMode is "waiting-human" or "human" || job.Kind=="menu"&&c.AgentId is not null)
             || job.Kind=="reminder"&&!config.RemindersEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
+        if(job.Kind=="human-ack" && (c.Closed || c.AttendanceMode=="human")) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind is not ("decision" or "notice" or "recall-notice") && !settings.Demo && (!settings.SendEnabled||c.Contact!=settings.TestRecipient))
         {job.State="blocked";job.Description="Envio bloqueado pelas restrições do piloto";FlowPut(db,"flowjob",id,job);return null;}
-        if(job.Kind is "menu" or "route" or "ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
+        if(job.Kind is "menu" or "route" or "ack" or "human-ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
         {job.State="blocked";job.Description="Janela de atendimento expirada";FlowPut(db,"flowjob",id,job);return null;}
         job.State="processing";FlowPut(db,"flowjob",id,job);return job;
     });
@@ -174,7 +175,8 @@ public sealed partial class Store
     {
         var c=Read(db,job.ConversationId);var config=FlowConfig(db);
         if(job.Kind=="recall")ValidateRecallSend(db,job);
-        if(job.Kind=="menu" && (c.Closed||c.AgentId is not null||!config.MenuEnabled)||job.Kind=="reminder"&&!config.RemindersEnabled)
+        if(job.Kind is "menu" or "route" && (c.Closed||c.AttendanceMode is "waiting-human" or "human"||job.Kind=="menu"&&c.AgentId is not null||!config.MenuEnabled)||job.Kind=="reminder"&&!config.RemindersEnabled
+            ||job.Kind=="human-ack"&&(c.Closed||c.AttendanceMode=="human"))
             throw new CrmException(409,"Automação pausada ou conversa assumida antes do envio.");
         if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");
         prepared.Id=job.MessageId;prepared.AgentId="automation";prepared.Direction="out";prepared.At=DateTimeOffset.UtcNow;prepared.Status="sending";

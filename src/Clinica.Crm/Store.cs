@@ -121,8 +121,8 @@ public sealed partial class Store
             var route = existingId is null || c.Closed;
             c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
-            if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
-            if (!ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
+            if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
+            if (!ApplyHumanRequest(db, c, item) && !ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
             Save(db, c); added++;
         }
         return added;
@@ -163,7 +163,7 @@ public sealed partial class Store
         {
             case "claim":
                 if (c.Closed || c.AgentId is not null) throw new CrmException(409, "Esta conversa já tem responsável ou está encerrada.");
-                c.AgentId = actor; note = "Assumiu o atendimento"; break;
+                c.AgentId = actor; MarkHumanTaken(db, c); note = "Assumiu o atendimento humano; respostas automáticas suspensas"; break;
             case "transfer":
                 Owner(c, actor);
                 if (!Settings.Queues.Contains(input.Queue)) throw new CrmException(400, "Escolha uma fila válida.");
@@ -174,11 +174,12 @@ public sealed partial class Store
                 if(context.Length>0)c.Notes.Add(new(Guid.NewGuid().ToString(),"Transferência: "+context,actor,DateTimeOffset.UtcNow));
                 var previousQueue = c.Queue;
                 c.AgentId = input.AgentId; c.Queue = input.Queue!;
+                c.Menu = null; CancelReceptionAutomation(db, c);
                 note = $"Transferiu de {previousQueue} / {settings.Agents.Single(a => a.Id == actor).Name} para {c.Queue} / {settings.Agents.FirstOrDefault(a => a.Id == c.AgentId)?.Name ?? "fila sem responsável"}"; break;
             case "close": Owner(c, actor); c.Closed = true; c.ClosedAt = DateTimeOffset.UtcNow; note = "Encerrou o atendimento"; break;
             case "reopen":
                 if (!c.Closed) throw new CrmException(409, "Esta conversa já está aberta.");
-                c.Closed = false; c.ClosedAt = null; c.AgentId = actor; note = "Reabriu e assumiu o atendimento"; break;
+                c.Closed = false; c.ClosedAt = null; c.AgentId = actor; MarkHumanTaken(db, c); note = "Reabriu e assumiu o atendimento humano"; break;
             default: throw new CrmException(400, "Ação inválida.");
         }
         c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name, note)); Save(db, c); return c;
@@ -191,6 +192,7 @@ public sealed partial class Store
         var old = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.Id == input.Id);
         if (old is not null)
         {
+            if (input.HumanChoice != (old.Interactive?.Choices.Any(o => o.Id == "HUMAN:" + c.Id) == true)) throw new CrmException(409, "Identificador de envio já utilizado com outro tipo de mensagem.");
             if (old.AgentId != actor || old.Text != (input.Template is not null ? prepared?.Text : input.Text) || old.AttachmentId != input.AttachmentId || old.ReplyToId != input.ReplyToId || JsonSerializer.Serialize(old.Template) != JsonSerializer.Serialize(input.Template)) throw new CrmException(409, "Identificador de envio já utilizado.");
             return (c, old, false);
         }
@@ -205,6 +207,7 @@ public sealed partial class Store
         if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador já utilizado em outra conversa.");
         var message = prepared ?? new Message { Text = input.Text };
         message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";
+        MarkHumanTaken(db, c);
         c.Messages.Add(message); Save(db, c); return (c, message, true);
     });
     public void Complete(string id, string messageId, SendResult result) => Write(db =>

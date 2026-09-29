@@ -49,6 +49,13 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
     }
     public async Task<Message?> Prepare(Conversation c, string actor, Reply input, MediaStore media)
     {
+        if (input.HumanChoice)
+        {
+            if (input.Template is not null || input.AttachmentId is not null || input.ReplyToId is not null || string.IsNullOrWhiteSpace(input.Text) || input.Text.Length > 700)
+                throw new CrmException(400, "Envie a escolha de atendimento humano separadamente, com texto de até 700 caracteres.");
+            return new Message { Type = "INTERACTIVE", Text = input.Text,
+                Interactive = new(input.Text, [new("HUMAN:" + c.Id, "Falar com atendente")]) };
+        }
         if (input.Template is { } selection)
         {
             if (input.AttachmentId is not null || input.ReplyToId is not null) throw new CrmException(400, "Envie o modelo separadamente de anexos ou citações.");

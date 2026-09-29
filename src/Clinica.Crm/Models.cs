@@ -6,7 +6,7 @@ public sealed record Incoming(string Id, string Sender, string Contact, string N
     string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null);
 public sealed record Receipt(string Id, string Status);
 public sealed record Change(int Version, string? AgentId, string? Queue, string? Note = null);
-public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null);
+public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null, bool HumanChoice = false);
 public sealed record TemplateSelection(string Name, string Language, string[] Parameters, string[]? ButtonPayloads = null);
 public sealed record NewConversation(string Sender, string Contact, string Name);
 public sealed record ReadMarker(int IncomingCount);
@@ -36,6 +36,9 @@ public sealed class Conversation
     public string SpecialtyCode { get; set; } = "";
     public List<ServiceResolution> Resolutions { get; set; } = [];
     public PendingMenu? Menu { get; set; }
+    public string AttendanceMode { get; set; } = "assisted";
+    public DateTimeOffset? HumanRequestedAt { get; set; }
+    public DateTimeOffset? HumanTakenAt { get; set; }
 }
 public sealed class Message
 {
