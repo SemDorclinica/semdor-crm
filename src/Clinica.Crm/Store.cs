@@ -118,7 +118,7 @@ public sealed partial class Store
             var existingId = lookup.ExecuteScalar() as string;
             var c = existingId is string id ? Read(db, id) : new Conversation { Sender = item.Sender, Contact = item.Contact, Name = item.Name };
             var route = existingId is null || c.Closed;
-            c.Messages.Add(new Message { Id = item.Id, Text = item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
+            c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
             if (!ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
@@ -189,6 +189,8 @@ public sealed partial class Store
             return (c, old, false);
         }
         Check(c, input.Version); Owner(c, actor);
+        if(prepared?.TemplateCategory=="MARKETING" && FlowRead<RecallOptOut>(db,"recall-optout",c.Contact) is not null)
+            throw new CrmException(409,"Este contato pediu para não receber marketing e convites de retorno. Mensagens de atendimento continuam disponíveis.");
         if (prepared?.Template is null && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24))
             throw new CrmException(409, "A janela de 24 horas terminou. Use um modelo aprovado do WhatsApp.");
         if (c.Messages.Any(m => m.Status == "sending")) throw new CrmException(409, "Aguarde o envio em andamento.");

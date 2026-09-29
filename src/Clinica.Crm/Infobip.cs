@@ -23,14 +23,16 @@ public static class Webhooks
                 || at > DateTimeOffset.UtcNow.AddMinutes(5) || !r.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object)
                 throw new CrmException(400, "Mensagem recebida com campos inválidos.");
             var type = Str(message, "type");
+            var display=type is "INTERACTIVE_BUTTON_REPLY" or "INTERACTIVE_LIST_REPLY" ? Str(message,"title") : type=="BUTTON" ? Str(message,"text") : "";
+            if(display.Length>100)display="";
             var text = type == "TEXT" ? Str(message, "text") : Str(message, "caption");
             if(type=="BUTTON") {text=Str(message,"payload");type="TEXT";}
-            else if(type=="INTERACTIVE_BUTTON_REPLY") {text=Str(message,"id");type="TEXT";}
+            else if(type is "INTERACTIVE_BUTTON_REPLY" or "INTERACTIVE_LIST_REPLY") {text=Str(message,"id");type="TEXT";}
             if (text.Length == 0 && type is not ("IMAGE" or "DOCUMENT" or "VIDEO" or "AUDIO" or "TEXT")) text = $"[{type}: mensagem recebida]";
             if (text.Length > 16000 || type.Length is 0 or > 80) throw new CrmException(400, "Conteúdo recebido inválido.");
             var name = r.TryGetProperty("contact", out var details) && details.ValueKind == JsonValueKind.Object ? Str(details, "name") : "";
             batch.Add(new(id, sender, contact, name.Length is > 0 and <= 200 ? name : contact, text, type, at,
-                type is "IMAGE" or "DOCUMENT" or "VIDEO" or "AUDIO" ? Str(message, "url") : null, Str(message, "filename")));
+                type is "IMAGE" or "DOCUMENT" or "VIDEO" or "AUDIO" ? Str(message, "url") : null, Str(message, "filename"),display.Length>0?display:null));
         }
         return batch;
     }
@@ -61,7 +63,7 @@ public sealed class InfobipSender(Settings settings, HttpClient client) : IMessa
         if (settings.Demo) return new("simulated");
         if (!settings.SendEnabled) return new("failed", "Envio real desabilitado neste piloto.");
         if (c.Contact != settings.TestRecipient) return new("failed", "O piloto permite responder somente ao destinatário de teste configurado.");
-        var kind = m.Type == "TEMPLATE" ? "template" : m.Type.ToLowerInvariant();
+        var kind = m.Interactive is {} menu ? (menu.UsesList?"interactive/list":"interactive/buttons") : m.Type == "TEMPLATE" ? "template" : m.Type.ToLowerInvariant();
         using var request = new HttpRequestMessage(HttpMethod.Post, settings.BaseUrl.TrimEnd('/') + "/whatsapp/1/message/" + kind);
         request.Headers.Authorization = new AuthenticationHeaderValue("App", settings.ApiKey);
         var payload = new Dictionary<string, object?> { ["from"] = c.Sender, ["to"] = c.Contact, ["messageId"] = m.Id };
@@ -71,6 +73,7 @@ public sealed class InfobipSender(Settings settings, HttpClient client) : IMessa
             if(template.ButtonPayloads is {Length:>0})data["buttons"]=template.ButtonPayloads.Select(p=>new{type="QUICK_REPLY",parameter=p}).ToArray();
             payload["content"] = new { templateName = template.Name, language = template.Language, templateData = data };
         }
+        else if (m.Interactive is {} interactive) payload["content"] = interactive.Content();
         else if (m.AttachmentId is not null)
         {
             var content = new Dictionary<string, object?> { ["mediaUrl"] = m.MediaUrl };

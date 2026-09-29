@@ -72,3 +72,7 @@ O CRM local depende do computador ligado. Uso contínuo exige hospedagem e opera
 ## Dados e segurança
 
 Não versionar chaves, senhas, bancos, backups, anexos ou capturas que identifiquem pacientes. O `.gitignore` exclui esses artefatos comuns. Jev foi usado para revisar código-fonte; os relatórios não substituem testes nem homologação.
+
+### Mensagens da clínica
+
+Biblioteca com 27 respostas rápidas, 12 modelos em português e menu por botões ou lista. Administração em Configurações. [Uso e modelos preparados](docs/crm-biblioteca-mensagens.md). O piloto inicia pela compilação `MessageReadyV2`.

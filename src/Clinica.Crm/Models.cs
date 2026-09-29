@@ -3,7 +3,7 @@ namespace Clinica.Crm;
 public sealed record Agent(string Id, string Name, string PasswordHash = "");
 public sealed record Inbox(string Sender, string Name);
 public sealed record Incoming(string Id, string Sender, string Contact, string Name,
-    string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null);
+    string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null);
 public sealed record Receipt(string Id, string Status);
 public sealed record Change(int Version, string? AgentId, string? Queue);
 public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null);
@@ -50,7 +50,10 @@ public sealed class Message
     public string? MediaUrl { get; set; }
     public string? FileName { get; set; }
     public TemplateSelection? Template { get; set; }
+    public string? TemplateCategory { get; set; }
     public string? ReplyToId { get; set; }
+    public InteractiveMenu? Interactive { get; set; }
+    public string? ActionId { get; set; }
 }
 public sealed record Audit(DateTimeOffset At, string Actor, string Action);
 public sealed class CrmException(int status, string message) : Exception(message)

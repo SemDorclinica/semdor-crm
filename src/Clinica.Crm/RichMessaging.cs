@@ -7,6 +7,7 @@ namespace Clinica.Crm;
 public sealed record WhatsAppTemplate(string Name, string Language, string Status, string Text, int Parameters, bool Supported, string Reason)
 {
     public string[] Buttons {get;init;}=[];
+    public string Category {get;init;}="";
 }
 
 public sealed class RichMessaging(Settings settings, HttpClient client)
@@ -14,7 +15,7 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
     public async Task<WhatsAppTemplate[]> Templates(string sender)
     {
         if (!settings.Inboxes.Any(i => i.Sender == sender)) throw new CrmException(400, "Número não configurado.");
-        if (settings.Demo) return [new("recall_semdor", "pt_BR", "APPROVED", "Olá, {{1}}! Aqui é da Clínica SemDor. Quer conversar sobre um novo agendamento? Para suspender os convites, responda PARAR.", 1, true, ""),new("confirmacao_botoes", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário é {{2}}. {{3}}", 3, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("confirmacao_exemplo", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta está agendada para {{2}}. Podemos confirmar?", 2, true, ""), new("confirmacao_consulta", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário na Clínica SemDor está agendado para {{2}}. {{3}}", 3, true, "")];
+        if (settings.Demo) return [new("semdor_confirmacao_24h", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta na Clínica SemDor está agendada para {{2}}. Confirme sua presença ou escolha uma das opções abaixo.", 2, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("recall_semdor", "pt_BR", "APPROVED", "Olá, {{1}}! Aqui é da Clínica SemDor. Quer conversar sobre um novo agendamento? Para suspender os convites, responda PARAR.", 1, true, ""),new("confirmacao_botoes", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário é {{2}}. {{3}}", 3, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("confirmacao_exemplo", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta está agendada para {{2}}. Podemos confirmar?", 2, true, ""), new("confirmacao_consulta", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário na Clínica SemDor está agendado para {{2}}. {{3}}", 3, true, "")];
         using var request = new HttpRequestMessage(HttpMethod.Get, settings.BaseUrl.TrimEnd('/') + "/whatsapp/2/senders/" + sender + "/templates");
         request.Headers.Authorization = new AuthenticationHeaderValue("App", settings.ApiKey);
         try
@@ -44,7 +45,7 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
         var approved = Text(t, "status") == "APPROVED";
         var supported = approved && valid && body.Length > 0 && !extra;
         return new(Text(t, "name"), Text(t, "language"), Text(t, "status"), body, indexes.Length, supported,
-            !approved ? "Aguardando aprovação ou indisponível" : extra ? "Use texto simples ou até três botões de resposta rápida" : !valid ? "Parâmetros não suportados" : "") {Buttons=buttonItems.Select(b=>Text(b,"text")).ToArray()};
+            !approved ? "Aguardando aprovação ou indisponível" : extra ? "Use texto simples ou até três botões de resposta rápida" : !valid ? "Parâmetros não suportados" : "") {Category=Text(t,"category"),Buttons=buttonItems.Select(b=>Text(b,"text")).ToArray()};
     }
     public async Task<Message?> Prepare(Conversation c, string actor, Reply input, MediaStore media)
     {
@@ -60,7 +61,7 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
                 throw new CrmException(400, "Preencha todos os campos do modelo, com até 500 caracteres e sem quebras de linha.");
             var text = Regex.Replace(template.Text, @"\{\{(\d+)\}\}", m => selection.Parameters[int.Parse(m.Groups[1].Value) - 1]);
             if (text.Length > 4096) throw new CrmException(400, "O modelo preenchido excede 4.096 caracteres.");
-            return new Message { Type = "TEMPLATE", Text = text, Template = selection };
+            return new Message { Type = "TEMPLATE", Text = text, Template = selection, TemplateCategory=template.Category };
         }
         if (input.ReplyToId is not null && !c.Messages.Any(m => m.Id == input.ReplyToId && m.Direction == "in"))
             throw new CrmException(400, "A mensagem citada não pertence a esta conversa.");

@@ -9,6 +9,7 @@ public sealed record MenuOption(string Key, string Label, string Queue, string? 
 public sealed class ClinicFlowConfig : WorkspaceItem
 {
     public bool MenuEnabled { get; set; }
+    public bool InteractiveMenuEnabled { get; set; } = true;
     public string Greeting { get; set; } = "Olá! Bem-vindo(a) à Clínica SemDor. Como podemos ajudar? Responda com o número da opção.";
     public MenuOption[] Options { get; set; } = [new("1", "Agendar uma consulta", "Agendamento", null, ""), new("2", "Remarcar ou cancelar", "Agendamento", null, ""), new("3", "Falar com a recepção", "Recepção", null, "")];
     public bool RemindersEnabled { get; set; }
@@ -30,6 +31,7 @@ public sealed class ClinicFlowJob
     public ClinicAppointment? Appointment { get; set; }
     public ClinicDecision? Decision { get; set; }
     public RecallCandidate? Recall {get;set;}
+    public InteractiveMenu? Interactive {get;set;}
     public RecallNotice? RecallNotice {get;set;}
     public int ConfigVersion {get;set;}
     public DateTimeOffset? RespondedAt {get;set;}
@@ -109,7 +111,9 @@ public sealed partial class Store
         {
             var sent=FlowRead<ClinicFlowJob>(db,"flowjob",pending.JobId);
             if(sent?.State is not ("accepted" or "delivered" or "seen" or "simulated"))return true;
-            var option=pending.Options.FirstOrDefault(o=>o.Key==text);
+            var menuPrefix="MENU:"+pending.JobId+":";
+            var choice=text.StartsWith(menuPrefix,StringComparison.Ordinal)?text[menuPrefix.Length..]:text;
+            var option=pending.Options.FirstOrDefault(o=>o.Key==choice);
             if(option is null)return true;
             c.Queue=option.Queue;c.AgentId=null;
             var p=option.AgentId is null?null:FlowRead<TeamProfile>(db,"team",option.AgentId);
@@ -121,7 +125,9 @@ public sealed partial class Store
         c.Menu=null;
         if(!newSession && !text.Equals("MENU",StringComparison.OrdinalIgnoreCase))return false;
         var message=config.Greeting.Trim()+"\n\n"+string.Join("\n",config.Options.Select(o=>$"{o.Key} — {o.Label}"))+"\n\nVocê também pode aguardar para falar com nossa equipe.";
-        var menu=EnqueueText(db,c,"menu",message);c.Menu=new(DateTimeOffset.UtcNow,config.Options.ToArray(),menu.Id);return true;
+        var menu=EnqueueText(db,c,"menu",message);
+        if(config.InteractiveMenuEnabled){menu.Interactive=InteractiveMenu.Create(config.Greeting,config.Options,menu.Id);FlowPut(db,"flowjob",menu.Id,menu);}
+        c.Menu=new(DateTimeOffset.UtcNow,config.Options.ToArray(),menu.Id);return true;
     }
     static ClinicFlowJob EnqueueText(SqliteConnection db,Conversation c,string kind,string text)
     {var j=new ClinicFlowJob{Kind=kind,ConversationId=c.Id,Text=text};FlowPut(db,"flowjob",j.Id,j);return j;}

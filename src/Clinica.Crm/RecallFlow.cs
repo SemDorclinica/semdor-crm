@@ -110,8 +110,8 @@ public sealed partial class Store
     {
         if(input.Text.Trim().ToUpperInvariant() is "PARAR" or "SAIR" or "CANCELAR RECALL") {
             FlowPut(db,"recall-optout",c.Contact,new RecallOptOut(DateTimeOffset.UtcNow,input.Id));
-            c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente","Pediu para suspender mensagens de recall"));
-            EnqueueText(db,c,"ack","As mensagens automáticas de recall foram suspensas. Nossa equipe continua disponível para atender você.");return true;
+            c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente","Pediu para suspender marketing e convites de retorno"));
+            EnqueueText(db,c,"ack","Os convites de retorno e as mensagens de marketing foram suspensos neste canal. Nossa equipe continua disponível para atender você.");return true;
         }
         var job=FlowJobs(db).Where(j=>j.Kind=="recall"&&j.ConversationId==c.Id&&j.RespondedAt is null&&j.At<input.At&&j.At>DateTimeOffset.UtcNow.AddDays(-30)
             &&j.State is "accepted" or "delivered" or "seen" or "simulated" or "uncertain").OrderByDescending(j=>j.At).FirstOrDefault();

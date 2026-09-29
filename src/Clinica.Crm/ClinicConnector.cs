@@ -86,7 +86,7 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                         if(job.Kind=="decision")store.DecisionApplied(job,result);else store.FinishJob(job.Id,"done","Envio registrado na confirmação da clínica");
                         LastSync=null;continue;
                     }
-                    Message message=new(){Text=job.Text};
+                    Message message=new(){Text=job.Text,Interactive=job.Interactive,Type=job.Interactive is null?"TEXT":"INTERACTIVE"};
                     if(job.Kind=="recall") {
                         await SyncRecall(ct);
                         var config=store.RecallConfig();var c=store.Get(job.ConversationId);
@@ -105,12 +105,13 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                         if(ap is null||ap.Status!="scheduled"||ap.Revision!=job.Appointment!.Revision||ap.StartsAt<=DateTimeOffset.UtcNow||ap.Confirmation!="pending")
                         {store.FinishJob(job.Id,"skipped","Horário alterado, já respondido ou cancelado na clínica");continue;}
                         var config=store.FlowConfig();var c=store.Get(job.ConversationId);
-                        var template=(await rich.Templates(c.Sender)).FirstOrDefault(t=>t.Name==config.TemplateName&&t.Language==config.TemplateLanguage&&t.Supported&&t.Parameters==3);
-                        if(template is null)throw new CrmException(409,"O lembrete exige modelo aprovado de texto, com 3 parâmetros: nome, horário e instruções de resposta.");
+                        var template=(await rich.Templates(c.Sender)).FirstOrDefault(t=>t.Name==config.TemplateName&&t.Language==config.TemplateLanguage&&t.Supported&&(t.Parameters==3||t.Parameters==2&&t.Buttons.SequenceEqual(new[]{"Confirmar","Remarcar","Cancelar"},StringComparer.OrdinalIgnoreCase)));
+                        if(template is null)throw new CrmException(409,"Use um modelo aprovado: nome e horário com os três botões; ou nome, horário e instruções no modelo por texto.");
                         if(template.Buttons.Length>0&&!template.Buttons.SequenceEqual(new[]{"Confirmar","Remarcar","Cancelar"},StringComparer.OrdinalIgnoreCase))throw new CrmException(409,"Use os botões Confirmar, Remarcar e Cancelar, nessa ordem.");
                         // The full instructions occupy the last placeholder; numeric menu choices never cancel appointments.
                         var local=TimeZoneInfo.ConvertTime(ap.StartsAt,TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
                         string[] values=[ap.Name.Split(' ')[0],local.ToString("dd/MM/yyyy 'às' HH:mm"),$"Responda CONFIRMAR {job.Token}, REMARCAR {job.Token} ou CANCELAR {job.Token}. Remarcações serão atendidas pela equipe."];
+                        if(template.Parameters==2)values=values[..2];
                         if(values.Any(v=>v.Length>500||v.Contains('\n')||v.Contains('\r')))throw new CrmException(409,"Confira os dados do agendamento antes de enviar o lembrete.");
                         message=new(){Type="TEMPLATE",Template=new(template.Name,template.Language,values,template.Buttons.Length==0?null:[$"CONFIRMAR {job.Token}",$"REMARCAR {job.Token}",$"CANCELAR {job.Token}"]),Text=Regex.Replace(template.Text,@"\{\{(\d+)\}\}",m=>values[int.Parse(m.Groups[1].Value)-1])};
                     }

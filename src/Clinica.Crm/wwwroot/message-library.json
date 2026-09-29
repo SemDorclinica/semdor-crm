@@ -1,0 +1,393 @@
+{
+  "version": 1,
+  "quickReplies": [
+    {
+      "id": "2a20b32c-7b25-5dd0-ac0f-8e6a6076082d",
+      "category": "Recepção",
+      "title": "Recepção · Boas-vindas",
+      "text": "Olá, {{nome}}! Sou {{atendente}}, da Clínica SemDor. Como posso ajudar você hoje?"
+    },
+    {
+      "id": "d4552b3b-ec23-5809-8b27-a17b33282d99",
+      "category": "Recepção",
+      "title": "Recepção · Identificar o paciente",
+      "text": "O atendimento é para você ou para outra pessoa? Por favor, informe o nome completo do paciente para localizarmos o cadastro."
+    },
+    {
+      "id": "a22c554a-e8b8-57fc-bea7-fffd0ede81f4",
+      "category": "Recepção",
+      "title": "Recepção · Encaminhar para a equipe",
+      "text": "Vou encaminhar sua conversa para a equipe responsável por esse assunto. O histórico seguirá junto, para você não precisar repetir as informações."
+    },
+    {
+      "id": "0cb9ea6d-2ac7-5e06-a064-f32c0778f30e",
+      "category": "Recepção",
+      "title": "Recepção · Aguardar uma consulta interna",
+      "text": "Vou conferir essa informação com a equipe da clínica. Assim que tiver a resposta, retorno por aqui."
+    },
+    {
+      "id": "830ab4c2-998d-5403-bca2-cf7becdbf804",
+      "category": "Recepção",
+      "title": "Recepção · Retomar atendimento",
+      "text": "Olá, {{nome}}! Retomando nossa conversa: você ainda precisa de ajuda com essa solicitação?"
+    },
+    {
+      "id": "62786596-9391-527c-8690-500621899087",
+      "category": "Agendamento",
+      "title": "Agendamento · Primeira consulta",
+      "text": "Você deseja agendar uma primeira consulta ou um retorno? Qual especialidade procura e quais dias ou períodos seriam melhores para você?"
+    },
+    {
+      "id": "c8b8ea83-3295-548b-b002-30a50070b93b",
+      "category": "Agendamento",
+      "title": "Agendamento · Consultar disponibilidade",
+      "text": "Vou consultar a agenda para o período que você prefere. A reserva será confirmada depois que combinarmos o horário por aqui."
+    },
+    {
+      "id": "ab073f0c-f4fa-5a5a-87f7-0486e2fc2a0b",
+      "category": "Agendamento",
+      "title": "Agendamento · Confirmar os dados",
+      "text": "Antes de concluir, vamos conferir o nome completo do paciente, a especialidade e o horário escolhido. Está tudo correto?"
+    },
+    {
+      "id": "f10e0bb9-8fa0-559b-9e3c-9b2c86306f72",
+      "category": "Agendamento",
+      "title": "Agendamento · Remarcação",
+      "text": "Podemos verificar outro horário. Qual dia ou período seria melhor? O agendamento atual será mantido até concluirmos a alteração."
+    },
+    {
+      "id": "a897ca32-e7ba-581d-9ea6-eeaa75bdd545",
+      "category": "Agendamento",
+      "title": "Agendamento · Pedido de cancelamento",
+      "text": "Você deseja cancelar qual agendamento? Vou conferir o paciente, a data e o horário antes de registrar o cancelamento."
+    },
+    {
+      "id": "73390476-c12f-5346-ba9a-00c83c3bd2c2",
+      "category": "Agendamento",
+      "title": "Agendamento · Lista de espera",
+      "text": "Posso consultar a possibilidade de antecipação. Quais dias e períodos você consegue comparecer? Se surgir um horário compatível, a equipe entra em contato."
+    },
+    {
+      "id": "e0f722cf-8eba-5ec4-b822-2657775a8dc0",
+      "category": "Agendamento",
+      "title": "Agendamento · Orientações antes da consulta",
+      "text": "Você precisa de alguma informação sobre a consulta ou sobre como chegar? Vou conferir as orientações referentes ao seu agendamento."
+    },
+    {
+      "id": "c48d07ad-c8a8-52fb-92d4-be9c2edad1e8",
+      "category": "Financeiro",
+      "title": "Financeiro · Consultar valor",
+      "text": "Vou conferir o valor atualizado e as formas de pagamento. Qual consulta ou procedimento você deseja agendar?"
+    },
+    {
+      "id": "38ca2fd7-becd-58ce-8391-0556849f6251",
+      "category": "Financeiro",
+      "title": "Financeiro · Convênio",
+      "text": "Qual é o seu convênio e plano? Vou verificar a cobertura e as condições para o atendimento solicitado antes de confirmar."
+    },
+    {
+      "id": "73970307-22b2-5554-812a-83ae89a096e1",
+      "category": "Financeiro",
+      "title": "Financeiro · Comprovante ou recibo",
+      "text": "Você precisa de um recibo ou quer conferir um pagamento? Informe a data do atendimento e o nome do paciente para encaminharmos à equipe financeira."
+    },
+    {
+      "id": "9a6936a6-3f58-5576-b9bf-579f12c179ef",
+      "category": "Recall",
+      "title": "Recall · Paciente quer retornar",
+      "text": "Que bom receber seu retorno, {{nome}}. Vamos consultar um novo horário. Você tem preferência de dia ou período?"
+    },
+    {
+      "id": "749364a9-ed18-58eb-852f-d3a32e28a17a",
+      "category": "Recall",
+      "title": "Recall · Paciente já retornou",
+      "text": "Obrigada por avisar. Vou conferir o registro no sistema para manter o acompanhamento atualizado."
+    },
+    {
+      "id": "0a67dc07-8560-5414-90ab-f272fa5cf1c0",
+      "category": "Recall",
+      "title": "Recall · Paciente prefere contato futuro",
+      "text": "Em qual data você prefere que a equipe volte a entrar em contato? Vou registrar essa preferência no acompanhamento."
+    },
+    {
+      "id": "cec1fa23-a51e-5cde-9253-7df70d2db8a1",
+      "category": "Recall",
+      "title": "Recall · Suspender convites",
+      "text": "Para suspender os convites automáticos de retorno, envie PARAR nesta conversa. Se preferir, também posso encaminhar sua solicitação à gestão."
+    },
+    {
+      "id": "9195ade8-dae1-533b-870d-c2055763b470",
+      "category": "Especialidades",
+      "title": "Especialidades · Interesse em acupuntura",
+      "text": "Você gostaria de informações ou de agendar uma avaliação para acupuntura? Vou encaminhar sua solicitação à equipe para conferir a agenda e orientar sobre o atendimento."
+    },
+    {
+      "id": "f639a365-f61a-5fd1-8f53-6a230e567cc5",
+      "category": "Especialidades",
+      "title": "Especialidades · Interesse em BSV",
+      "text": "Vou encaminhar sua solicitação sobre BSV à equipe responsável. Você deseja consultar disponibilidade ou esclarecer informações sobre um atendimento já indicado?"
+    },
+    {
+      "id": "80092fdf-6824-52ab-8c8d-0309802357f6",
+      "category": "Especialidades",
+      "title": "Especialidades · Escolha da especialidade",
+      "text": "Qual especialidade você procura? Se ainda tiver dúvida, posso encaminhar sua solicitação à equipe para ajudar a identificar o atendimento adequado."
+    },
+    {
+      "id": "a75e70b6-75ab-5d47-a9b5-a3498d75ada1",
+      "category": "Marketing",
+      "title": "Marketing · Resposta a campanha",
+      "text": "Olá, {{nome}}! Obrigada pelo interesse na Clínica SemDor. Você prefere receber informações sobre o atendimento ou consultar horários para uma avaliação?"
+    },
+    {
+      "id": "710efa28-442d-5d0c-8bb0-482f2cbe5c2b",
+      "category": "Marketing",
+      "title": "Marketing · Interesse em avaliação",
+      "text": "Posso consultar os horários disponíveis para uma avaliação. Qual dia ou período funciona melhor para você? A equipe poderá esclarecer as condições do atendimento."
+    },
+    {
+      "id": "015a50e8-c565-516b-bb3d-cda929729129",
+      "category": "Atendimento",
+      "title": "Atendimento · Insatisfação",
+      "text": "Sinto muito pela experiência relatada, {{nome}}. Quero entender o que aconteceu e encaminhar à responsável. Pode me contar qual ponto precisa ser resolvido?"
+    },
+    {
+      "id": "ee3a7ae8-8574-58e8-be41-bb9bb4be9d1a",
+      "category": "Atendimento",
+      "title": "Atendimento · Dúvida clínica",
+      "text": "Vou encaminhar sua dúvida à equipe assistencial. A recepção pode ajudar com a organização do atendimento; orientações sobre tratamento precisam ser avaliadas pelo profissional responsável."
+    },
+    {
+      "id": "8b6a18e4-9950-5f15-9360-8fd304961304",
+      "category": "Atendimento",
+      "title": "Atendimento · Encerramento",
+      "text": "{{nome}}, posso ajudar com mais alguma informação? A equipe da Clínica SemDor fica à disposição por este canal."
+    }
+  ],
+  "templates": [
+    {
+      "name": "semdor_confirmacao_24h",
+      "title": "Confirmação com botões",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "purpose": "Lembrete de uma consulta já marcada. Uso exclusivo pela agenda, com código vinculado ao horário.",
+      "body": "Olá, {{1}}! Sua consulta na Clínica SemDor está agendada para {{2}}. Confirme sua presença ou escolha uma das opções abaixo.",
+      "parameters": [
+        "Primeiro nome",
+        "Data e hora juntas"
+      ],
+      "examples": [
+        "Marina",
+        "30/09/2026 às 14:00"
+      ],
+      "buttons": [
+        "Confirmar",
+        "Remarcar",
+        "Cancelar"
+      ],
+      "automation": "reminder",
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_confirmacao_texto",
+      "title": "Confirmação por texto",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "purpose": "Alternativa ao modelo com botões, vinculada ao horário pela automação.",
+      "body": "Olá, {{1}}! Sua consulta na Clínica SemDor está agendada para {{2}}. {{3}}",
+      "parameters": [
+        "Primeiro nome",
+        "Data e hora juntas",
+        "Instruções com código do agendamento"
+      ],
+      "examples": [
+        "Marina",
+        "30/09/2026 às 14:00",
+        "Responda CONFIRMAR ABC123DEF456, REMARCAR ABC123DEF456 ou CANCELAR ABC123DEF456."
+      ],
+      "buttons": [],
+      "automation": "reminder",
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_agendamento_registrado",
+      "title": "Agendamento registrado",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "purpose": "Enviar somente depois de confirmar a reserva na agenda.",
+      "body": "Olá, {{1}}! Seu agendamento na Clínica SemDor foi registrado para {{2}}. Se precisar de informações sobre esse atendimento, responda a esta mensagem.",
+      "parameters": [
+        "Primeiro nome",
+        "Data e hora confirmadas"
+      ],
+      "examples": [
+        "Marina",
+        "30/09/2026 às 14:00"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_remarcacao_registrada",
+      "title": "Remarcação concluída",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "purpose": "Enviar depois de registrar a alteração no sistema da clínica.",
+      "body": "Olá, {{1}}! Conforme combinado, seu agendamento na Clínica SemDor foi alterado para {{2}}. Se precisar de ajuda com esse horário, responda por aqui.",
+      "parameters": [
+        "Primeiro nome",
+        "Nova data e hora confirmadas"
+      ],
+      "examples": [
+        "Marina",
+        "02/10/2026 às 10:00"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_cancelamento_registrado",
+      "title": "Cancelamento concluído",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "purpose": "Enviar somente após verificar o cancelamento no sistema.",
+      "body": "Olá, {{1}}! Conforme sua solicitação, o agendamento de {{2}} na Clínica SemDor foi cancelado. Para esclarecer qualquer informação sobre essa solicitação, responda por aqui.",
+      "parameters": [
+        "Primeiro nome",
+        "Data e hora canceladas"
+      ],
+      "examples": [
+        "Marina",
+        "30/09/2026 às 14:00"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_horario_solicitado",
+      "title": "Horário solicitado disponível",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "purpose": "Somente para quem pediu aviso de disponibilidade; não usar em campanha genérica.",
+      "body": "Olá, {{1}}! Sobre o horário que você solicitou à Clínica SemDor, temos a opção de {{2}}. Você consegue comparecer? A reserva depende da sua resposta e da confirmação da equipe.",
+      "parameters": [
+        "Primeiro nome",
+        "Data e hora disponíveis"
+      ],
+      "examples": [
+        "Marina",
+        "30/09/2026 às 14:00"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_recall_retorno",
+      "title": "Recall e retorno à clínica",
+      "category": "MARKETING",
+      "language": "pt_BR",
+      "purpose": "Convite autorizado para retorno, BSV ou acupuntura. Não menciona histórico ou procedimento do paciente.",
+      "body": "Olá, {{1}}! Aqui é da Clínica SemDor. Gostaria de conversar com nossa equipe sobre um novo agendamento? Responda por aqui e ajudaremos você. Para não receber novos convites, responda PARAR.",
+      "parameters": [
+        "Primeiro nome"
+      ],
+      "examples": [
+        "Marina"
+      ],
+      "buttons": [],
+      "automation": "recall",
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_convite_agendamento",
+      "title": "Convite para agendamento",
+      "category": "MARKETING",
+      "language": "pt_BR",
+      "purpose": "Para contatos que autorizaram receber comunicações da clínica. Conferir disponibilidade antes de informar horários.",
+      "body": "Olá, {{1}}! A Clínica SemDor está à disposição para ajudar com seu próximo agendamento. Quer consultar os horários disponíveis? Responda a esta mensagem. Para deixar de receber convites, responda PARAR.",
+      "parameters": [
+        "Primeiro nome"
+      ],
+      "examples": [
+        "Marina"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_acupuntura_informacoes",
+      "title": "Informações sobre acupuntura",
+      "category": "MARKETING",
+      "language": "pt_BR",
+      "purpose": "Campanha informativa para contatos autorizados, sem promessas de resultado.",
+      "body": "Olá, {{1}}! Gostaria de informações sobre os atendimentos de acupuntura na Clínica SemDor? Nossa equipe pode esclarecer como agendar uma avaliação. Responda por aqui. Para não receber novas mensagens desse tipo, responda PARAR.",
+      "parameters": [
+        "Primeiro nome"
+      ],
+      "examples": [
+        "Marina"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_avaliacao_dor",
+      "title": "Informações sobre avaliação",
+      "category": "MARKETING",
+      "language": "pt_BR",
+      "purpose": "Convite informativo; não usar para afirmar condição de saúde ou indicar tratamento.",
+      "body": "Olá, {{1}}! A equipe da Clínica SemDor pode ajudar com informações sobre consultas e avaliações na clínica. Deseja conversar sobre disponibilidade e condições de atendimento? Responda por aqui. Para não receber convites, responda PARAR.",
+      "parameters": [
+        "Primeiro nome"
+      ],
+      "examples": [
+        "Marina"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_retomada_contato",
+      "title": "Retomar interesse",
+      "category": "MARKETING",
+      "language": "pt_BR",
+      "purpose": "Retomar contato autorizado; conferir se a solicitação já foi resolvida e evitar insistência.",
+      "body": "Olá, {{1}}! Aqui é da Clínica SemDor. Você ainda tem interesse em conversar com nossa equipe sobre um agendamento? Estamos à disposição por aqui. Para não receber novos convites, responda PARAR.",
+      "parameters": [
+        "Primeiro nome"
+      ],
+      "examples": [
+        "Marina"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    },
+    {
+      "name": "semdor_feedback_atendimento",
+      "title": "Avaliação do atendimento",
+      "category": "UTILITY",
+      "language": "pt_BR",
+      "purpose": "Feedback sobre um atendimento específico recente, sem promoção ou incentivo.",
+      "body": "Olá, {{1}}! Sobre o atendimento da Clínica SemDor em {{2}}, conseguimos ajudar com sua solicitação? Sua resposta nos ajuda a melhorar o atendimento.",
+      "parameters": [
+        "Primeiro nome",
+        "Data do atendimento"
+      ],
+      "examples": [
+        "Marina",
+        "29/09/2026"
+      ],
+      "buttons": [],
+      "automation": null,
+      "status": "DRAFT"
+    }
+  ]
+}
