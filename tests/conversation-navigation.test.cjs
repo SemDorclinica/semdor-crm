@@ -8,7 +8,7 @@ function harness(api){
  const elements={replyText:{value:'Rascunho antigo'},historySearch:{value:''},messages:{scrollTop:0,scrollHeight:100}};
  const context={api,elements,current:{id:'old'},session:{agentId:'ana'},compose:'reply',filter:'all',drafts:new Map([['new:reply','Rascunho da segunda conversa']]),
   navigation:{cancel:()=>()=>true},$:id=>elements[id],remember(){if(context.current)context.drafts.set(context.current.id+':'+context.compose,elements.replyText.value);},
-  document:{querySelectorAll:()=>[]},showPage(){},writeRoute(){},renderRows(){},renderDetail(){},markCurrentRead:async()=>{}};
+  document:{querySelectorAll:()=>[]},cancelMediaWork(){},showPage(){},writeRoute(){},renderRows(){},renderDetail(){},markCurrentRead:async()=>{}};
  vm.createContext(context);vm.runInContext(code.slice(start,end),context);return context;
 }
 test('texto digitado durante a leitura de outra conversa não é perdido nem misturado',async()=>{

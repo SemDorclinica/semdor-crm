@@ -1,0 +1,159 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 18994,
+    "output_tokens": 488
+  },
+  "payloadSha256": "08f07ed454d5ec5bb2a720beb8b027db673b63706118658157e913f86a398732",
+  "codeSha256": {
+    "src/Clinica.Crm/AudioConverter.cs": "4a6ed114cc52e9b8f8d9d66cd6102f34af2b604ebf9f34cf6b40eb745d82b4d4",
+    "src/Clinica.Crm/MediaStore.cs": "5b86ac6e90614a887d5733680567d6c4492576b6f9f6a030ff00f7c44e4d3456",
+    "src/Clinica.Crm/wwwroot/reception-media.js": "cdbf6dff406de41d77bed0e909f4e5d86e4e953c2d2268e0100e9b234078cc97",
+    "tests/Clinica.Crm.Tests/MediaStorageTests.cs": "85ba00e27001c3a6a872d41c0fe8b0123415c971fe55435e2de050936a59316b",
+    "tests/Clinica.Crm.Tests/MediaHttpTests.cs": "4f2a39fa98939678311ff6747e01ce8a9c213abcf534308716e3b88702614eb2",
+    "tests/reception-media.test.cjs": "5a00bc4f7acbded49a3d0e837e168cf33bce0b083ced76834f4844fa097580ba",
+    "tests/media-session.test.cjs": "4efe2a5cdf8b481c2b128199e1fea3e6c7f1458e0898c432c4aee0374b02748f",
+    "src/Clinica.Crm/Program.cs#api.AddEndpointFilter": "66f483ce90f94079f78257cf3e5c2b9cc59b0c7d14fa76ab78fe59ccb6882d53",
+    "src/Clinica.Crm/Program.cs#api.MapPost(\"/conversations/{id}/attachments\"": "2e56e8aafd2b6f062dc76115c222d5fcaa1300e6c25d341a23bd23b74bb44239",
+    "src/Clinica.Crm/wwwroot/app.js#async function api(": "a652adf97e1d75382a8628dffabf2800ed79d6b8a81b3d6ce6dc8a450777bc0a",
+    "src/Clinica.Crm/wwwroot/app.js#on('attachFile','click'": "6d77b756b7e8b60ee1b9c2773aebe3346079ea4dd9238cc214254ce3f59f47ae",
+    "src/Clinica.Crm/wwwroot/app.js#const recordingController=": "3c00fbdd7a7154e0890744bd773ecc24fb7c49fa92c41363b7d04aff31ffdc8a",
+    "AccessPolicy.cs": "4ea3ca7c12f83afdbb6c1b6d964c7f534cc3dd47fe0dcfb1432f8386d75fbe18"
+  },
+  "criteria": {
+    "sessao": "api captura owner e recusa respostas de sessão antiga antes de aplicar erro 401 ou retornar dados; picker/upload são vinculados à sessão e conversa capturadas.",
+    "controle": "upload verifica contexto antes e depois do POST e GET, exige controle atualizado e apenas prepara rascunho; não chama reply nem envia automaticamente.",
+    "gravador": "O controlador permite uma captura por vez, trata permissão pendente, encerra tracks em cancelamento/erro e descarta dados se sessão/conversa/controle mudarem.",
+    "duplicidade": "Stop repetido e descarte após Stop antes do onstop não produzem dois onSaved nem upload de gravação descartada.",
+    "formato": "format escolhe MIME suportado por isTypeSupported incluindo MP4; recording=true passa pela conversão independentemente do contêiner.",
+    "conversor": "FFmpeg recebe argumentos sem shell, somente bytes via pipe e whitelist pipe; tem prazo de 30s, limita saída a 120s e não retorna stderr ou caminhos ao usuário.",
+    "publicacao": "Save publica bin/json a partir de parts, valida OpusHead na gravação e limpa parts/arquivos incompletos em falha ou cancelamento.",
+    "origem": "Incoming exige origem HTTPS Infobip configurada, compartilha download concorrente, usa timeout/limite e não cancela a leitura compartilhada quando um leitor desiste.",
+    "permissoes": "Upload exige CSRF, fila e atendente, e revalida após Save; download da mídia recebida revalida fila após HTTP externo antes de devolver bytes.",
+    "privacidade": "Anexo enviado pode ser lido por quem tem acesso ao histórico; rascunho não enviado continua restrito ao ator que o preparou; endpoints de leitura exigem autenticação.",
+    "multipart": "O limite da rota de attachments é elevado no endpoint filter antes de ValidateRequestAsync ler multipart, mantendo limite por arquivo e flag recording validada.",
+    "ensaio": "Testes usam bytes fictícios, handler/conversor controlados e gravador simulado; não constituem validação de microfone real nem prova de entrega no WhatsApp."
+  },
+  "answers": {
+    "sessao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.87,
+      "probabilities": {
+        "falha": 0.08,
+        "atende": 0.92,
+        "incerto": 0.0
+      }
+    },
+    "controle": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.03,
+        "atende": 0.97,
+        "incerto": 0.0
+      }
+    },
+    "gravador": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.98,
+        "incerto": 0.0
+      }
+    },
+    "duplicidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.03,
+        "atende": 0.97,
+        "incerto": 0.0
+      }
+    },
+    "formato": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.33,
+      "probabilities": {
+        "falha": 0.44,
+        "atende": 0.55,
+        "incerto": 0.01
+      }
+    },
+    "conversor": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "falha": 0.03,
+        "atende": 0.97,
+        "incerto": 0.0
+      }
+    },
+    "publicacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.98,
+        "incerto": 0.0
+      }
+    },
+    "origem": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.87,
+      "probabilities": {
+        "falha": 0.09,
+        "atende": 0.91,
+        "incerto": 0.0
+      }
+    },
+    "permissoes": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "falha": 0.03,
+        "atende": 0.97,
+        "incerto": 0.0
+      }
+    },
+    "privacidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.77,
+      "probabilities": {
+        "falha": 0.14,
+        "atende": 0.85,
+        "incerto": 0.01
+      }
+    },
+    "multipart": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "falha": 0.07,
+        "atende": 0.92,
+        "incerto": 0.01
+      }
+    },
+    "ensaio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "falha": 0.03,
+        "atende": 0.94,
+        "incerto": 0.03
+      }
+    }
+  }
+}

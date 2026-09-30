@@ -93,7 +93,11 @@ instalação nova. Ela usa referências às mensagens no próprio CRM, sem fazer
 chamadas ao Ollama ou enviar o atendimento a um serviço externo.
 Não há coleta retroativa das respostas anteriores à ativação.
 
-A fila guarda até 200 sugestões pendentes. Respostas da IA, anexos, modelos,
+A tela apresenta até 200 sugestões pendentes. Ao preencher essas posições,
+novas orientações ficam numa espera persistente e entram na revisão quando
+uma vaga é liberada. Pergunta e resposta equivalentes são agrupadas, com
+contagem de ocorrências; recibos repetidos não aumentam essa contagem.
+Respostas da IA, anexos, modelos,
 envios incertos e assuntos clínicos identificados não viram sugestões.
 Nomes e identificadores reconhecidos são ocultados na prévia; essa ocultação
 não substitui a revisão humana. Uma falha posterior de entrega impede o uso
@@ -101,7 +105,9 @@ da sugestão. Completações e recibos repetidos não criam cópias da mesma res
 
 O supervisor abre **Revisar aprendizado**, reescreve a pergunta e a resposta
 para outros pacientes e confirma que o texto é administrativo e não contém
-dados individuais. Pode salvar rascunho, aprovar ou descartar. A gravação do
+dados individuais. Em observação, pode salvar rascunho ou descartar;
+a publicação continua bloqueada. Quando a operação permitir publicação,
+ela exige aprovação e novos testes. A gravação do
 conhecimento e a revisão da sugestão são uma única transação. Textos iguais
 já existentes na mesma situação são reutilizados. Publicar altera a versão
 da base e exige testar e revisar novamente os exemplos antes da IA continuar.

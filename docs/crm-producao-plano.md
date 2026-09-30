@@ -28,7 +28,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Velocidade | Menu independente do modelo e da agenda | 207–525 ms no último percurso local; entrega no WhatsApp pendente |
 | Duplicidade | Recebimento e reserva idempotentes; sem repetir envio incerto | Testes existentes e novos; sem garantia universal de igualdade semântica |
 | Provedor | Aceito/entregue/lido/falho/incerto coerentes | Testado; confirmação oficial no WhatsApp pendente |
-| Anexos / áudio | Permissões, arquivos, envio, leitura e gravação | Existente; percurso completo no navegador/piloto pendente |
+| Anexos / áudio | Permissões, arquivos, envio, leitura e gravação | Sessão/controle e conversão corrigidos; WebM/MP4/OGG sintéticos, upload 2 MB, rascunho M4A e download parcial validados localmente; microfone/dispositivos e entrega real pendentes |
 | Respostas rápidas / modelos | Editor, aprovação do provedor e janela de 24h | Existente e testado; homologação real pendente |
 | Conclusão e retornos | Resultado obrigatório e próximo passo com prazo | Percurso visual concluído: retorno fictício criou tarefa com prazo, responsável e conversa; equipe real pendente |
 | Agenda | Sincronizar, confirmar, remarcar, cancelar e reconciliar | Ponte e testes existentes; ambiente real pendente |
@@ -48,7 +48,8 @@ apenas pela semelhança das telas ou por testes unitários.
 1. Entregue: Jade observadora, retirada da base, aprendizado revisável,
    menu por clínica/especialidade, filtros e rotina rápida.
 2. Em andamento: navegação, rascunhos e conclusão com tarefa de retorno validados.
-   Continuar com transferência, anexos, busca, respostas rápidas e indicadores.
+   Transferência com contexto e anexos/áudio validados em demonstração.
+   Continuar com busca, respostas rápidas, indicadores e dispositivos reais.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
    Backup e restauração isolada com anexos ensaiados; continuar com reconciliação
    de falhas, diagnóstico e operação externa das cópias.

@@ -33,6 +33,7 @@ builder.Services.AddSingleton<ReceptionFlowWorker>();
 builder.Services.AddSingleton(sp => ReceptionDispatchOptions.Read(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ReceptionFlowWorker>());
 builder.Services.AddSingleton<MediaStore>();
+builder.Services.AddSingleton<IAudioConverter, FfmpegAudioConverter>();
 builder.Services.AddHttpClient<RichMessaging>(c => c.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("media", c => c.Timeout = TimeSpan.FromSeconds(30))
@@ -118,6 +119,13 @@ app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf
 var api = app.MapGroup("/api").RequireAuthorization();
 api.AddEndpointFilter(async (context, next) =>
 {
+    // Antiforgery can read multipart data, so raise this bound before validation.
+    var request = context.HttpContext.Request;
+    if (request.Method == "POST" && request.Path.StartsWithSegments("/api/conversations")
+        && request.Path.Value!.EndsWith("/attachments", StringComparison.Ordinal)) {
+        var size = context.HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+        if (size is { IsReadOnly: false }) size.MaxRequestBodySize = MediaStore.Limit + 65536;
+    }
     if (context.HttpContext.Request.Method != "GET")
         await context.HttpContext.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(context.HttpContext);
     var ctx = context.HttpContext;
@@ -141,24 +149,31 @@ api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx
     var c = store.Get(id); var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     if (c.Closed || c.AgentId != actor) throw new CrmException(403, "Assuma esta conversa antes de anexar um arquivo.");
     if (!media.Available) throw new CrmException(409, "Entrega de anexos ainda não configurada.");
-    var size = ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
-    if (size is { IsReadOnly: false }) size.MaxRequestBodySize = MediaStore.Limit + 65536;
     if (!ctx.Request.HasFormContentType) throw new CrmException(400, "Selecione um arquivo.");
     var form = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
     if (form.Files.Count != 1 || form.Files[0].Length is 0 or > MediaStore.Limit) throw new CrmException(400, "Selecione um arquivo de até 16 MB.");
     var file = form.Files[0]; await using var stream = file.OpenReadStream();
-    return await media.Save(id, actor, file.FileName, stream, ctx.RequestAborted);
+    var recording = form["recording"];
+    if (recording.Count > 1 || recording.Count == 1 && recording[0] is not ("true" or "false")) throw new CrmException(400, "Tipo de gravação inválido.");
+    var saved = await media.Save(id, actor, file.FileName, stream, ctx.RequestAborted, recording == "true");
+    var latest = ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, id);
+    if (latest.Closed || latest.AgentId != actor) throw new CrmException(409, "O atendimento mudou durante o upload. Assuma a conversa antes de anexar outro arquivo.");
+    return saved;
 });
-api.MapGet("/attachments/{id}", (string id, HttpContext ctx, Store store, MediaStore media) =>
+api.MapGet("/attachments/{id}", (string id, bool? download, HttpContext ctx, Store store, MediaStore media) =>
 {
     var a = media.Get(id); var c = ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, a.ConversationId);
     if (a.Actor != ctx.User.FindFirstValue(ClaimTypes.NameIdentifier) && !c.Messages.Any(m => m.AttachmentId == id)) throw new CrmException(403, "Arquivo não disponível.");
-    return Results.File(media.FilePath(id), a.Mime, enableRangeProcessing: true);
+    return Results.File(media.FilePath(id), a.Mime, fileDownloadName: download == true ? a.Name : null, enableRangeProcessing: true);
 });
-api.MapGet("/conversations/{id}/media/{messageId}", async (string id, string messageId, HttpContext ctx, Store store, MediaStore media) =>
+api.MapGet("/conversations/{id}/media/{messageId}", async (string id, string messageId, bool? download, HttpContext ctx, Store store, MediaStore media) =>
 {
     var c = store.Get(id); var m = c.Messages.FirstOrDefault(m => m.Id == messageId && m.Direction == "in") ?? throw new CrmException(404, "Mensagem não encontrada.");
-    try { var a = await media.Incoming(c, m, ctx.RequestAborted); return Results.File(media.FilePath(a.Id), a.Mime, enableRangeProcessing: true); }
+    try {
+        var a = await media.Incoming(c, m, ctx.RequestAborted);
+        ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, id);
+        return Results.File(media.FilePath(a.Id), a.Mime, fileDownloadName: download == true ? a.Name : null, enableRangeProcessing: true);
+    }
     catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new CrmException(502, "Não foi possível carregar a mídia da Infobip."); }
 });
 app.MapMethods("/media-delivery/{id}/{token}", ["GET", "HEAD"], (string id, string token, MediaStore media) =>

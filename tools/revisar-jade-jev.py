@@ -12,8 +12,9 @@ parser.add_argument('--navigation', action='store_true', help='Revisar apenas na
 parser.add_argument('--learning', action='store_true', help='Revisar fila e agrupamento de aprendizado com cenários fictícios.')
 parser.add_argument('--dispatch', action='store_true', help='Revisar concorrência, cancelamento e prioridade humana com cenários fictícios.')
 parser.add_argument('--recovery', action='store_true', help='Revisar backup e restauração isolada com arquivos e cenários fictícios.')
+parser.add_argument('--media', action='store_true', help='Revisar áudio, anexos e trocas de sessão com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -132,6 +133,36 @@ if args.recovery:
         'ensaio': 'Testes fictícios cobrem WAL confirmado/não confirmado, escrita online, corrupção, anexo ausente, hash alterado durante restauração, destino existente, caminhos inválidos e suspensão de automações.'
     }
     report_path = 'docs/recuperacao-crm-jev.json'
+if args.media:
+    files = ['src/Clinica.Crm/AudioConverter.cs', 'src/Clinica.Crm/MediaStore.cs', 'src/Clinica.Crm/wwwroot/reception-media.js',
+             'tests/Clinica.Crm.Tests/MediaStorageTests.cs', 'tests/Clinica.Crm.Tests/MediaHttpTests.cs',
+             'tests/reception-media.test.cjs', 'tests/media-session.test.cjs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    for path, start, end in [
+        ('src/Clinica.Crm/Program.cs', 'api.AddEndpointFilter', 'api.MapPost("/logout"'),
+        ('src/Clinica.Crm/Program.cs', 'api.MapPost("/conversations/{id}/attachments"', 'app.MapMethods("/media-delivery'),
+        ('src/Clinica.Crm/wwwroot/app.js', 'async function api(', '\nasync function run('),
+        ('src/Clinica.Crm/wwwroot/app.js', "on('attachFile','click'", '\ndocument.addEventListener'),
+        ('src/Clinica.Crm/wwwroot/app.js', 'const recordingController=', '\nfunction renderTeam')
+    ]:
+        content = (root / path).read_text(encoding='utf-8'); i = content.index(start)
+        state[path + '#' + start] = content[i:content.index(end, i)]
+    state['AccessPolicy.cs'] = (root / 'src/Clinica.Crm/AccessPolicy.cs').read_text(encoding='utf-8')
+    statements = {
+        'sessao': 'api captura owner e recusa respostas de sessão antiga antes de aplicar erro 401 ou retornar dados; picker/upload são vinculados à sessão e conversa capturadas.',
+        'controle': 'upload verifica contexto antes e depois do POST e GET, exige controle atualizado e apenas prepara rascunho; não chama reply nem envia automaticamente.',
+        'gravador': 'O controlador permite uma captura por vez, trata permissão pendente, encerra tracks em cancelamento/erro e descarta dados se sessão/conversa/controle mudarem.',
+        'duplicidade': 'Stop repetido e descarte após Stop antes do onstop não produzem dois onSaved nem upload de gravação descartada.',
+        'formato': 'format escolhe MIME suportado por isTypeSupported incluindo MP4; recording=true passa pela conversão independentemente do contêiner.',
+        'conversor': 'FFmpeg recebe argumentos sem shell, somente bytes via pipe e whitelist pipe; tem prazo de 30s, limita saída a 120s e não retorna stderr ou caminhos ao usuário.',
+        'publicacao': 'Save publica bin/json a partir de parts, valida OpusHead na gravação e limpa parts/arquivos incompletos em falha ou cancelamento.',
+        'origem': 'Incoming exige origem HTTPS Infobip configurada, compartilha download concorrente, usa timeout/limite e não cancela a leitura compartilhada quando um leitor desiste.',
+        'permissoes': 'Upload exige CSRF, fila e atendente, e revalida após Save; download da mídia recebida revalida fila após HTTP externo antes de devolver bytes.',
+        'privacidade': 'Anexo enviado pode ser lido por quem tem acesso ao histórico; rascunho não enviado continua restrito ao ator que o preparou; endpoints de leitura exigem autenticação.',
+        'multipart': 'O limite da rota de attachments é elevado no endpoint filter antes de ValidateRequestAsync ler multipart, mantendo limite por arquivo e flag recording validada.',
+        'ensaio': 'Testes usam bytes fictícios, handler/conversor controlados e gravador simulado; não constituem validação de microfone real nem prova de entrega no WhatsApp.'
+    }
+    report_path = 'docs/anexos-audio-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()
