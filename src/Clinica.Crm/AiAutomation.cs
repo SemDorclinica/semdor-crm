@@ -48,20 +48,22 @@ public sealed partial class Store
         StartHumanWait(db,c,c.AiHandoffAt.Value,true);
         c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db, c); AddAiHandoffContext(c, reason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Assistente virtual", "Encaminhou para atendimento humano: " + reason));
-        if (notify) EnqueueHumanAcknowledgement(db, c, AutomaticHandoffMessage(reason));
+        if (notify) EnqueueHumanAcknowledgement(db, c, AutomaticHandoffMessage(reason), reason != "Mensagem menciona possível emergência");
     }
     internal static string ReceptionAnswerKey(string answer) => Regex.Replace(NormalizeReceptionText(answer), @"[^a-z0-9]+", " ").Trim();
     internal static bool RepeatsReceptionAnswer(string answer, string previous) {
         var key = ReceptionAnswerKey(answer); var old = ReceptionAnswerKey(previous);
         return key.Length >= 20 && (key == old || (" " + old + " ").Contains(" " + key + " ", StringComparison.Ordinal));
     }
-    static void EnqueueHumanAcknowledgement(SqliteConnection db, Conversation c, string text) {
+    void EnqueueHumanAcknowledgement(SqliteConnection db, Conversation c, string text, bool useHours = true) {
+        var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "human-ack" };
+        if (useHours) text = ReceptionGreeting(db,job,text);
         var previous = c.Messages.Where(m => m.Direction == "out").OrderBy(m => m.At).LastOrDefault();
         if (previous is { AgentId: "automation", Status: "accepted" or "delivered" or "seen" or "simulated" or "sending" or "uncertain" }
-            && DateTimeOffset.UtcNow - previous.At < TimeSpan.FromHours(24) && ReceptionAnswerKey(previous.Text) == ReceptionAnswerKey(text)) {
+            && DateTimeOffset.UtcNow - previous.At < TimeSpan.FromHours(24) && RepeatsReceptionAnswer(text,previous.Text)) {
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Aviso de encaminhamento já enviado; repetição suprimida")); return;
         }
-        EnqueueText(db, c, "human-ack", text);
+        job.Text = text; FlowPut(db,"flowjob",job.Id,job);
     }
     bool ApplyAutomaticIncoming(SqliteConnection db, Conversation c, Incoming input) {
         var config = AiConfiguration(db);

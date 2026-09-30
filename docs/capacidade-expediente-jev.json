@@ -1,0 +1,204 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 29060,
+    "output_tokens": 624
+  },
+  "payloadSha256": "13f1e4e199ad6d6a24b35e91ac5c7f7e2953de791a318d9ea0b0d62240e49ed0",
+  "codeSha256": {
+    "src/Clinica.Crm/ReceptionOperations.cs": "7529b13826db6938e3266b0996aeeab47f81de54dd004f8f349d297c0a5b4143",
+    "tests/Clinica.Crm.Tests/ReceptionCapacityTests.cs": "d0cab63f7ba057d17e039e34e5a944eab5639788e41aabcbd73db43c8896d734",
+    "tests/Clinica.Crm.Tests/ReceptionHoursTests.cs": "5f3c139f1e81af2ea83e587cf20cf12737321d4d0200dd99a74cf78c07e63069",
+    "tests/Clinica.Crm.Tests/ReceptionOperationsHttpTests.cs": "551c5e1784cacc45f56dc3ef331a721e4178afa216caac70ee22142cb42c70e7",
+    "tests/reception-operations.test.cjs": "8eb8e7139b28dafbb1b1d3e2efcaf518a872541b43bb1de3283929a91f0da3a5",
+    "src/Clinica.Crm/WorkspaceStore.cs#public abstract class WorkspaceItem": "cece4767b974150dd0351d43ea867e6b2485e48e2fed2ed8a397401114760dc8",
+    "src/Clinica.Crm/WorkspaceStore.cs#public sealed class TeamProfile": "c8857a4ca67565aa252fb5b241867f2b55ba9b5e78b53b56a88f30944cd5ca26",
+    "src/Clinica.Crm/WorkspaceStore.cs#    T Save<T>": "b8d07e91195742057749014577eb517416b08ff8058ee11a68dad7ccb406c739",
+    "src/Clinica.Crm/Store.cs#    private T Write": "2aa7d999d94341de1a27091e47f895cd8f975d742fd798bd5cc440c9c3e31c70",
+    "src/Clinica.Crm/Store.cs#    public Conversation Start": "bfc5dfcf1e636c421bcc63817bb17d91bcc64168fab3d8816a87149cd8f4fd57",
+    "src/Clinica.Crm/Store.cs#    public int Receive": "574c18d313070e58b71cde8478e307cfe0f593d7f52e3f3448bb46ddf8440584",
+    "src/Clinica.Crm/AiReception.cs#    private bool ApplyHumanRequest": "89621375cdc5e3ea77bc8bfcea44e2a2200144b7fcda07f730e54286e1817133",
+    "src/Clinica.Crm/AiAutomation.cs#    internal static string AutomaticHandoffMessage": "b154a83bed6c4e68fa7a97aa7fcfa68fb22a0ca1c3303e53fb45c12651267970",
+    "src/Clinica.Crm/ReceptionRouting.cs#    ClinicFlowJob ShowReceptionMenu": "939bf77a946ded714f675548926795f83a7d1fb9b6715e6ee5233aa0dec9756d",
+    "src/Clinica.Crm/ClinicFlow.cs#public sealed class ClinicFlowJob": "dd0a71da98e0b4c2ce7fa17bc748bb2d3916de3f5c85c7f34c57e0d5e5aa1e2d",
+    "src/Clinica.Crm/ClinicFlow.cs#    static T? FlowRead": "a8244199b3662ca091ef014aac6eadc0394e62b27f206d95c38ef9be5b1f7c77",
+    "src/Clinica.Crm/ClinicFlow.cs#    public ClinicFlowJob? TakeFlowJob": "09b868fff71c64e269120dd25b23f3250abbc8096f35863fdbe44ff4e28a21df",
+    "src/Clinica.Crm/ReceptionFlowWorker.cs#    async Task SendJob": "e88dd7c07b7e97059c2182946c41db41f6f58be5337d53bd6c49813c159de9da",
+    "src/Clinica.Crm/Program.cs#api.MapGet(\"/workspace\"": "371e2e597dfbf6bd6a64ee2e6fd5338cda57e22c857aaccc5022c1f307090586",
+    "src/Clinica.Crm/Program.cs#api.MapGet(\"/clinic\"": "ce16ae26e6240a89737ee1da77a89589976a8c1939df816ed32fb9c0b2b25e2d",
+    "src/Clinica.Crm/wwwroot/app.js#function teamLoad(": "235d1f34763a2bfc2f7b7881d7ad8694caa94306ae9b6575b514285985c69bdc",
+    "src/Clinica.Crm/wwwroot/app.js#const receptionDays=": "229d66d3976def77ad844eb2601b7a49597b282e33d43f50ef1b19438ae9cc71",
+    "src/Clinica.Crm/wwwroot/index.html#<form id=\"receptionHoursForm\"": "be4c85a3ceaadec0858666c38cef59d0f48f94a68df450a90bf9d4d748a15753",
+    "src/Clinica.Crm/wwwroot/index.html#<dialog id=\"teamDialog\"": "fd09ef392686dde13f03259730065e6cb4b0460c1b5f0ec6839aca76d9b59d14",
+    "interface-session-guards": "cc7efa3f1a2e96ce72cc260c931d8489877e178f510555a6f09526b9114e049c"
+  },
+  "criteria": {
+    "capacidade_atomica": "Atribuições leem perfil e carga global dentro da transação SQLite imediata; duas conexões concorrendo pela última vaga não ultrapassam o limite.",
+    "distribuicao": "Regras balanceadas, regra com pessoa fixa e destino do menu usam disponibilidade, fila, capacidade e expediente. Sem elegível, o atendimento conserva a fila e fica sem responsável.",
+    "manual": "Claim, TakeHuman, criação nova, reabertura e transferência para outra pessoa respeitam limite. A pausa e o expediente não impedem tomada manual, mas a capacidade continua aplicada.",
+    "continuidade": "Diminuir limite não remove atendimentos existentes nem bloqueia respostas do dono. TakeHuman na própria conversa e transferência mantendo o dono não contam como nova vaga.",
+    "liberacao": "Concluir ou transferir para a fila remove a conversa da carga aberta; conversas fechadas não ocupam vaga. Zero é sem limite e limites fora de 0 a 200 são rejeitados.",
+    "acesso": "Administrador altera limites; atendente recebe apenas sua carga global na API, e gestão pode consultar a equipe. UI identifica carga de outra pessoa sem autorização como volume visível, sem inventar limite atingido.",
+    "administradores": "Permissão para alterar equipe e preservação de pelo menos um administrador são verificadas na mesma transação da atualização; duas edições concorrentes não podem remover todos.",
+    "sem_presumir": "Expediente vem desligado com intervalos vazios; não presume horário real da clínica. Apenas gestão grava, com controle de versão e auditoria, em configuração separada do menu.",
+    "calendario": "Horário de Brasília, início inclusivo e fim exclusivo, pausa de almoço e datas fechadas. Sobreposições, intervalos inválidos e calendário ativado sem intervalo são rejeitados.",
+    "fora_expediente": "Menu fora do expediente usa mensagem cadastrada, conserva escolhas, assunto e fila; não aciona modelo para responder. Distribuição automática espera, mas a equipe pode continuar manualmente.",
+    "aviso_atual": "Menu/aviso com verificação de expediente tem versão e situação registrados. Mudança antes de TakeFlowJob ou ReserveFlowMessage impede enviar aviso antigo; menu obsoleto retorna à fila humana.",
+    "duplicidade": "Entrada repetida não cria outro aviso. Se o aviso fora do expediente já está no menu enviado, pedido HUMANO não repete esse trecho. Mensagem com mais de 24h não recebe novo aviso fora do expediente.",
+    "urgencia": "Mensagem existente de possível emergência não é substituída pelo aviso de expediente; preserva o encaminhamento e a instrução já existente.",
+    "rascunho": "Atualização preserva rascunho de expediente e sua versão, ainda atualizando a situação observada. Guardas de recarga/saída e limpeza de sessão incluem o novo rascunho.",
+    "limites": "Esta etapa mede carga aberta e configura expediente, não mede presença online, não redistribui automaticamente a fila antiga, não ajusta indicadores de tempo corrido ao expediente, nem homologa produção/equipe/entrega oficial."
+  },
+  "answers": {
+    "capacidade_atomica": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.29,
+      "probabilities": {
+        "falha": 0.46,
+        "incerto": 0.01,
+        "atende": 0.53
+      }
+    },
+    "distribuicao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.94,
+      "probabilities": {
+        "falha": 0.03,
+        "incerto": 0.0,
+        "atende": 0.97
+      }
+    },
+    "manual": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "falha": 0.07,
+        "incerto": 0.0,
+        "atende": 0.93
+      }
+    },
+    "continuidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
+      }
+    },
+    "liberacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.67,
+      "probabilities": {
+        "falha": 0.22,
+        "incerto": 0.0,
+        "atende": 0.78
+      }
+    },
+    "acesso": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "falha": 0.07,
+        "incerto": 0.0,
+        "atende": 0.93
+      }
+    },
+    "administradores": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.68,
+      "probabilities": {
+        "falha": 0.2,
+        "incerto": 0.01,
+        "atende": 0.79
+      }
+    },
+    "sem_presumir": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.94,
+      "probabilities": {
+        "falha": 0.04,
+        "incerto": 0.0,
+        "atende": 0.96
+      }
+    },
+    "calendario": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.94,
+      "probabilities": {
+        "falha": 0.04,
+        "incerto": 0.0,
+        "atende": 0.96
+      }
+    },
+    "fora_expediente": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
+      }
+    },
+    "aviso_atual": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
+      }
+    },
+    "duplicidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
+      }
+    },
+    "urgencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.6,
+      "probabilities": {
+        "falha": 0.24,
+        "incerto": 0.02,
+        "atende": 0.74
+      }
+    },
+    "rascunho": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.81,
+      "probabilities": {
+        "falha": 0.12,
+        "incerto": 0.01,
+        "atende": 0.87
+      }
+    }
+  }
+}

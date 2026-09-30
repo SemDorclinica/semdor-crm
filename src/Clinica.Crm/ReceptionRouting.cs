@@ -61,9 +61,11 @@ public sealed partial class Store {
         var options = page?.Options ?? config.Options;
         if (page is not null) options = options.Concat([new MenuOption("0", "Voltar ao início", "Recepção", null, "")]).ToArray();
         var greeting = (page?.Greeting ?? config.Greeting).Trim();
+        var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "menu" };
+        if (pageId == "root") greeting = ReceptionGreeting(db,job,greeting);
         var body = (hint is null ? "" : hint + "\n\n") + greeting + "\n\nPara falar com a recepção, escreva HUMANO.";
         var text = body + "\n\n" + string.Join("\n", options.Select(o => o.Key + " — " + o.Label));
-        var job = EnqueueText(db, c, "menu", text); job.ConfigVersion = config.Version;
+        job.Text = text; job.ConfigVersion = config.Version;
         if (config.InteractiveMenuEnabled) job.Interactive = InteractiveMenu.Create(body, options, job.Id) with {
             ForceList = config.AlwaysUseList, SectionTitle = page?.Title ?? "Escolha o atendimento"
         };
@@ -105,8 +107,7 @@ public sealed partial class Store {
             c.Queue = option.Queue; c.AgentId = null; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label; c.Menu = null;
             c.AttendanceMode = "waiting-human"; c.HandoffReason = "Especialidade escolhida pelo paciente";
             StartHumanWait(db,c,DateTimeOffset.UtcNow,true);
-            var profile = option.AgentId is null ? null : FlowRead<TeamProfile>(db, "team", option.AgentId);
-            if (option.AgentId is {} id && settings.Agents.Any(a => a.Id == id) && (profile is null || profile.Available && profile.Queues.Contains(option.Queue))) {
+            if (option.AgentId is {} id && EligibleTeam(db,c).Any(p => p.Id == id)) {
                 c.AgentId = id; MarkHumanTaken(db, c);
             }
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", $"Escolheu {c.ServiceGroup} / {option.Label}; aguardando a equipe em {c.Queue}"));

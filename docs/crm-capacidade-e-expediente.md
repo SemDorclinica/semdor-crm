@@ -1,0 +1,61 @@
+# Capacidade e expediente da recepção
+
+Em Configurações → Equipe e acessos, administradores definem o limite de
+atendimentos simultâneos de cada conta (0 a 200; zero é sem limite).
+Uma conversa aberta com responsável ocupa uma vaga, em qualquer fila.
+Concluir ou transferir para a fila/outra pessoa libera a vaga.
+
+Regras automáticas e destinos fixos do menu só atribuem uma nova conversa a
+quem está disponível, habilitado na fila e abaixo do limite. Se ninguém pode
+receber, o paciente permanece na fila escolhida. Atribuição manual, tomada
+humana, novo atendimento, reabertura e transferência para outra pessoa também
+verificam capacidade no servidor. Respostas nas conversas já assumidas
+continuam disponíveis se o limite for reduzido. A carga e a atribuição são
+verificadas na mesma transação SQLite, inclusive entre conexões independentes.
+
+Gestão recebe a carga global da equipe; atendentes recebem apenas a própria
+carga global. Nas demais contas, a tela distingue o volume de conversas que a
+sessão pode consultar. A disponibilidade é uma escolha da conta; ela não
+comprova presença online. Liberação de vagas não distribui automaticamente as
+conversas antigas da fila; a recepção continua escolhendo seus atendimentos.
+
+## Expediente
+
+Em Configurações → Atendimento e agenda, a gestão cadastra intervalos semanais,
+pausas de almoço, datas sem expediente e uma mensagem de ausência. Horário de
+Brasília; início inclusivo e fim exclusivo. Intervalos que cruzam meia-noite
+precisam ser separados em dois dias. A configuração começa desligada e sem
+horários presumidos. Ativar exige pelo menos um intervalo válido.
+
+Fora do expediente, o menu usa a mensagem cadastrada e mantém as escolhas de
+clínica/especialidade. Novas atribuições automáticas ficam na fila; conversas
+já assumidas conservam o responsável. A recepção pode assumir e responder
+manualmente, respeitando capacidade e janela do WhatsApp. Jade permanece
+observadora. O aviso determinístico não é uma resposta gerada pelo modelo.
+
+Avisos que dependem de horário registram versão e situação na fila de envio.
+Se a configuração ou a situação mudar antes da reserva, o aviso antigo não é
+enviado e um menu obsoleto passa para a fila humana. Não há reenvio automático
+de resultados incertos. O aviso de ausência já presente no menu não é repetido
+após HUMANO. A instrução existente de possível emergência conserva prioridade.
+
+Expediente possui versão/auditoria e fica separado da configuração do menu.
+Alterações em outra sessão não sobrescrevem rascunhos locais. Alterar o menu
+não remove o calendário. Os indicadores continuam em **tempo corrido**; esta
+etapa não recalcula tempos históricos nem desconta intervalos fora do horário.
+
+## Validação e limites
+
+33 testes .NET específicos cobrem capacidade, concorrência, permissões HTTP,
+continuidade, calendário, avisos e persistência. Sete testes de interface
+cobrem carga, formulário, Brasília e rascunhos; o teste existente de saída
+também cobre o novo rascunho. A revisão do Jev está em
+`docs/capacidade-expediente-jev.json`, com probabilidades/confiança preservadas.
+Ela não substitui a verificação do servidor nem a homologação da equipe.
+
+Não há redistribuição de fila antiga, escala individual de turnos, ajustes
+retroativos de SLA, prova de presença, feriados importados ou entrega oficial
+comprovada nesta etapa. Calendário/limites reais ainda precisam ser cadastrados
+pela operação; a instalação segue em piloto. Em reversão para código antigo,
+não use o editor antigo de equipe para alterar perfis: ele não conhece o campo
+de limite e pode removê-lo ao regravar o perfil. Os dados continuam no backup.

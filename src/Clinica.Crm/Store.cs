@@ -80,6 +80,7 @@ public sealed partial class Store
         using var cmd=db.CreateCommand();cmd.CommandText="SELECT id FROM conversations WHERE sender=$s AND contact=$c";cmd.Parameters.AddWithValue("$s",input.Sender);cmd.Parameters.AddWithValue("$c",input.Contact);
         if(cmd.ExecuteScalar() is string existing){var previous=Read(db,existing);if(!new AccessPolicy(new WorkspaceStore(settings),this).CanRead(actor,previous))throw new CrmException(403,"Este atendimento está fora das suas filas.");return previous;}
         var profile=new WorkspaceStore(settings).Team().Single(t=>t.Id==actor);
+        RequireCapacity(db,actor);
         var c=new Conversation{Sender=input.Sender,Contact=input.Contact,Name=input.Name.Trim(),AgentId=actor,Queue=profile.Queues.First()};
         c.Audit.Add(new(DateTimeOffset.UtcNow,settings.Agents.Single(a=>a.Id==actor).Name,"Criou um novo atendimento. Aguardando envio de modelo ou mensagem do contato."));Save(db,c);return c;
     });
@@ -131,6 +132,10 @@ public sealed partial class Store
             if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
             if (!ApplyHumanRequest(db, c, item) && !ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
             if (firstIncomingInCycle && c.Menu is null && c.AttendanceMode != "ai") StartHumanWait(db, c, item.At);
+            if (firstIncomingInCycle && c.Menu is null && c.AgentId is null && c.AttendanceMode != "ai" && c.HumanRequestedAt is null
+                && (boundary is null || item.At > boundary)
+                && DateTimeOffset.UtcNow-item.At < TimeSpan.FromHours(24) && !ReceptionSchedule.Status(Hours(db),DateTimeOffset.UtcNow).Open)
+                EnqueueHumanAcknowledgement(db,c,Hours(db).ClosedMessage);
             Save(db, c); added++;
         }
         return added;
@@ -145,10 +150,7 @@ public sealed partial class Store
             .FirstOrDefault(r => r.Keywords.Length == 0 || r.Keywords.Any(k => text.Contains(k, StringComparison.OrdinalIgnoreCase)));
         if (rule is null) return;
         c.Queue = rule.Queue;
-        var profiles = new List<TeamProfile>();
-        cmd.CommandText = "SELECT data FROM workspace WHERE kind='team'";
-        using (var rows = cmd.ExecuteReader()) while (rows.Read()) profiles.Add(JsonSerializer.Deserialize<TeamProfile>(rows.GetString(0))!);
-        var eligible = settings.Agents.Where(a => profiles.FirstOrDefault(t => t.Id == a.Id) is not { } p || p.Available && p.Queues.Contains(c.Queue)).ToList();
+        var eligible = EligibleTeam(db,c);
         c.AgentId = rule.Assignment == "agent" && eligible.Any(a => a.Id == rule.AgentId) ? rule.AgentId : null;
         if (rule.Assignment == "balanced")
         {
@@ -171,12 +173,14 @@ public sealed partial class Store
         {
             case "claim":
                 if (c.Closed || c.AgentId is not null) throw new CrmException(409, "Esta conversa já tem responsável ou está encerrada.");
+                RequireCapacity(db,actor,c.Id);
                 c.AgentId = actor; MarkHumanTaken(db, c); note = "Assumiu o atendimento humano; respostas automáticas suspensas"; break;
             case "transfer":
                 Owner(c, actor);
                 if (!Settings.Queues.Contains(input.Queue)) throw new CrmException(400, "Escolha uma fila válida.");
                 if (input.AgentId is not null && !settings.Agents.Any(a => a.Id == input.AgentId)) throw new CrmException(400, "Atendente inválido.");
                 if(input.AgentId is not null && !new WorkspaceStore(settings).Team().Any(t=>t.Id==input.AgentId && t.Queues.Contains(input.Queue!)))throw new CrmException(400,"O atendente não está habilitado na fila de destino.");
+                if(input.AgentId is not null && input.AgentId!=c.AgentId)RequireCapacity(db,input.AgentId,c.Id);
                 var context = (input.Note ?? "").Trim();
                 if(context.Length>2000)throw new CrmException(400,"O contexto da transferência deve ter até 2.000 caracteres.");
                 if(context.Length>0)c.Notes.Add(new(Guid.NewGuid().ToString(),"Transferência: "+context,actor,DateTimeOffset.UtcNow));
@@ -187,6 +191,7 @@ public sealed partial class Store
             case "close": Owner(c, actor); c.Closed = true; c.ClosedAt = DateTimeOffset.UtcNow; RecordServiceClosure(db,c,c.ClosedAt.Value); CancelAi(db,c); note = "Encerrou o atendimento"; break;
             case "reopen":
                 if (!c.Closed) throw new CrmException(409, "Esta conversa já está aberta.");
+                RequireCapacity(db,actor,c.Id);
                 c.Closed = false; c.ClosedAt = null; c.AgentId = actor; MarkHumanTaken(db, c); note = "Reabriu e assumiu o atendimento humano"; break;
             default: throw new CrmException(400, "Ação inválida.");
         }

@@ -27,6 +27,7 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - Pacote verificado e reversão de código preservando atendimentos/aprendizado. [Instalação e reversão](docs/crm-implantacao-e-reversao.md).
 - Busca por palavras/telefone formatado e próximo atendimento respeitando a seleção da recepção. [Busca e fila](docs/crm-busca-e-fila.md).
 - Indicadores por ciclo, espera da recepção e autoria da resposta, com filtros de período e exportação CSV. [Medição e limites](docs/crm-indicadores-recepcao.md).
+- Limites de atendimentos por pessoa, distribuição que respeita capacidade e expediente configurável da recepção. [Configuração e operação](docs/crm-capacidade-e-expediente.md).
 - [Plano de evolução e homologação](docs/crm-producao-plano.md): meta aberta; ainda não homologado para produção.
 
 ## Estado atual

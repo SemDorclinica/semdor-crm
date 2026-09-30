@@ -44,6 +44,8 @@ public sealed class ClinicFlowJob
     public string AiIncomingId { get; set; } = "";
     public DateTimeOffset? AiSessionStartedAt { get; set; }
     public string? AiRunId { get; set; }
+    public int ReceptionHoursVersion { get; set; }
+    public bool? ReceptionOpen { get; set; }
 }
 public sealed record PendingMenu(DateTimeOffset At, MenuOption[] Options, string JobId, string PageId = "root", int ConfigVersion = 0, int InvalidAttempts = 0);
 
@@ -145,6 +147,10 @@ public sealed partial class Store
     {
         var job=FlowRead<ClinicFlowJob>(db,"flowjob",id);if(job?.State!="queued")return null;
         var config=FlowConfig(db);var c=Read(db,job.ConversationId);
+        if (!ReceptionHoursCurrent(db,job)) {
+            job.State="skipped";job.Description="Expediente mudou antes do envio; recepção precisa continuar";FlowPut(db,"flowjob",id,job);
+            if(c.Menu?.JobId==job.Id){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;
+        }
         if(job.Kind is not ("decision" or "notice" or "recall-notice" or "reschedule")
             && (c.Messages.Any(m=>m.Status=="sending") || FlowMessageInFlight(db,c.Id,job.Id))) return null;
         if(job.Kind=="ai-reply") {
@@ -180,6 +186,7 @@ public sealed partial class Store
         var latest=FlowRead<ClinicFlowJob>(db,"flowjob",job.Id);
         if(latest?.State!="processing" || latest.MessageId!=job.MessageId || c.Messages.Any(m=>m.Status=="sending") || FlowMessageInFlight(db,c.Id,job.Id))
             throw new CrmException(409,"O envio mudou ou outro envio desta conversa está em andamento.");
+        if (!ReceptionHoursCurrent(db,latest)) throw new CrmException(409,"O expediente mudou antes do envio. A recepção precisa continuar.");
         if(job.Kind=="ai-reply")ValidateAiSend(db,job,c);
         if(job.Kind=="recall")ValidateRecallSend(db,job);
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)||job.Kind=="reminder"&&!config.RemindersEnabled

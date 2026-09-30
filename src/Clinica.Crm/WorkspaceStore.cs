@@ -55,6 +55,7 @@ public sealed class TeamProfile : WorkspaceItem
     public string Role { get; set; } = "attendant";
     public bool Available { get; set; } = true;
     public string[] Queues { get; set; } = Settings.Queues.ToArray();
+    public int MaxOpenConversations { get; set; }
 }
 public sealed record Availability(bool Available);
 
@@ -65,7 +66,12 @@ public sealed class WorkspaceStore(Settings settings)
     readonly object teamLock = new();
     public List<TeamProfile> Team()
     {
-        var saved = List<TeamProfile>("team");
+        using var db = Open(); return Team(db);
+    }
+    List<TeamProfile> Team(SqliteConnection db)
+    {
+        using var cmd=db.CreateCommand();cmd.CommandText="SELECT data FROM workspace WHERE kind='team'";
+        var saved=new List<TeamProfile>();using(var rows=cmd.ExecuteReader())while(rows.Read())saved.Add(JsonSerializer.Deserialize<TeamProfile>(rows.GetString(0))!);
         return settings.Agents.Select((a, i) => saved.FirstOrDefault(t => t.Id == a.Id) ?? new TeamProfile { Id = a.Id, Role = i == 0 ? "admin" : "attendant" }).ToList();
     }
     public bool Manager(string actor) => Team().Any(t => t.Id == actor && t.Role is "admin" or "supervisor");
@@ -75,13 +81,14 @@ public sealed class WorkspaceStore(Settings settings)
     {
         lock (teamLock)
         {
-            var team = Team();
-            if (!team.Any(t => t.Id == actor && t.Role == "admin")) throw new CrmException(403, "Somente administradores podem alterar a equipe.");
-            if (!team.Any(t => t.Id == input.Id) || input.Role is not ("admin" or "supervisor" or "attendant")
-                || input.Queues is null || input.Queues.Length == 0 || input.Queues.Any(q => !Settings.Queues.Contains(q))) throw new CrmException(400, "Perfil ou filas inválidos.");
-            if (input.Role != "admin" && !team.Any(t => t.Id != input.Id && t.Role == "admin")) throw new CrmException(409, "Mantenha pelo menos um administrador na equipe.");
+            if (!settings.Agents.Any(a => a.Id == input.Id) || input.Role is not ("admin" or "supervisor" or "attendant")
+                || input.MaxOpenConversations is < 0 or > 200 || input.Queues is null || input.Queues.Length == 0 || input.Queues.Any(q => !Settings.Queues.Contains(q))) throw new CrmException(400, "Perfil, filas ou limite de atendimentos inválidos (0 a 200; zero sem limite).");
             input.Queues = input.Queues.Distinct().ToArray();
-            return Save("team", input, actor);
+            return Save("team", input, actor,db=>{
+                var team=Team(db);
+                if (!team.Any(t => t.Id == actor && t.Role == "admin")) throw new CrmException(403, "Somente administradores podem alterar a equipe.");
+                if (input.Role != "admin" && !team.Any(t => t.Id != input.Id && t.Role == "admin")) throw new CrmException(409, "Mantenha pelo menos um administrador na equipe.");
+            });
         }
     }
     public TeamProfile SetAvailability(string actor, bool available)
@@ -170,10 +177,11 @@ public sealed class WorkspaceStore(Settings settings)
     {
         if (!Guid.TryParseExact(item.Id, "D", out _)) throw new CrmException(400, "Identificador inválido.");
     }
-    T Save<T>(string kind, T item, string actor) where T : WorkspaceItem
+    T Save<T>(string kind, T item, string actor, Action<SqliteConnection>? validate = null) where T : WorkspaceItem
     {
         var name = settings.Agents.FirstOrDefault(a => a.Id == actor)?.Name ?? throw new CrmException(403, "Atendente inválido.");
         using var db = Open(); using var tx = db.BeginTransaction(deferred: false); using var cmd = db.CreateCommand();
+        validate?.Invoke(db);
         cmd.CommandText = "SELECT data FROM workspace WHERE kind=$kind AND id=$id";
         cmd.Parameters.AddWithValue("$kind", kind); cmd.Parameters.AddWithValue("$id", item.Id);
         var old = cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<T>(json) : null;

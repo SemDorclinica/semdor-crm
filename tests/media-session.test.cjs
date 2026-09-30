@@ -60,10 +60,10 @@ test('multipart API requests retain CSRF and let the browser create the boundary
  assert.equal(request.headers['X-CSRF-TOKEN'],'synthetic');assert.equal(request.headers['Content-Type'],undefined);
 });
 test('leaving the page guards recordings, pending uploads and drafts without stale recorder references',()=>{
- for(const kind of ['idle','recording','upload','busy','draft']){
+ for(const kind of ['idle','recording','upload','busy','draft','hours']){
   let handler;const c={window:{addEventListener:(name,fn)=>handler=fn},remember(){},drafts:new Map(),pending:new Map(),richDrafts:new Map(),
    busy:kind==='busy',recordingController:{active:kind==='recording'},mediaUploadPending:kind==='upload'?{}:null,attachmentPickerContext:null,
-   qualityDirty:false,flowDirty:false,aiConfigDirty:false};if(kind==='draft')c.richDrafts.set('one',{attachment:'synthetic'});
+   qualityDirty:false,flowDirty:false,hoursDirty:kind==='hours',aiConfigDirty:false};if(kind==='draft')c.richDrafts.set('one',{attachment:'synthetic'});
   vm.createContext(c);vm.runInContext(portion("window.addEventListener('beforeunload'",'\nfunction dueMatches'),c);
   let prevented=false;handler({preventDefault(){prevented=true;}});assert.equal(prevented,kind!=='idle');
  }

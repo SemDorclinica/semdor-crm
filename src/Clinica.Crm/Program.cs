@@ -250,19 +250,23 @@ api.MapPost("/demo/human-request/{id}", (string id, HttpContext ctx, AccessPolic
 });
 api.MapPost("/conversations/{id}/details", (string id, ConversationDetails input, HttpContext ctx, Store store) => store.Details(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
 api.MapPost("/conversations/{id}/notes", (string id, InternalNote input, HttpContext ctx, Store store) => store.AddNote(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
-api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, HttpContext ctx) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;return new { contacts = access.Contacts(actor), tasks = access.Tasks(actor), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.Manager(actor)?workspace.List<RoutingRule>("rule"):[], team = workspace.Team(), outcomes=Store.Outcomes };});
+api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, Store store, HttpContext ctx) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;return new { contacts = access.Contacts(actor), tasks = access.Tasks(actor), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.Manager(actor)?workspace.List<RoutingRule>("rule"):[], team = workspace.Team(), teamCapacity=store.Capacities(actor), outcomes=Store.Outcomes };});
 api.MapPost("/routing-rules", (RoutingRule input, HttpContext ctx, WorkspaceStore workspace) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; workspace.RequireManager(actor); return workspace.SaveRule(input, actor); });
 api.MapPost("/team", (TeamProfile input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveTeam(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/availability", (Availability input, HttpContext ctx, WorkspaceStore workspace) => workspace.SetAvailability(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Available));
+api.MapGet("/reception/hours", (HttpContext ctx, WorkspaceStore workspace, Store store) => { workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);var hours=store.Hours();return new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)}; });
+api.MapPost("/reception/hours", (ReceptionHours input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveHours(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/quality", (HttpContext ctx, QualityAudit audit, Store store) => audit.Overview(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapGet("/quality/{id}", (string id, HttpContext ctx, QualityAudit audit, Store store) => audit.Detail(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapPost("/quality", (QualityReview input, HttpContext ctx, QualityAudit audit) => audit.Save(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().ContactWrite(actor,input);return workspace.SaveContact(input, actor, store.List());});
 api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    var hours = manager ? store.Hours() : null;
     var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
     return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), assistantMode=store.AiConfiguration().Mode,
         appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).ToArray(), config=manager?store.FlowConfig():null,
+        receptionHours=hours is null?null:new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)},
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));

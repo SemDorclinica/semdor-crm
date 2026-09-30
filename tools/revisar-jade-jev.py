@@ -18,8 +18,9 @@ parser.add_argument('--health', action='store_true', help='Revisar saúde, códi
 parser.add_argument('--deployment', action='store_true', help='Revisar pacote, atualização e reversão com cenários fictícios.')
 parser.add_argument('--selection', action='store_true', help='Revisar busca e avanço da fila com cenários fictícios.')
 parser.add_argument('--metrics', action='store_true', help='Revisar medição e relatórios de atendimento com cenários fictícios.')
+parser.add_argument('--reception-operations', action='store_true', help='Revisar capacidade e expediente da recepção com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -319,6 +320,54 @@ if args.metrics:
         'limites': 'Medição é tempo corrido e estado de envio; não desconta expediente nem comprova entrega final, resolução, produtividade individual ampla, produção homologada ou equivalência completa ao concorrente.'
     }
     report_path = 'docs/indicadores-recepcao-jev.json'
+if args.reception_operations:
+    files = ['src/Clinica.Crm/ReceptionOperations.cs',
+             'tests/Clinica.Crm.Tests/ReceptionCapacityTests.cs','tests/Clinica.Crm.Tests/ReceptionHoursTests.cs',
+             'tests/Clinica.Crm.Tests/ReceptionOperationsHttpTests.cs','tests/reception-operations.test.cjs']
+    state = {path: (root/path).read_text(encoding='utf-8') for path in files}
+    for path,start,end in [
+        ('src/Clinica.Crm/WorkspaceStore.cs','public abstract class WorkspaceItem','public sealed class ContactCard'),
+        ('src/Clinica.Crm/WorkspaceStore.cs','public sealed class TeamProfile','    SqliteConnection Open'),
+        ('src/Clinica.Crm/WorkspaceStore.cs','    T Save<T>',None),
+        ('src/Clinica.Crm/Store.cs','    private T Write','    public Dictionary<string,int> ReadMarkers'),
+        ('src/Clinica.Crm/Store.cs','    public Conversation Start','    public static readonly string[] Stages'),
+        ('src/Clinica.Crm/Store.cs','    public int Receive','    public void Complete'),
+        ('src/Clinica.Crm/AiReception.cs','    private bool ApplyHumanRequest','// The model'),
+        ('src/Clinica.Crm/AiAutomation.cs','    internal static string AutomaticHandoffMessage','    bool ApplyAutomaticIncoming'),
+        ('src/Clinica.Crm/ReceptionRouting.cs','    ClinicFlowJob ShowReceptionMenu',None),
+        ('src/Clinica.Crm/ClinicFlow.cs','public sealed class ClinicFlowJob','public sealed record PendingMenu'),
+        ('src/Clinica.Crm/ClinicFlow.cs','    static T? FlowRead','    static List<ClinicFlowJob> FlowJobs'),
+        ('src/Clinica.Crm/ClinicFlow.cs','    public ClinicFlowJob? TakeFlowJob','    public void DecisionApplied'),
+        ('src/Clinica.Crm/ReceptionFlowWorker.cs','    async Task SendJob','public sealed partial class Store'),
+        ('src/Clinica.Crm/Program.cs','api.MapGet("/workspace"','api.MapGet("/quality"'),
+        ('src/Clinica.Crm/Program.cs','api.MapGet("/clinic"','api.MapPost("/clinic/config"'),
+        ('src/Clinica.Crm/wwwroot/app.js','function teamLoad(', 'function reportList('),
+        ('src/Clinica.Crm/wwwroot/app.js','const receptionDays=', 'function renderClinicContact('),
+        ('src/Clinica.Crm/wwwroot/index.html','<form id="receptionHoursForm"','<form id="clinicFlowForm"'),
+        ('src/Clinica.Crm/wwwroot/index.html','<dialog id="teamDialog"','<dialog id="qualityDialog"')
+    ]:
+        content=(root/path).read_text(encoding='utf-8');i=content.index(start)
+        state[path+'#'+start]=content[i:content.index(end,i)] if end else content[i:]
+    app=(root/'src/Clinica.Crm/wwwroot/app.js').read_text(encoding='utf-8')
+    state['interface-session-guards']='\n'.join(line for line in app.splitlines() if any(key in line for key in ['hoursDirty','teamCapacity','teamEdit=']))
+    statements = {
+        'capacidade_atomica':'Atribuições leem perfil e carga global dentro da transação SQLite imediata; duas conexões concorrendo pela última vaga não ultrapassam o limite.',
+        'distribuicao':'Regras balanceadas, regra com pessoa fixa e destino do menu usam disponibilidade, fila, capacidade e expediente. Sem elegível, o atendimento conserva a fila e fica sem responsável.',
+        'manual':'Claim, TakeHuman, criação nova, reabertura e transferência para outra pessoa respeitam limite. A pausa e o expediente não impedem tomada manual, mas a capacidade continua aplicada.',
+        'continuidade':'Diminuir limite não remove atendimentos existentes nem bloqueia respostas do dono. TakeHuman na própria conversa e transferência mantendo o dono não contam como nova vaga.',
+        'liberacao':'Concluir ou transferir para a fila remove a conversa da carga aberta; conversas fechadas não ocupam vaga. Zero é sem limite e limites fora de 0 a 200 são rejeitados.',
+        'acesso':'Administrador altera limites; atendente recebe apenas sua carga global na API, e gestão pode consultar a equipe. UI identifica carga de outra pessoa sem autorização como volume visível, sem inventar limite atingido.',
+        'administradores':'Permissão para alterar equipe e preservação de pelo menos um administrador são verificadas na mesma transação da atualização; duas edições concorrentes não podem remover todos.',
+        'sem_presumir':'Expediente vem desligado com intervalos vazios; não presume horário real da clínica. Apenas gestão grava, com controle de versão e auditoria, em configuração separada do menu.',
+        'calendario':'Horário de Brasília, início inclusivo e fim exclusivo, pausa de almoço e datas fechadas. Sobreposições, intervalos inválidos e calendário ativado sem intervalo são rejeitados.',
+        'fora_expediente':'Menu fora do expediente usa mensagem cadastrada, conserva escolhas, assunto e fila; não aciona modelo para responder. Distribuição automática espera, mas a equipe pode continuar manualmente.',
+        'aviso_atual':'Menu/aviso com verificação de expediente tem versão e situação registrados. Mudança antes de TakeFlowJob ou ReserveFlowMessage impede enviar aviso antigo; menu obsoleto retorna à fila humana.',
+        'duplicidade':'Entrada repetida não cria outro aviso. Se o aviso fora do expediente já está no menu enviado, pedido HUMANO não repete esse trecho. Mensagem com mais de 24h não recebe novo aviso fora do expediente.',
+        'urgencia':'Mensagem existente de possível emergência não é substituída pelo aviso de expediente; preserva o encaminhamento e a instrução já existente.',
+        'rascunho':'Atualização preserva rascunho de expediente e sua versão, ainda atualizando a situação observada. Guardas de recarga/saída e limpeza de sessão incluem o novo rascunho.',
+        'limites':'Esta etapa mede carga aberta e configura expediente, não mede presença online, não redistribui automaticamente a fila antiga, não ajusta indicadores de tempo corrido ao expediente, nem homologa produção/equipe/entrega oficial.'
+    }
+    report_path='docs/capacidade-expediente-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()
