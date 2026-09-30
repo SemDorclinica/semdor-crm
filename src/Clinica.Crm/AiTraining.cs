@@ -47,7 +47,7 @@ public sealed partial class Store
     }
     public string AiFingerprint(AiConfig config) { using var db = Open(); return AiFingerprint(db, config); }
     static string AiFingerprint(SqliteConnection db, AiConfig config) {
-        var content = JsonSerializer.Serialize(new { config.Model, config.Instructions, config.Greeting, config.HumanQueue, config.HandoffMessage, config.MaxTurns, config.HandoffTopics,
+        var content = JsonSerializer.Serialize(new { handoffPolicyVersion = 2, config.Model, config.Instructions, config.Greeting, config.HumanQueue, config.HandoffMessage, config.MaxTurns, config.HandoffTopics,
             knowledge = AiItems<AiKnowledge>(db, "ai-knowledge").Where(k => k.Status == "published").OrderBy(k => k.Id).Select(k => new { k.Id, k.Version }),
             examples = AiItems<AiTrainingCase>(db, "ai-training").Where(k => k.Status == "published").OrderBy(k => k.Id).Select(k => new { k.Id, k.Version }) });
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
@@ -103,8 +103,9 @@ public sealed partial class ReceptionAi
             var sources = Retrieve(search, store.Knowledge());
             while(sources.Length>1 && sources.Sum(s=>s.Title.Length+s.Question.Length+s.Answer.Length)>7000)sources=sources[..^1];
             var reason = HandoffReason(config, question);
+            var transferReason = reason ?? "Sem informação administrativa suficiente";
             var run = new AiRun { Question = question.Trim(), Model = config.Model, Automatic = automatic, Fingerprint = fingerprint,
-                Answer = "Vou encaminhar sua solicitação à recepção para que a equipe confirme essa informação.", Handoff = true, Reason = reason ?? "Sem informação administrativa suficiente" };
+                Answer = reason == "Paciente solicitou atendimento humano" ? config.HandoffMessage : Store.AutomaticHandoffMessage(transferReason), Handoff = true, Reason = transferReason };
             var greeting = Regex.IsMatch(Store.NormalizeReceptionText(question).Trim(), @"^(oi|ola|bom dia|boa tarde|boa noite|obrigad[oa]|obrigad[oa]s)[!.? ]*$");
             if (reason is null && greeting) {
                 run.Answer = "Como posso ajudar? Você pode perguntar sobre informações administrativas da clínica ou pedir atendimento humano.";

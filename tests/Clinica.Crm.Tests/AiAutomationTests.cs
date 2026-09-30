@@ -93,6 +93,34 @@ public sealed class AiAutomationTests : IDisposable
         c = store.ReturnToAi(c.Id, "ana", c.Version, workspace); Assert.Equal("ai", c.AttendanceMode); Assert.Null(c.AgentId); Assert.Equal(0, c.AiTurnCount);
         Assert.Empty(store.AiJobs().Where(j => j.State == "queued")); Receive("Quais documentos levar?"); Assert.Single(store.AiJobs().Where(j => j.State == "queued"));
     }
+    [Fact] public async Task UnknownQuestionAfterReturnExplainsMissingKnowledgeInsteadOfRepeatingPatientRequest() {
+        await Configure(); var c = Receive("Quais documentos levar?"); await Process(); await Send();
+        c = Receive("HUMANO"); await Send();
+        var acknowledgement = store.Get(c.Id).Messages.Last(m => m.Direction == "out").Text;
+        Assert.Equal(store.AiConfiguration().HandoffMessage, acknowledgement);
+
+        c = store.Get(c.Id); c = store.ReturnToAi(c.Id, "ana", c.Version, workspace);
+        Assert.Empty(store.AiJobs().Where(j => j.State == "queued"));
+        Assert.Equal(2, c.Messages.Count(m => m.Direction == "out"));
+
+        Receive("Quais especialidades cadastradas?"); await Process(); await Send();
+        c = store.Get(c.Id); var transfer = c.Messages.Last(m => m.Direction == "out");
+        Assert.Equal("waiting-human", c.AttendanceMode);
+        Assert.Equal("Sem informação administrativa suficiente", c.HandoffReason);
+        Assert.Contains("informação confirmada na base", transfer.Text);
+        Assert.NotEqual(acknowledgement, transfer.Text);
+        Assert.DoesNotContain("Seu pedido de atendimento humano", transfer.Text);
+        Assert.Equal(transfer.Text, store.AiRuns().First(r => r.Automatic && r.Handoff).Answer);
+
+        Receive("Olá?"); await Send();
+        Assert.Equal(3, store.Get(c.Id).Messages.Count(m => m.Direction == "out"));
+    }
+    [Fact] public async Task ClinicalTransferDoesNotUseThePatientHumanRequestAcknowledgement() {
+        await Configure(); var c = Receive("Qual medicamento devo tomar?"); await Process(); await Send();
+        var message = store.Get(c.Id).Messages.Single(m => m.Direction == "out");
+        Assert.Contains("precisa ser avaliada pela equipe", message.Text);
+        Assert.NotEqual(store.AiConfiguration().HandoffMessage, message.Text);
+    }
     [Fact] public async Task PausingAutomaticModeHandsOffActiveConversations() {
         await Configure(); var c = Receive("Quais documentos levar?"); var config = store.AiConfiguration(); config.Enabled = false; store.SaveAiConfig(config, "ana", workspace);
         Assert.Equal("waiting-human", store.Get(c.Id).AttendanceMode); Assert.Empty(store.AiJobs().Where(j => j.State == "queued"));

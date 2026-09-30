@@ -30,6 +30,13 @@ public sealed partial class Store
             .Select(m => m.Text.Length > 350 ? m.Text[..350] + "…" : m.Text);
         c.Notes.Add(new(Guid.NewGuid().ToString(), "Passagem da IA para a recepção\nMotivo: " + reason + "\nÚltimas mensagens do paciente:\n" + string.Join("\n", questions), "automation", DateTimeOffset.UtcNow));
     }
+    // A transfer initiated by the CRM must not claim that the patient asked for a person.
+    internal static string AutomaticHandoffMessage(string reason) => reason switch {
+        "Sem informação administrativa suficiente" => "Ainda não tenho essa informação confirmada na base da clínica. Vou encaminhar sua dúvida à recepção para que a equipe confirme por aqui.",
+        "Pergunta clínica requer atendimento humano" => "Essa dúvida precisa ser avaliada pela equipe. Vou encaminhar seu atendimento à recepção para dar continuidade por aqui.",
+        "Servidor de IA indisponível ou resposta não validada" => "Não consegui preparar uma resposta agora. Vou encaminhar seu atendimento à recepção para que a equipe continue por aqui.",
+        _ => "Vou encaminhar seu atendimento à recepção para que a equipe dê continuidade por aqui."
+    };
     void HandoffAi(SqliteConnection db, Conversation c, string reason, bool notify = true) {
         if (c.Closed || c.AttendanceMode is "human" or "waiting-human") return;
         c.AttendanceMode = "waiting-human"; c.HandoffReason = reason; c.HumanRequestedAt ??= DateTimeOffset.UtcNow;
@@ -37,7 +44,7 @@ public sealed partial class Store
         if (c.AgentId is null) c.Queue = AiConfiguration(db).HumanQueue;
         c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db, c); AddAiHandoffContext(c, reason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Assistente virtual", "Encaminhou para atendimento humano: " + reason));
-        if (notify) EnqueueText(db, c, "human-ack", AiConfiguration(db).HandoffMessage);
+        if (notify) EnqueueText(db, c, "human-ack", AutomaticHandoffMessage(reason));
     }
     bool ApplyAutomaticIncoming(SqliteConnection db, Conversation c, Incoming input) {
         var config = AiConfiguration(db);
