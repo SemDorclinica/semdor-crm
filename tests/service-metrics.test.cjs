@@ -51,6 +51,10 @@ test('responder em menos de um minuto é mostrado em segundos e histórico sem m
 test('autoria histórica fora do cadastro atual continua visível na tabela',()=>{
  const h=harness([conversation([{...base,firstReplyAgentId:'previous-agent'}])]);h.context.renderReports();assert.match(h.rendered.reportRows,/<td>Atendente anterior<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>1<\/td>/);
 });
+test('ciclos sem resposta não viram respostas iniciais da linha sem responsável',()=>{
+ const h=harness([conversation([{...base,agentId:null,firstReplyAgentId:null,firstReplyAt:null,humanReadyAt:null,receptionResponseSeconds:null}])]);h.context.renderReports();
+ assert.match(h.rendered.reportRows,/<td>Sem responsável<\/td><td>1<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td>—<\/td>/);
+});
 test('CSV usa a mesma seleção e registra ciclo, remetente, autoria, entrega e ambos os tempos',()=>{
  const h=harness();h.elements.reportQueue.value='Recepção';const rows=h.context.reportCsvRows();
  assert.equal(rows.length,2);assert.equal(rows[0].length,18);assert.equal(rows[1].length,18);

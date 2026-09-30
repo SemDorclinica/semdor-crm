@@ -241,7 +241,7 @@ function renderReports(){
  $('reportCount').textContent=invalid?'Confira o período: a data inicial deve vir antes da final.':cs.length+' atendimento(s) na seleção';
  html('reportMetrics',[[cs.length,'Atendimentos no período','Cada reabertura inicia um novo ciclo'],[closed,'Concluídos','Ciclos encerrados na seleção'],[cs.length?Math.round(closed/cs.length*100)+'%':'—','Taxa de conclusão','Concluídos / atendimentos'],[firstResponse(cs),'Primeira resposta humana',summary.count+' respostas com início de espera registrado']].map(([v,t,s])=>`<article class="metric"><div class="metric-top">${esc(t)}</div><strong>${esc(v)}</strong><small>${esc(s)}</small></article>`).join(''));
  const ids=[...new Set([...session.agents.map(a=>a.id),...cs.flatMap(c=>[c.agentId,c.firstReplyAgentId]),null])];
- html('reportRows',ids.map(id=>{const rows=cs.filter(c=>c.agentId===id),responses=cs.filter(c=>c.firstReplyAgentId===id);return `<tr><td>${esc(reportAgentName(id))}</td><td>${rows.length}</td><td>${rows.filter(c=>!c.closed).length}</td><td>${rows.filter(c=>c.closed).length}</td><td>${responses.length}</td><td>${firstResponse(responses)}</td></tr>`;}).join(''));
+ html('reportRows',ids.map(id=>{const rows=cs.filter(c=>c.agentId===id),responses=id?cs.filter(c=>c.firstReplyAgentId===id):[];return `<tr><td>${esc(reportAgentName(id))}</td><td>${rows.length}</td><td>${rows.filter(c=>!c.closed).length}</td><td>${rows.filter(c=>c.closed).length}</td><td>${responses.length}</td><td>${firstResponse(responses)}</td></tr>`;}).join(''));
 }
 ['reportFrom','reportTo','reportAgent','reportQueue'].forEach(id=>on(id,'change',renderReports));
 function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}

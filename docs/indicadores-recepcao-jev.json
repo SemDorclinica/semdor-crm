@@ -1,10 +1,10 @@
 {
   "model": "jev-1.13.0",
   "usage": {
-    "input_tokens": 22201,
+    "input_tokens": 22327,
     "output_tokens": 574
   },
-  "payloadSha256": "e7147e2d66271d1562bcfb4117a8463609f35d9c778d7d8451cc0e5c370a49d4",
+  "payloadSha256": "9f8161ca1aaed74facd4631d2d3b8f7005dab38fcd4a20c3cfd1c9560c4cd504",
   "codeSha256": {
     "src/Clinica.Crm/ServiceMetrics.cs": "8e9a3164cb35d92848324bd0cd84f41e66eddc0ed4748c22cf21936783dda12f",
     "src/Clinica.Crm/ServiceWorkflow.cs": "abe238227fea02b0095cb11fc69d288dcfba175e2c8b05f832262ebeba5e2f9c",
@@ -12,7 +12,7 @@
     "src/Clinica.Crm/wwwroot/workspace-tools.js": "0079b8e0108a01b089cc44b0ce7897536778711e7ed7e50cf0f9cf705be33602",
     "tests/Clinica.Crm.Tests/ServiceMetricsTests.cs": "a4a3f8430e35fba4ac0d20b0c3d7024833f17fa675da75602f8031c37ffa2715",
     "tests/Clinica.Crm.Tests/ServiceMetricsHttpTests.cs": "df44553b75ca40c57b49dc612f09190dc3afb4a1ec7f56b14b3bd7446a70adac",
-    "tests/service-metrics.test.cjs": "f939abf0741303e9291aeb65770fd500f028ae2003e0ffbcc2b6fc682fda6a24",
+    "tests/service-metrics.test.cjs": "1c55e0415393d93dcc2e6b0570637d89328172f356123f8db927526d20001cae",
     "src/Clinica.Crm/Store.cs#    private static List<Conversation> All": "f3172f313df9bd9949d28a4aa366146cbe167010a1865d4063c1ed0f7b7cec1e",
     "src/Clinica.Crm/Store.cs#    public int Receive": "ab2048f9db251411bd84d3a577c2586ddea7430f3a92de1043189eca1f0cff98",
     "src/Clinica.Crm/Store.cs#    public void Complete": "4b1cf6bc43971c22a376dd1ee1aba05997fd3fd7a2b47d5368b296b376efb61e",
@@ -22,7 +22,7 @@
     "src/Clinica.Crm/AiAutomation.cs#    void HandoffAi": "7cd34598ba200a4bdedd52aed0ccefa871e4775de9ec666cb58d4b51773b072d",
     "src/Clinica.Crm/ReceptionRouting.cs#            c.Queue = option.Queue;": "97495f6611c7a4b6b675948a3a39774bffa9a7a8e995d1c136c319e6c6c5550d",
     "src/Clinica.Crm/wwwroot/app.js#function responseTime(": "98430f8279fe5e04d2b2ce12e9acdee2f65e111b561edd058a16ce1c7ebe27d8",
-    "src/Clinica.Crm/wwwroot/app.js#function reportList(": "8f8a98f98e9695f18be77f25bba4b74e98ea808c1b8351b8c7413804386dd846"
+    "src/Clinica.Crm/wwwroot/app.js#function reportList(": "a39a9856f69eb7c2e62370c312852c8e1427a910ddc3980bf8355e2cab4a27dd"
   },
   "criteria": {
     "autoria": "Primeira resposta exige saída com AgentId não vazio e diferente de automation, em accepted/delivered/seen/simulated; null, failed, uncertain e sending não contam.",
@@ -41,64 +41,34 @@
     "limites": "Medição é tempo corrido e estado de envio; não desconta expediente nem comprova entrega final, resolução, produtividade individual ampla, produção homologada ou equivalência completa ao concorrente."
   },
   "answers": {
-    "autoria": {
-      "type": "choice",
-      "choice": "atende",
-      "confidence": 0.97,
-      "probabilities": {
-        "falha": 0.02,
-        "atende": 0.98,
-        "incerto": 0.0
-      }
-    },
-    "cronologia": {
-      "type": "choice",
-      "choice": "atende",
-      "confidence": 0.92,
-      "probabilities": {
-        "falha": 0.05,
-        "atende": 0.95,
-        "incerto": 0.0
-      }
-    },
     "ciclos": {
       "type": "choice",
       "choice": "atende",
       "confidence": 0.88,
       "probabilities": {
-        "falha": 0.07,
-        "atende": 0.93,
-        "incerto": 0.0
-      }
-    },
-    "fila_humana": {
-      "type": "choice",
-      "choice": "atende",
-      "confidence": 0.95,
-      "probabilities": {
-        "falha": 0.03,
-        "atende": 0.97,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "atende": 0.92,
+        "falha": 0.08
       }
     },
     "espera": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.8,
+      "confidence": 0.78,
       "probabilities": {
-        "falha": 0.13,
-        "atende": 0.87,
-        "incerto": 0.0
+        "incerto": 0.01,
+        "falha": 0.14,
+        "atende": 0.85
       }
     },
     "incerteza": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 1.0,
+      "confidence": 0.99,
       "probabilities": {
-        "falha": 0.0,
+        "incerto": 0.0,
         "atende": 1.0,
-        "incerto": 0.0
+        "falha": 0.0
       }
     },
     "transferencia": {
@@ -106,9 +76,9 @@
       "choice": "atende",
       "confidence": 0.99,
       "probabilities": {
+        "incerto": 0.0,
         "falha": 0.0,
-        "atende": 1.0,
-        "incerto": 0.0
+        "atende": 1.0
       }
     },
     "fila_historica": {
@@ -116,19 +86,19 @@
       "choice": "atende",
       "confidence": 0.91,
       "probabilities": {
-        "falha": 0.06,
+        "incerto": 0.0,
         "atende": 0.94,
-        "incerto": 0.0
+        "falha": 0.06
       }
     },
     "recibos": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.98,
+      "confidence": 0.97,
       "probabilities": {
-        "falha": 0.01,
+        "incerto": 0.0,
         "atende": 0.99,
-        "incerto": 0.0
+        "falha": 0.01
       }
     },
     "persistencia": {
@@ -136,19 +106,9 @@
       "choice": "atende",
       "confidence": 0.97,
       "probabilities": {
-        "falha": 0.02,
+        "incerto": 0.0,
         "atende": 0.98,
-        "incerto": 0.0
-      }
-    },
-    "periodo": {
-      "type": "choice",
-      "choice": "atende",
-      "confidence": 0.91,
-      "probabilities": {
-        "falha": 0.05,
-        "atende": 0.94,
-        "incerto": 0.01
+        "falha": 0.02
       }
     },
     "csv": {
@@ -156,19 +116,59 @@
       "choice": "atende",
       "confidence": 0.99,
       "probabilities": {
+        "incerto": 0.0,
         "falha": 0.0,
-        "atende": 1.0,
-        "incerto": 0.0
+        "atende": 1.0
+      }
+    },
+    "autoria": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.97,
+        "falha": 0.03
+      }
+    },
+    "cronologia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.95,
+        "falha": 0.05
+      }
+    },
+    "fila_humana": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.97,
+        "falha": 0.03
+      }
+    },
+    "periodo": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.92,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.94,
+        "falha": 0.05
       }
     },
     "painel": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.93,
+      "confidence": 0.94,
       "probabilities": {
-        "falha": 0.05,
-        "atende": 0.95,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "atende": 0.96,
+        "falha": 0.04
       }
     },
     "limites": {
@@ -176,9 +176,9 @@
       "choice": "atende",
       "confidence": 0.78,
       "probabilities": {
-        "falha": 0.13,
+        "incerto": 0.02,
         "atende": 0.85,
-        "incerto": 0.02
+        "falha": 0.13
       }
     }
   }
