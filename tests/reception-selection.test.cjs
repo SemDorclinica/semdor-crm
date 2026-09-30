@@ -17,7 +17,7 @@ const record=(id,other={})=>({id,contact:'5511999990001',name:'João · exemplo'
  priority:'Normal',unread:1,attendanceMode:'waiting-human',lastIncoming:new Date(now-60000).toISOString(),
  updatedAt:new Date(now-60000).toISOString(),...other});
 function harness(conversations){
- const elements=Object.fromEntries(['search','queueFilter','inboxFilter','serviceGroupFilter','specialtyFilter','priorityFilter','responseFilter','sortConversations'].map(id=>[id,{value:'',selectedOptions:[{textContent:id}]}]));
+ const elements=Object.fromEntries(['search','queueFilter','inboxFilter','serviceGroupFilter','specialtyFilter','followupFilter','priorityFilter','responseFilter','sortConversations'].map(id=>[id,{value:'',selectedOptions:[{textContent:id}]}]));
  Object.assign(elements,{onlyUnread:{checked:false},activeInboxFilters:{},activeInboxFilterText:{},nextWaiting:{},serviceQueueSummary:{}});
  elements.responseFilter.value='all';elements.sortConversations.value='recent';
  const events={},opened=[],notices=[];
@@ -87,4 +87,11 @@ test('botões de espera mantêm contagens na seleção ao alternar necessidade d
  h.elements.responseFilter.value='late';assert.equal(h.context.inboxSelection().length,1);
  h.context.renderServiceQueue();assert.match(h.elements.serviceQueueSummary.content,/<strong>2<\/strong><span>Sem resposta/);
  assert.match(h.elements.serviceQueueSummary.content,/<strong>1<\/strong><span>Acima de 15 min/);
+});
+
+
+test('acompanhamento filtra conversas e retornos vencidos sem retirar filtros de fila',()=>{
+ const h=harness([record('waiting',{followupState:'waiting-patient'}),record('future',{followupState:'later',resumeAt:new Date(now+3600000).toISOString()}),record('due',{followupState:'later',resumeAt:new Date(now-3600000).toISOString()}),record('outside',{queue:'Financeiro',followupState:'later',resumeAt:new Date(now-3600000).toISOString()})]);
+ h.elements.followupFilter.value='waiting-patient';assert.deepEqual(Array.from(h.context.inboxSelection(),c=>c.id),['waiting']);
+ h.elements.followupFilter.value='due';h.elements.queueFilter.value='Recepção';assert.deepEqual(Array.from(h.context.inboxSelection(),c=>c.id),['due']);
 });

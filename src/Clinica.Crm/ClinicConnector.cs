@@ -6,14 +6,35 @@ namespace Clinica.Crm;
 
 public interface IClinicConnector
 {
+    Task<BookingCatalog> BookingCatalog(BookingCatalogQuery input, CancellationToken ct) => Task.FromException<BookingCatalog>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
+    Task<BookingCalendar> BookingCalendar(BookingCalendarQuery input, CancellationToken ct) => Task.FromException<BookingCalendar>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
+    Task<BookingSlots> BookingSlots(BookingQuery input, CancellationToken ct) => Task.FromException<BookingSlots>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
+    Task<BookingReservation> BookingHold(BookingHold input, CancellationToken ct) => Task.FromException<BookingReservation>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
+    Task<BookingReservation> BookingStatus(BookingAction input, CancellationToken ct) => Task.FromException<BookingReservation>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
+    Task<BookingReservation> BookingConfirm(BookingAction input, CancellationToken ct) => Task.FromException<BookingReservation>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
+    Task<BookingReservation> BookingRelease(BookingAction input, CancellationToken ct) => Task.FromException<BookingReservation>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
     bool Configured { get; }
     Task<ClinicSnapshot> Snapshot(CancellationToken ct);
+    Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Task.FromException<ClinicDispatch[]>(new CrmException(409, "Atualize a ponte para envios clínicos."));
+    Task<ClinicDispatch> ClaimDispatch(string id, string consumer, CancellationToken ct) => Task.FromException<ClinicDispatch>(new CrmException(409, "Atualize a ponte para envios clínicos."));
+    Task<ClinicDispatchPermit> SubmitDispatch(string id, string consumer, CancellationToken ct) => Task.FromException<ClinicDispatchPermit>(new CrmException(409, "Atualize a ponte para autorizar a submissão."));
+    Task<ClinicDecisionResult> ReportDispatch(string id, ClinicDispatchReport report, CancellationToken ct) => Task.FromException<ClinicDecisionResult>(new CrmException(409, "Atualize a ponte para envios clínicos."));
+
     Task<ClinicDecisionResult> Decide(ClinicDecision command,CancellationToken ct);
+    Task<ClinicSlots> Slots(ClinicSlotQuery input, CancellationToken ct) => Task.FromException<ClinicSlots>(new CrmException(409, "Atualize a integração para consultar vagas."));
+    Task<ClinicRescheduleResult> Reschedule(ClinicReschedule input, CancellationToken ct) => Task.FromException<ClinicRescheduleResult>(new CrmException(409, "Atualize a integração para remarcar."));
     Task<RecallSnapshot> Recall(CancellationToken ct)=>Task.FromException<RecallSnapshot>(new CrmException(409,"Atualize a integração para consultar recall."));
     Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a integração para registrar recall."));
 }
 public sealed class ClinicConnector(IConfiguration configuration,HttpClient http) : IClinicConnector
 {
+    public Task<BookingCatalog> BookingCatalog(BookingCatalogQuery input, CancellationToken ct) => Send<BookingCatalog>("/crm/v1/booking/catalog", input, ct);
+    public Task<BookingCalendar> BookingCalendar(BookingCalendarQuery input, CancellationToken ct) => Send<BookingCalendar>("/crm/v1/booking/calendar", input, ct);
+    public Task<BookingSlots> BookingSlots(BookingQuery input, CancellationToken ct) => Send<BookingSlots>("/crm/v1/booking/slots", input, ct);
+    public Task<BookingReservation> BookingHold(BookingHold input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/hold", input, ct);
+    public Task<BookingReservation> BookingStatus(BookingAction input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/status", input, ct);
+    public Task<BookingReservation> BookingConfirm(BookingAction input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/confirm", input, ct);
+    public Task<BookingReservation> BookingRelease(BookingAction input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/release", input, ct);
     public bool Configured => HasConfiguration(configuration);
     public static bool HasConfiguration(IConfiguration configuration) => Uri.TryCreate(configuration["CRM_CLINIC_URL"],UriKind.Absolute,out var u)
         && (u.Scheme=="https" || u.Scheme=="http" && u.IsLoopback) && u.UserInfo=="" && u.Query=="" && u.Fragment==""
@@ -30,11 +51,17 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     }
     public Task<RecallSnapshot> Recall(CancellationToken ct)=>Send<RecallSnapshot>("/crm/recall",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
+    public Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Send<ClinicDispatch[]>("/crm/v1/dispatches?consumer=" + Uri.EscapeDataString(consumer), null, ct);
+    public Task<ClinicDispatch> ClaimDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatch>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/claim", new ClinicDispatchClaim(consumer, 2), ct);
+    public Task<ClinicDispatchPermit> SubmitDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatchPermit>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/submit", new ClinicDispatchClaim(consumer, 2), ct);
+    public Task<ClinicDecisionResult> ReportDispatch(string id, ClinicDispatchReport report, CancellationToken ct) => Send<ClinicDecisionResult>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/report", report, ct);
     public Task<ClinicSnapshot> Snapshot(CancellationToken ct)=>Send<ClinicSnapshot>("/crm/snapshot",null,ct);
     public Task<ClinicDecisionResult> Decide(ClinicDecision command,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/decision",command,ct);
+    public Task<ClinicSlots> Slots(ClinicSlotQuery input, CancellationToken ct) => Send<ClinicSlots>("/crm/v1/appointments/slots", input, ct);
+    public Task<ClinicRescheduleResult> Reschedule(ClinicReschedule input, CancellationToken ct) => Send<ClinicRescheduleResult>("/crm/v1/appointments/reschedule", input, ct);
 }
 
-public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessageSender sender,RichMessaging rich,ILogger<ClinicFlowWorker> logger, OperationPulse? pulse = null) : BackgroundService
+public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessageSender sender,RichMessaging rich,ILogger<ClinicFlowWorker> logger, OperationPulse? pulse = null, IConfiguration? configuration = null) : BackgroundService
 {
     public DateTimeOffset? LastSync {get;private set;}
     public string ConnectionStatus {get;private set;}="Aguardando conexão com a agenda";
@@ -72,10 +99,16 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
             // This only registers history; it never re-submits a WhatsApp message.
             foreach(var sent in store.Jobs().Where(j=>j.Kind is "recall" or "reminder" && j.State is "accepted" or "delivered" or "seen" or "simulated"))
                 if(sent.Kind=="recall")store.PlanRecallNotice(sent);else store.PlanSentNotice(sent);
-            store.PlanReminders(DateTimeOffset.UtcNow);
-            store.PlanRecall(DateTimeOffset.UtcNow);
+            var clinicalDispatch = configuration?["CRM_CLINICAL_DISPATCH_ENABLED"] == "true";
+            if (!clinicalDispatch) {
+                store.PlanReminders(DateTimeOffset.UtcNow);
+                store.PlanRecall(DateTimeOffset.UtcNow);
+            }
             foreach(var pending in store.Jobs().Where(j=>j.State=="queued" && (includeReception || !ReceptionFlowWorker.Handles(j.Kind))).OrderBy(j=>j.At).Take(50))
             {
+                if (clinicalDispatch && pending.Kind is "reminder" or "recall") {
+                    store.FinishJob(pending.Id, "blocked", "Contatos centralizados na fila do Clínico. Solicite o envio na origem."); continue;
+                }
                 var job=store.TakeFlowJob(pending.Id);if(job is null)continue;
                 try
                 {

@@ -8,6 +8,7 @@ public sealed record WhatsAppTemplate(string Name, string Language, string Statu
 {
     public string[] Buttons {get;init;}=[];
     public string Category {get;init;}="";
+    public bool DocumentSupported {get;init;}
 }
 
 public sealed class RichMessaging(Settings settings, HttpClient client)
@@ -45,7 +46,7 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
         var approved = Text(t, "status") == "APPROVED";
         var supported = approved && valid && body.Length > 0 && !extra;
         return new(Text(t, "name"), Text(t, "language"), Text(t, "status"), body, indexes.Length, supported,
-            !approved ? "Aguardando aprovação ou indisponível" : extra ? "Use texto simples ou até três botões de resposta rápida" : !valid ? "Parâmetros não suportados" : "") {Category=Text(t,"category"),Buttons=buttonItems.Select(b=>Text(b,"text")).ToArray()};
+            !approved ? "Aguardando aprovação ou indisponível" : extra ? "Use texto simples ou até três botões de resposta rápida" : !valid ? "Parâmetros não suportados" : "") {DocumentSupported=approved && valid && indexes.Length<=1 && body.Length>0 && h.ValueKind==JsonValueKind.Object && Text(h,"format")=="DOCUMENT" && buttonItems.Length==0 && !structure.TryGetProperty("carousel",out _) && Text(t,"category")=="UTILITY",Category=Text(t,"category"),Buttons=buttonItems.Select(b=>Text(b,"text")).ToArray()};
     }
     public async Task<Message?> Prepare(Conversation c, string actor, Reply input, MediaStore media)
     {

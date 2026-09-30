@@ -48,8 +48,17 @@ public sealed class AccessHttpTests : IDisposable
         var ws=await a.GetFromJsonAsync<JsonElement>("/api/workspace");Assert.Single(ws.GetProperty("contacts").EnumerateArray());Assert.Empty(ws.GetProperty("tasks").EnumerateArray());Assert.DoesNotContain(hidden.Contact,ws.GetRawText());
         using var admin=await Client("admin");Assert.Equal(2,(await admin.GetFromJsonAsync<JsonElement>("/api/conversations")).GetArrayLength());
     }
+    [Fact] public async Task ClinicalDispatchListRespectsQueuesAndOmitsDocumentBytesAndMessageText() {
+        foreach(var c in new[]{hidden,visible}) {
+            var row=new Clinica.Crm.Contracts.ClinicDispatch(Guid.NewGuid().ToString("N"),1,c.Name,c.Contact,"EntregaAoPaciente","operador","queued","Na fila",DateTimeOffset.UtcNow,DateTimeOffset.UtcNow.AddHours(1),"private-payload", "atestado.pdf",[1,2,3]);
+            store.TrackDispatch(row,c.Id,"accepted","Aceito");
+        }
+        using var a=await Client("attendant");var result=await a.GetFromJsonAsync<JsonElement>("/api/clinical-dispatches");
+        Assert.Single(result.GetProperty("items").EnumerateArray());Assert.DoesNotContain(hidden.Contact,result.GetRawText());Assert.DoesNotContain("private-payload",result.GetRawText());
+        using var admin=await Client("admin");Assert.Equal(2,(await admin.GetFromJsonAsync<JsonElement>("/api/clinical-dispatches")).GetProperty("items").GetArrayLength());
+    }
     [Theory]
-    [InlineData("")][InlineData("/media/unknown")][InlineData("/clinic-context")][InlineData("/ai-history")]
+    [InlineData("")][InlineData("/media/unknown")][InlineData("/clinic-context")][InlineData("/ai-history")][InlineData("/booking")][InlineData("/booking/catalog")]
     public async Task DirectReadCannotBypassQueueVisibility(string suffix)
     {using var a=await Client("attendant");Assert.Equal(HttpStatusCode.Forbidden,(await a.GetAsync("/api/conversations/"+hidden.Id+suffix)).StatusCode);}
     [Theory]

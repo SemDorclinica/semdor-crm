@@ -49,7 +49,7 @@ public sealed partial class Store
     }
     public string AiFingerprint(AiConfig config) { using var db = Open(); return AiFingerprint(db, config); }
     static string AiFingerprint(SqliteConnection db, AiConfig config) {
-        var content = JsonSerializer.Serialize(new { handoffPolicyVersion = 6, config.Model, config.Instructions, config.Greeting, config.HumanQueue, config.HandoffMessage, config.MaxTurns, config.HandoffTopics,
+        var content = JsonSerializer.Serialize(new { handoffPolicyVersion = 10, config.Provider, config.Model, config.Instructions, config.Greeting, config.HumanQueue, config.HandoffMessage, config.MaxTurns, config.HandoffTopics,
             knowledge = AiItems<AiKnowledge>(db, "ai-knowledge").Where(k => k.Status == "published").OrderBy(k => k.Id).Select(k => new { k.Id, k.Version }),
             examples = AiItems<AiTrainingCase>(db, "ai-training").Where(k => k.Status == "published").OrderBy(k => k.Id).Select(k => new { k.Id, k.Version }) });
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
@@ -62,7 +62,8 @@ public sealed partial class Store
         var approved = cases.Count(t => runs.Where(r => r.TrainingId == t.Id && r.Fingerprint == fingerprint).OrderByDescending(r => r.UpdatedAt).FirstOrDefault() is { ChecksPassed: true, Feedback: "approved" } r && (settings.Demo || !r.Simulated));
         var knowledge = AiItems<AiKnowledge>(db, "ai-knowledge").Any(k => k.Status == "published");
         var ready = knowledge && cases.Length > 0 && cases.Length == approved;
-        return new(ready, cases.Length, approved, !knowledge ? "Publique informações confirmadas da clínica." : cases.Length == 0 ? "Publique exemplos e teste o comportamento esperado." : !ready ? "Teste e revise todos os exemplos publicados com o treinamento atual." : settings.Demo ? "Exemplos conferidos no simulador. O modelo real ainda precisa ser validado." : "Exemplos testados e revisados com o treinamento atual.");
+        var simulated = cases.Any(t => runs.Where(r => r.TrainingId == t.Id && r.Fingerprint == fingerprint).OrderByDescending(r => r.UpdatedAt).FirstOrDefault()?.Simulated == true);
+        return new(ready, cases.Length, approved, !knowledge ? "Publique informações confirmadas da clínica." : cases.Length == 0 ? "Publique exemplos e teste o comportamento esperado." : !ready ? "Teste e revise todos os exemplos publicados com o treinamento atual." : simulated ? "Exemplos conferidos no simulador. O modelo real ainda precisa ser validado." : "Exemplos testados e revisados com o treinamento atual.");
     }
 }
 
@@ -96,12 +97,16 @@ public sealed partial class ReceptionAi
         var normalized = Store.NormalizeReceptionText(question);
         if (Store.MentionsEmergency(question)) return "Mensagem menciona possível emergência";
         if (Store.RequestsHuman(question)) return "Paciente solicitou atendimento humano";
-        if (Regex.IsMatch(normalized, @"\b(diagnostico|diagnosticar|dosagem|dose|medicamento|remedio|prescricao|sintoma|sintomas|urgencia|emergencia|falta de ar|dor no peito)\b")) return "Pergunta clínica requer atendimento humano";
+        var medical = config.Provider == "openai"
+            ? @"\b(qual medicamento|que medicamento|qual remedio|que remedio|posso tomar|devo tomar|dosagem|qual dose|me diagnostique|me prescreva)\b"
+            : @"\b(diagnostico|diagnosticar|dosagem|dose|medicamento|remedio|prescricao|sintoma|sintomas|urgencia|emergencia|falta de ar|dor no peito)\b";
+        if (Regex.IsMatch(normalized, medical)) return "Pergunta clínica requer atendimento humano";
         if (config.HandoffTopics.Any(t => normalized.Contains(Store.NormalizeReceptionText(t), StringComparison.Ordinal))) return "Assunto configurado para atendimento humano";
-        if (Regex.IsMatch(normalized, @"\b(nao entendeu|ja falei|nao e isso|nao esta ajudando)\b")) return "Paciente sinalizou que o atendimento não avançou";
+        if (config.Provider != "openai" && Regex.IsMatch(normalized, @"\b(nao entendeu|ja falei|nao e isso|nao esta ajudando)\b")) return "Paciente sinalizou que o atendimento não avançou";
         return null;
     }
-    internal async Task<(AiRun Run, AiKnowledge[] Sources)> Prepare(AiConfig config, string question, AiChat[] history, bool automatic, CancellationToken ct) {
+    internal async Task<(AiRun Run, AiKnowledge[] Sources)> Prepare(AiConfig config, string question, AiChat[] history, bool automatic, CancellationToken ct, AiMemoryItem[]? memory = null) {
+        if (settings.AiSuspended) throw new CrmException(409, Store.AiSuspensionNotice);
         if (config.Mode == "observer") throw new CrmException(409, "Jade está apenas observando. O atendimento é realizado pela recepção.");
         ValidateHistory(history);
         while(history.Sum(h=>h.Content.Length)>3500)history=history[1..];
@@ -116,18 +121,37 @@ public sealed partial class ReceptionAi
             while(sources.Length>1 && sources.Sum(s=>s.Title.Length+s.Question.Length+s.Answer.Length)>7000)sources=sources[..^1];
             var reason = HandoffReason(config, question);
             var transferReason = reason ?? "Sem informação administrativa suficiente";
-            var run = new AiRun { Question = question.Trim(), Model = config.Model, Automatic = automatic, Fingerprint = fingerprint,
+            var run = new AiRun { Question = question.Trim(), Model = config.Model, Provider = config.Provider, Automatic = automatic, Fingerprint = fingerprint,
                 Answer = reason == "Paciente solicitou atendimento humano" ? config.HandoffMessage : Store.AutomaticHandoffMessage(transferReason), Handoff = true, Reason = transferReason };
+            run.Memory = ReceptionMemory.Remember(memory ?? [], question, "current-question", DateTimeOffset.UtcNow, DateTimeOffset.UtcNow);
+            if (ReceptionMemory.RequestsForget(question)) {
+                run.Memory = []; run.Handoff = false; run.ResponseKind = "clarify";
+                run.Answer = "Certo, vou desconsiderar as preferências e o contexto anterior nesta conversa. Como posso ajudar agora?";
+                run.Reason = "Memória da conversa reiniciada; registro do atendimento preservado";
+                return (run, []);
+            }
+            if (config.Provider == "openai" && reason is null && ReceptionMemory.Recall(question, run.Memory) is {} remembered) {
+                run.Answer = remembered; run.Handoff = false; run.ResponseKind = "memory";
+                run.Reason = "Relato registrado nesta conversa"; run.DurationMs = started.ElapsedMilliseconds;
+                return (run, []);
+            }
+            if (config.Provider == "openai" && reason is null && DirectHours(question, store.Knowledge()) is {} hours) {
+                run.Answer = hours.Answer; run.Handoff = false; run.SourceIds = [hours.Id]; run.SourceTitles = [hours.Title];
+                run.Reason = "Informação publicada de horário; resposta direta sem chamada ao modelo"; run.DurationMs = started.ElapsedMilliseconds;
+                return (run, [hours]);
+            }
             var greeting = Regex.IsMatch(Store.NormalizeReceptionText(question).Trim(), @"^(oi|ola|bom dia|boa tarde|boa noite|obrigad[oa]|obrigad[oa]s)[!.? ]*$");
-            if (reason is null && greeting) {
+            if (reason is null && config.Provider == "openai") {
+                sources = await LunaAgent(config, question, history, run, ct);
+            } else if (reason is null && greeting) {
                 run.Answer = "Como posso ajudar? Você pode perguntar sobre informações administrativas da clínica ou pedir atendimento humano.";
                 run.Handoff = false; run.Reason = "Acolhimento administrativo";
             } else if (reason is null && sources.Length > 0) {
-                if (!Configured) {
+                if (!ConfiguredFor(config)) {
+                    if (config.Provider == "openai") throw new CrmException(503, "Configure a chave da OpenAI no servidor antes de testar o Luna.");
                     if (!settings.Demo) throw new CrmException(503, "Servidor de IA ainda não configurado.");
                     run.Answer = sources[0].Answer; run.SourceIds = [sources[0].Id]; run.SourceTitles = [sources[0].Title]; run.Handoff = false;
                 } else {
-                    using var client = Client();
                     var schema = new { type = "object", properties = new { answer = new { type = "string" }, sourceIds = new { type = "array", items = new { type = "string", @enum = sources.Select(s => s.Id).ToArray() } }, handoff = new { type = "boolean" } }, required = new[] { "answer", "sourceIds", "handoff" }, additionalProperties = false };
                     var examples = store.TrainingCases().Where(t => t.Status == "published").Select(t => new { Item = t, Score = ExampleScore(question, t.Question) })
                         .Where(t => t.Score > 0).OrderByDescending(t => t.Score).ThenBy(t => t.Item.Id).Take(3)
@@ -143,26 +167,21 @@ public sealed partial class ReceptionAi
                     var messages = new List<AiChat> { new("system", prompt) };
                     messages.Add(new("system", JsonSerializer.Serialize(new { knowledge = sources.Select(s => new { s.Id, s.Title, s.Question, s.Answer }), examples })));
                     messages.AddRange(history); messages.Add(new("user", question));
-                    using var response = await client.PostAsJsonAsync("api/chat", new { model = config.Model, stream = false, think = false, format = schema,
-                        options = new { temperature = 0, num_ctx = 8192, num_predict = 600 }, messages = messages.Select(m => new { role = m.Role, content = m.Content }) }, ct);
-                    response.EnsureSuccessStatusCode(); using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-                    var result = JsonSerializer.Deserialize<AiModelAnswer>(body.RootElement.GetProperty("message").GetProperty("content").GetString()!, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    var result = await ModelAnswer(config, messages, schema, run, ct);
                     if (result is null || result.Answer is null || result.Answer.Trim().Length is < 2 or > 3000 || result.SourceIds is null
                         || result.SourceIds.Any(s => !sources.Any(k => k.Id == s)) || !result.Handoff && result.SourceIds.Length == 0)
                         throw new CrmException(502, "A IA retornou uma resposta sem fontes válidas.");
-                    if (automatic && Regex.IsMatch(Store.NormalizeReceptionText(result.Answer), @"\b(agendei|remarquei|cancelei|confirmei|cadastrei)\b|\b(sua consulta|seu agendamento|seu horario) (foi |esta |ja esta )?(agendad[oa]|remarcad[oa]|cancelad[oa]|confirmad[oa])\b"))
+                    if (Regex.IsMatch(Store.NormalizeReceptionText(result.Answer), @"\b(agendei|remarquei|cancelei|confirmei|cadastrei)\b|\b(sua consulta|seu agendamento|seu horario) (foi |esta |ja esta )?(agendad[oa]|remarcad[oa]|cancelad[oa]|confirmad[oa])\b"))
                         throw new CrmException(502, "A resposta sugeriu uma ação que a IA não executou.");
                     run.Answer = result.Answer.Trim(); run.Handoff = result.Handoff; run.SourceIds = result.SourceIds.Distinct().ToArray();
                     run.SourceTitles = run.SourceIds.Select(id => sources.Single(k => k.Id == id).Title).ToArray();
-                    run.InputTokens = body.RootElement.TryGetProperty("prompt_eval_count", out var input) ? input.GetInt32() : 0;
-                    run.OutputTokens = body.RootElement.TryGetProperty("eval_count", out var output) ? output.GetInt32() : 0;
                 }
                 run.Reason = run.Handoff ? "Modelo solicitou apoio humano" : "Resposta administrativa com conhecimento publicado";
             }
             if (!run.Handoff && history.LastOrDefault(h => h.Role == "assistant") is {} previous && Store.RepeatsReceptionAnswer(run.Answer, previous.Content)) {
                 run.Handoff = true; run.Reason = "Resposta automática repetiria a orientação anterior"; run.Answer = Store.AutomaticHandoffMessage(run.Reason);
             }
-            run.Simulated = settings.Demo && !Configured; run.DurationMs = started.ElapsedMilliseconds; return (run, sources);
+            run.Simulated = settings.Demo && !ConfiguredFor(config); run.DurationMs = started.ElapsedMilliseconds; return (run, sources);
         } catch (OperationCanceledException) when(ct.IsCancellationRequested) { throw;
         } catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or FormatException) {
             throw new CrmException(503, "A IA não conseguiu preparar uma resposta. Continue pelo atendimento humano.");

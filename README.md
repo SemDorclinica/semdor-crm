@@ -1,11 +1,17 @@
 # SemDor CRM
 
+Envios dos botões do Clínico, PDFs e acompanhamento: [documentação da integração](docs/envios-clinico-crm.md).
+
 Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via API oficial da Infobip e integração privada com a agenda da clínica.
+
+O [plano de evolução profissional](docs/crm-profissional-lacunas-e-evolucao.md) registra as lacunas de integração com o Clinica, prioridades, critérios de conclusão e cenários de custo da IA. É planejamento, não declaração de funcionalidades implantadas.
+
+**Prioridade atual: agenda e confirmações com o Clinica.** O atendimento de IA e a coleta de aprendizado estão suspensos por padrão; a entrada da IA em produção foi adiada. Código, base e históricos foram preservados. Veja a [decisão, inventário e próxima entrega](docs/pausa-ia-e-integracao-clinica.md). O [teste do Luna e a remarcação assistida](docs/teste-luna-e-remarcacao.md) ficam como registro histórico; remarcação real continua dependente de homologação.
 
 ## Funcionalidades
 
 - Caixa de entrada com filas, responsáveis, transferência, histórico e notas internas.
-- Recuperação pela gestão de atendimentos de quem saiu, com contexto obrigatório, destino e capacidade conferidos. [Passagem de atendimento](docs/crm-passagem-de-atendimento.md).
+- Transferência entre atendentes com aceite, recusa e cancelamento; contexto opcional e responsável anterior mantido até o aceite. A gestão também pode solicitar a troca. [Conversas e transferências](docs/conversas-e-transferencias.md).
 - Contatos, etiquetas de especialidade, funil, tarefas e respostas rápidas.
 - Perfis de administrador, supervisor e atendente.
 - Conexão recente da equipe para novas distribuições, pausa manual e revogação de login ao sair. [Sessões e disponibilidade](docs/crm-presenca-e-sessoes.md).
@@ -17,14 +23,15 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - Pedidos de remarcação assistida, botões de confirmação em modelos compatíveis e painel de espera/consumo.
 - Acesso aos atendimentos e anexos por fila, com tarefas próprias e carteira de contatos para atendentes.
 - Conclusão com resultado e resumo, histórico das conclusões e criação de tarefa para retornos pendentes.
-- Transferência com contexto interno e acompanhamento do tempo sem resposta humana.
-- IA e treinamento: base administrativa com publicação e versões, testes e avaliação de sugestões revisadas pela recepção, conector Ollama e escolha de atendimento humano por texto/menu/botão. [Operação e implantação](docs/crm-ia-e-atendimento-humano.md).
-- Jade em observação: respostas humanas para revisão em rascunho; geração e publicação bloqueadas. A base anterior saiu de uso. [Aprendizado da recepção](docs/ia-base-da-recepcao.md).
+- Estados de acompanhamento, lembretes de retorno, notas fixadas, filtros do histórico e indicação de colegas visualizando a conversa. O painel Minha atenção reúne convites, retornos e pendências.
+- Agenda na conversa, consulta de horários e reserva temporária para marcação pelo sistema Clínico. [Escopo e homologação](docs/agenda-na-conversa.md).
+- IA e treinamento preservados, com atendimento suspenso: base administrativa, versões, testes, avaliação e conectores OpenAI/Ollama. [Inventário e suspensão](docs/pausa-ia-e-integracao-clinica.md).
+- Aprendizado da recepção preservado, com coleta desligada. [Descrição histórica](docs/ia-base-da-recepcao.md).
 - Um WhatsApp com várias atendentes, menu por clínica e especialidade, filtros e processamento separado da agenda. [Fluxo e validação](docs/crm-jade-e-recepcao.md).
 - Envios independentes entre conversas, limite de concorrência e prazo com resultado incerto sem repetição automática. [Operação de envio](docs/crm-recepcao-envios.md).
 - Backup online do banco/anexos, verificação de integridade e restauração isolada que suspende ações antigas. [Recuperação e ensaio](docs/crm-backup-e-recuperacao.md).
 - Áudio com formatos do navegador, conversão para Opus/OGG, proteção de sessão e download com acesso por fila. [Anexos e gravação](docs/crm-anexos-e-audio.md).
-- Perfil explícito de produção para um remetente, Jade observadora, HTTPS e chaves de sessão persistentes. [Configuração e limites](docs/crm-perfil-producao.md).
+- Perfil explícito de produção para um remetente, HTTPS e chaves de sessão persistentes. IA suspensa por padrão nesta versão. [Configuração anterior](docs/crm-perfil-producao.md) e [decisão vigente](docs/pausa-ia-e-integracao-clinica.md).
 - Saúde da operação, disponibilidade do banco/rotina de recepção, alertas e códigos seguros de diagnóstico. [Operação e limites](docs/crm-diagnostico-operacional.md).
 - Tempos corrido e em expediente, com calendário prospectivo e amostra explícita. [Medição da recepção](docs/crm-tempos-em-expediente.md).
 - Pacote verificado e reversão de código preservando atendimentos/aprendizado. [Instalação e reversão](docs/crm-implantacao-e-reversao.md).
@@ -73,13 +80,13 @@ Os testes usam bancos isolados. Não precisam de credenciais da Infobip nem do b
 | Pasta | Conteúdo |
 | --- | --- |
 | `src/Clinica.Crm` | Aplicação web, armazenamento próprio e conector Infobip |
-| `src/Clinica.Crm.Bridge` | Serviço privado de integração com a agenda |
-| `src/Clinica.Domain`, `Clinica.Application`, `Clinica.Infrastructure` | Dependências da clínica usadas pela ponte |
+| `src/Clinica.Crm.Bridge` | Cópia histórica da ponte para regressão; publicação bloqueada |
+| `src/Clinica.Domain`, `Clinica.Application`, `Clinica.Infrastructure` | Dependências históricas da ponte; nova manutenção no repositório Clinica |
 | `tests` | Testes do CRM e da integração |
 | `docs` | Operação, auditoria e integração |
 | `deploy/crm` | Unidade de serviço, exemplo de configuração e scripts da instalação verificada |
 
-As dependências da clínica foram copiadas do projeto original no commit `d026c403ab72`. Alterações futuras nesses modelos devem ser conciliadas com o sistema da clínica. Este repositório não contém o histórico completo nem os aplicativos desktop da clínica.
+As dependências históricas da clínica foram copiadas no commit `d026c403ab72`. A ponte canônica agora está preparada no repositório principal **Clinica**, usando suas bibliotecas atuais; a implantação ainda está pendente. Novas publicações devem partir daquele repositório. Este CRM não contém o histórico completo nem os aplicativos desktop da clínica.
 
 ## Configuração real
 

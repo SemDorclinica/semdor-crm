@@ -29,7 +29,9 @@ public sealed partial class Store
         if (c.AiSessionStartedAt is not {} started) return;
         var questions = c.Messages.Where(m => m.Direction == "in" && m.At >= started && m.Type == "TEXT").OrderBy(m => m.At).TakeLast(3)
             .Select(m => m.Text.Length > 350 ? m.Text[..350] + "…" : m.Text);
-        c.Notes.Add(new(Guid.NewGuid().ToString(), "Passagem da IA para a recepção\nMotivo: " + reason + "\nÚltimas mensagens do paciente:\n" + string.Join("\n", questions), "automation", DateTimeOffset.UtcNow));
+        var memory = ReceptionMemory.FromConversation(c, DateTimeOffset.UtcNow);
+        var context = memory.Length == 0 ? "" : "\nRelatos anteriores desta conversa (confirmar se ainda se aplicam):\n" + string.Join("\n", memory.Select(m => m.Topic + ": " + m.Statement));
+        c.Notes.Add(new(Guid.NewGuid().ToString(), "Passagem da IA para a recepção\nMotivo: " + reason + "\nÚltimas mensagens do paciente:\n" + string.Join("\n", questions) + context, "automation", DateTimeOffset.UtcNow));
     }
     // A transfer initiated by the CRM must not claim that the patient asked for a person.
     internal static string AutomaticHandoffMessage(string reason) => reason switch {
@@ -166,14 +168,16 @@ public sealed partial class Store
 
 public sealed partial class ReceptionAi
 {
-    internal static AiChat[] AiContext(Conversation c) => c.Messages.Where(m => (c.AiSessionStartedAt is null || m.At >= c.AiSessionStartedAt)
+    internal static AiChat[] AiContext(Conversation c) => c.Messages.OrderBy(m => m.At)
+        .SkipWhile(m => m.At < (c.Messages.Where(x => x.Direction == "in" && ReceptionMemory.RequestsForget(x.Text)).Select(x => (DateTimeOffset?)x.At).Max() ?? DateTimeOffset.MinValue))
+        .Where(m => (c.AiSessionStartedAt is null || m.At >= c.AiSessionStartedAt)
         && m.Type is "TEXT" or "INTERACTIVE" && (m.Direction == "in" || m.Direction == "out" && m.AgentId == "automation" && m.Status is "accepted" or "delivered" or "seen" or "simulated"))
         .OrderBy(m => m.At).Where(m => m.Id != Store.LatestPatient(c)?.Id).TakeLast(8)
         .Select(m => new AiChat(m.Direction == "in" ? "user" : "assistant", m.Text.Length > 1500 ? m.Text[..1500] : m.Text)).ToArray();
     public async Task ProcessAutomatic(AiJob job, CancellationToken ct) {
         var c = store.Get(job.ConversationId); var config = store.AiConfiguration(); var question = Store.LatestPatient(c);
         if (question?.Id != job.IncomingId) return;
-        var prepared = await Prepare(config, question.Text, AiContext(c), true, ct);
+        var prepared = await Prepare(config, question.Text, AiContext(c), true, ct, ReceptionMemory.FromConversation(c, DateTimeOffset.UtcNow));
         store.PlanAiReply(job, config, prepared.Run);
     }
 }

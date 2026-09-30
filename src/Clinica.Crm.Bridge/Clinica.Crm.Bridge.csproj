@@ -4,4 +4,7 @@
     <ProjectReference Include="../Clinica.Infrastructure/Clinica.Infrastructure.csproj" />
     <Compile Include="../Clinica.Crm/ClinicContracts.cs" Link="ClinicContracts.cs" />
   </ItemGroup>
+  <Target Name="CanonicalClinicBridgeOnly" BeforeTargets="Publish">
+    <Error Text="Publique src/Clinica.Crm.Bridge a partir do repositório Clinica. Esta cópia é histórica e permanece apenas para regressão local." />
+  </Target>
 </Project>

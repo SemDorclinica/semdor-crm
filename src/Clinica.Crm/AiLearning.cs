@@ -46,6 +46,7 @@ public sealed partial class Store {
     });
     public object StartObservation(int version, string actor, WorkspaceStore workspace) {
         workspace.RequireManager(actor);
+        if (settings.AiSuspended) throw new CrmException(409, AiSuspensionNotice);
         return Write(db => {
             var config = AiConfiguration(db);
             if (config.Version != version) throw new CrmException(409, "A configuração mudou. Atualize a tela.");
@@ -80,6 +81,7 @@ public sealed partial class Store {
     private AiLearningConfig LearningConfig(SqliteConnection db) => FlowRead<AiLearningConfig>(db, "ai-learning-config", "main") ?? new() { Id = "main" };
     public AiLearningConfig SaveLearningConfig(AiLearningConfig input, string actor, WorkspaceStore workspace) {
         workspace.RequireManager(actor);
+        if (settings.AiSuspended && input.Enabled) throw new CrmException(409, AiSuspensionNotice);
         return Write(db => {
             var old = LearningConfig(db);
             if (input.Version != old.Version) throw new CrmException(409, "A configuração de aprendizado mudou. Atualize a tela.");

@@ -1,0 +1,95 @@
+{
+  "reviewed_at_utc": "2026-09-30T19:29:58.929195+00:00",
+  "model": "jev-1.13.0",
+  "source_sha256": {
+    "crm/ClinicalDispatch.cs": "9b42e333a82e40b028c0e634c479c8af2406ec33625bdf3fc7ca7ec683ba40a0",
+    "crm/RichMessaging.cs": "8ded519e24e2381b4df417ad01624ebd4645f8f70e0800d5ee3344b60bac0741",
+    "crm/Infobip.cs": "6edf556e663b9659025e730ef2b81b8a7b9a491a59c36c9bbd49a33afada90dc",
+    "crm/ClinicConnector.cs": "9ee8c192b3975ce51e274707b0eb12c750e3e0af1dfa772f520674f5af463424",
+    "clinica/ClinicDispatchBridge.cs": "33b023bc0ca71fdbd50129ac6956de63c439af947a9ffece7a0abfe15e5f7c10",
+    "clinica/Program.cs": "6d80d8cd3aa6fc067a73bb742eab6a42d8efca6aa5dc9da57dd5451021876c33",
+    "clinica/EnvioPacienteCrmService.cs": "612f810e46531df10ed1193fb6da3606cc6a0e14bad4a5a51b30b10beed20684",
+    "crm/Store-startup-and-transaction.cs": "2164c522a4807ac2533e3dc8fcc87f702a0f5cabd57dcd0bd06924b5e7b3d984",
+    "crm/Store-results.cs": "4b1cf6bc43971c22a376dd1ee1aba05997fd3fd7a2b47d5368b296b376efb61e",
+    "clinica/EnvioPacienteCrm.cs": "a4b42d45565d1a165a0c0f21698d9d201f0c86a298b4fe6a24b6519b399f382c",
+    "clinica/ClinicaDbContext-dispatch-mapping.cs": "16b94b6ba29c09b163ea5e5b8ded6b94868ab678454e176c8a22342786897752",
+    "clinica/ExclusividadeEnvioCrm.cs": "edea35d404481ae74140dacc5c138549e484055a6d7a76dfac61d2f12cd65e97",
+    "tests/ClinicDispatchConcurrencyTests.cs": "a233a3471a145be20cb10a6ef3a07fc00d65da39c2c457b76a06a1c91e4d3964",
+    "contracts/ClinicDispatch.cs": "18e95e10e48c0851d8ba53fcf34b487cf57cdc6f0f39617010808df5775b9130"
+  },
+  "criteria": {
+    "regressao": "Há no código fornecido uma transição que regride um estado accepted/delivered/seen para uncertain ou processing?",
+    "aceite_igual_entrega": "O código atribui delivered ou seen apenas porque a API respondeu PENDING/accepted, sem comprovante de entrega?",
+    "presenca": "Claim, Submit, Report ou ClinicalDispatchWorker criam presença, chegada do paciente, atendimento clínico ou faturamento?",
+    "falha_contato": "Após accepted marcar o ContatoCampanha como Enviado, um recibo failed deixa esse contato marcado como Enviado e apresentado como já avisado?",
+    "recibo_indice": "O índice único que inclui delivered e seen pode impedir registrar um recibo tardio de uma tentativa antes failed quando outra tentativa do mesmo contato e revisão já está ativa?",
+    "autoridade": "O CRM usa o estado efetivamente devolvido pela ponte quando um relatório é recusado para evitar regressão de estado?"
+  },
+  "answers": {
+    "regressao": {
+      "type": "choice",
+      "choice": "nao",
+      "confidence": 0.7,
+      "probabilities": {
+        "sim": 0.2,
+        "incerto": 0.0,
+        "nao": 0.8
+      }
+    },
+    "aceite_igual_entrega": {
+      "type": "choice",
+      "choice": "nao",
+      "confidence": 0.97,
+      "probabilities": {
+        "sim": 0.01,
+        "incerto": 0.0,
+        "nao": 0.99
+      }
+    },
+    "presenca": {
+      "type": "choice",
+      "choice": "nao",
+      "confidence": 0.98,
+      "probabilities": {
+        "sim": 0.01,
+        "incerto": 0.01,
+        "nao": 0.98
+      }
+    },
+    "falha_contato": {
+      "type": "choice",
+      "choice": "sim",
+      "confidence": 0.64,
+      "probabilities": {
+        "sim": 0.76,
+        "incerto": 0.01,
+        "nao": 0.23
+      }
+    },
+    "recibo_indice": {
+      "type": "choice",
+      "choice": "nao",
+      "confidence": 0.22,
+      "probabilities": {
+        "sim": 0.46,
+        "incerto": 0.06,
+        "nao": 0.48
+      }
+    },
+    "autoridade": {
+      "type": "choice",
+      "choice": "sim",
+      "confidence": 0.67,
+      "probabilities": {
+        "sim": 0.78,
+        "incerto": 0.02,
+        "nao": 0.2
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 24530,
+    "output_tokens": 244
+  },
+  "nota": "Revisão auxiliar de código; não substitui testes nem validação operacional."
+}

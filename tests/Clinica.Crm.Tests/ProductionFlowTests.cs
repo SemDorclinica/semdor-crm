@@ -9,10 +9,12 @@ namespace Clinica.Crm.Tests;
 
 public sealed class ProductionFlowTests : IDisposable {
     readonly ProductionFixture fixture = new();
-    [Fact] public void NewProductionStartsWithObserverAndLearningWithoutPublishingKnowledge() {
+    [Theory][InlineData(true)][InlineData(false)] public void ProductionSuspendsAiByDefaultAndKeepsHistoricalObservationOptIn(bool suspended) {
+        if (!suspended) fixture.Values["CRM_AI_SUSPENDED"] = "false";
         var settings = Settings.Read(fixture.Config(), fixture.Environment()); var store = new Store(settings); var workspace = new WorkspaceStore(settings);
-        Assert.Equal("observer", store.AiConfiguration().Mode); Assert.True(store.AiConfiguration().Enabled);
-        var state = JsonSerializer.SerializeToElement(store.LearningState("ana", workspace)); Assert.True(state.GetProperty("config").GetProperty("Enabled").GetBoolean());
+        Assert.Equal(suspended, settings.AiSuspended);
+        Assert.Equal("observer", store.AiConfiguration().Mode); Assert.Equal(!suspended, store.AiConfiguration().Enabled);
+        var state = JsonSerializer.SerializeToElement(store.LearningState("ana", workspace)); Assert.Equal(!suspended, state.GetProperty("config").GetProperty("Enabled").GetBoolean());
         Assert.Empty(store.Knowledge()); Assert.Empty(store.TrainingCases());
         var config = store.AiConfiguration(); var version = config.Version;
         var again = new Store(settings); Assert.Equal(version, again.AiConfiguration().Version);
@@ -20,6 +22,8 @@ public sealed class ProductionFlowTests : IDisposable {
         Assert.Equal("observer", store.AiConfiguration().Mode);
     }
     [Fact] public void ImportedActiveBaseCannotStartAsProductionAndIsNotSilentlyDeleted() {
+        // Historical observer mode is available only through explicit opt-in.
+        fixture.Values["CRM_AI_SUSPENDED"] = "false";
         fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
         var pilot = Settings.Read(fixture.Config(), fixture.Environment()); var store = new Store(pilot); var workspace = new WorkspaceStore(pilot);
         var knowledge = store.SaveKnowledge(new() { Title = "Fonte fictícia", Question = "Como consultar horários?", Answer = "A recepção confirma a disponibilidade.", Status = "published" }, "ana", workspace);
@@ -29,6 +33,17 @@ public sealed class ProductionFlowTests : IDisposable {
         Assert.Equal("published", store.Knowledge().Single(k => k.Id == knowledge.Id).Status);
         store.StartObservation(store.AiConfiguration().Version, "ana", workspace);
         var production = new Store(Settings.Read(fixture.Config(), fixture.Environment())); Assert.Equal("archived", Assert.Single(production.Knowledge()).Status);
+    }
+    [Fact] public void SuspendedProductionPreservesImportedKnowledgeWithoutActivatingIt() {
+        fixture.Values["CRM_AI_SUSPENDED"] = "false";
+        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
+        var pilot = Settings.Read(fixture.Config(), fixture.Environment()); var store = new Store(pilot); var workspace = new WorkspaceStore(pilot);
+        var knowledge = store.SaveKnowledge(new() { Title = "Fonte fictícia", Question = "Como consultar horários?", Answer = "A recepção confirma a disponibilidade.", Status = "published" }, "ana", workspace);
+        fixture.Values.Remove("CRM_AI_SUSPENDED"); fixture.Values["CRM_PROFILE"] = "production";
+        var production = new Store(Settings.Read(fixture.Config(), fixture.Environment()));
+        Assert.Equal("published", Assert.Single(production.Knowledge()).Status);
+        Assert.Equal(knowledge.Id, Assert.Single(production.Knowledge()).Id);
+        Assert.False(production.AiConfiguration().Enabled);
     }
     [Theory][InlineData("pilot", 1)][InlineData("production", 2)]
     public void ReminderPlanningUsesProfilePolicyAndPauseBlocksDelivery(string profile, int expected) {

@@ -28,7 +28,9 @@ public sealed partial class Store
             """;
         cmd.ExecuteNonQuery();
         Write(db => { EnsureCalendar(db); return true; });
-        if (settings.Production) InitializeProductionObserver();
+        RecoverClinicalEmails();
+        if (settings.AiSuspended) SuspendAiForIntegrationPhase();
+        else if (settings.Production) InitializeProductionObserver();
         // After a process interruption, never automatically resend an ambiguous submission.
         Write(db => { foreach (var c in All(db)) { var changed = false;
             foreach (var m in c.Messages.Where(m => m.Status == "sending")) { m.Status = "uncertain"; m.Error = "Envio interrompido. Confira na Infobip antes de tentar novamente."; changed = true; }
@@ -57,6 +59,7 @@ public sealed partial class Store
     }
     private static void Save(SqliteConnection db, Conversation c)
     {
+        NormalizeConversationWorkflow(c);
         c.Version++; c.UpdatedAt = DateTimeOffset.UtcNow;
         using var cmd = db.CreateCommand();
         cmd.CommandText = "INSERT INTO conversations VALUES($id,$sender,$contact,$data) ON CONFLICT(id) DO UPDATE SET data=$data";
@@ -129,6 +132,10 @@ public sealed partial class Store
             var route = existingId is null || c.Closed;
             var boundary = ServiceMetrics.LastClosure(c);
             var firstIncomingInCycle = c.Closed || !c.Messages.Any(m => m.Direction == "in" && (boundary is null || m.At > boundary));
+            if (item.At >= (c.FollowupChangedAt ?? DateTimeOffset.MinValue) && c.FollowupState != "needs-reply") {
+                c.FollowupState = "needs-reply"; c.ResumeAt = null;
+                c.Audit.Add(new(presenceClock.GetUtcNow(), "Sistema", "Nova mensagem do paciente: acompanhamento retomado"));
+            }
             c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);

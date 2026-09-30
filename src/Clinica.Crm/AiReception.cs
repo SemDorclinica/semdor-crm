@@ -17,6 +17,7 @@ public sealed class AiConfig : WorkspaceItem
     public string Greeting { get; set; } = "Olá! Sou a Jade, assistente virtual da Clínica Sem Dor. Como podemos ajudar?";
     public string[] HandoffTopics { get; set; } = ["reclamação", "reembolso", "não resolveu", "não ajudou"];
     public string Model { get; set; } = "qwen3:4b";
+    public string Provider { get; set; } = "ollama";
     public string Instructions { get; set; } = "Seja acolhedor, objetivo e escreva em português brasileiro. Faça uma pergunta por vez.";
     public string HumanQueue { get; set; } = "Recepção";
     public string HandoffMessage { get; set; } = "Claro! A recepção vai continuar seu atendimento por aqui.";
@@ -43,6 +44,15 @@ public sealed class AiRun : WorkspaceItem
     public string[] SourceIds { get; set; } = [];
     public string[] SourceTitles { get; set; } = [];
     public string Model { get; set; } = "";
+    public string Provider { get; set; } = "";
+    public bool ModelCalled { get; set; }
+    public string ResponseKind { get; set; } = "answer";
+    public AiMemoryItem[] Memory { get; set; } = [];
+    public int? SimulationVersion { get; set; }
+    public string[] ToolsUsed { get; set; } = [];
+    public bool InboxSimulation { get; set; }
+    public int CachedInputTokens { get; set; }
+    public decimal? EstimatedCostUsd { get; set; }
     public string Feedback { get; set; } = "pending";
     public string FeedbackNote { get; set; } = "";
     public int InputTokens { get; set; }
@@ -56,20 +66,23 @@ public sealed class AiRun : WorkspaceItem
     public string[] CheckFailures { get; set; } = [];
     public string SendStatus { get; set; } = "not-sent";
 }
-public sealed record AiQuestion(string Question, AiChat[]? History = null);
+public sealed record AiQuestion(string Question, AiChat[]? History = null, int? SimulationVersion = null);
 public sealed record AiSuggestion(int Version);
 public sealed record AiFeedback(int Version, string Feedback, string Note);
 public sealed record AttendanceChange(int Version);
-public sealed record AiModelAnswer(string Answer, string[] SourceIds, bool Handoff);
+public sealed record AiModelAnswer(string Answer, string[] SourceIds, bool Handoff, string Kind = "answer");
 
 public sealed partial class Store
 {
     public AiConfig AiConfiguration() { using var db = Open(); return AiConfiguration(db); }
     private AiConfig AiConfiguration(SqliteConnection db) => FlowRead<AiConfig>(db, "ai-config", "main") ?? new() { Id = "main" };
     public List<AiKnowledge> Knowledge() => new WorkspaceStore(settings).List<AiKnowledge>("ai-knowledge").OrderByDescending(k => k.UpdatedAt).ToList();
-    public List<AiRun> AiRuns() {
+    public List<AiRun> AiRuns(string? actor = null) {
         using var db=Open();var jobs=FlowJobs(db);
-        return AiItems<AiRun>(db,"ai-run").OrderByDescending(r=>r.UpdatedAt).Take(100).Select(r=>{
+        var access = new AccessPolicy(new WorkspaceStore(settings), this);
+        return AiItems<AiRun>(db,"ai-run").Where(r => actor is null ||
+            (r.SimulationVersion is null || r.ActorId == actor) && (r.ConversationId is null || access.CanRead(actor, Read(db, r.ConversationId))))
+            .OrderByDescending(r=>r.UpdatedAt).Take(100).Select(r=>{
             if(r.Automatic&&!r.Handoff)r.SendStatus=jobs.FirstOrDefault(j=>j.AiRunId==r.Id)?.State??"not-sent";return r;
         }).ToList();
     }
@@ -77,16 +90,18 @@ public sealed partial class Store
     public AiConfig SaveAiConfig(AiConfig input, string actor, WorkspaceStore workspace)
     {
         workspace.RequireManager(actor);
+        if (settings.AiSuspended && input.Enabled) throw new CrmException(409, AiSuspensionNotice);
         if (settings.Production && input.Mode != "observer")
             throw new CrmException(409, "Nesta instalação a Jade observa e aprende com a recepção. O atendimento permanece humano.");
-        if (!Regex.IsMatch(input.Model ?? "", @"^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,99}$") || input.Model!.Contains("..")
+        if (input.Provider is not ("ollama" or "openai") || input.Provider == "openai" && input.Model != "gpt-6-luna"
+            || !Regex.IsMatch(input.Model ?? "", @"^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,99}$") || input.Model!.Contains("..")
             || input.Model.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase)
             || input.Instructions is null || input.Instructions.Trim().Length is < 5 or > 1500
             || !Settings.Queues.Contains(input.HumanQueue) || input.HandoffMessage is null || input.HandoffMessage.Trim().Length is < 10 or > 700
             || input.Mode is not ("observer" or "copilot" or "automatic") || input.MaxTurns is < 2 or > 30
             || input.Greeting is null || input.Greeting.Trim().Length is < 10 or > 500
             || input.HandoffTopics is null || input.HandoffTopics.Length > 20 || input.HandoffTopics.Any(t => string.IsNullOrWhiteSpace(t) || t.Length > 100))
-            throw new CrmException(400, "Confira o modelo local, as orientações, a fila e a mensagem de atendimento humano.");
+            throw new CrmException(400, "Confira o provedor, o modelo (GPT-6 Luna na OpenAI), as orientações e a fila de atendimento humano.");
         return Write(db => {
             var old = AiConfiguration(db);
             if (old.Version != input.Version) throw new CrmException(409, "A configuração de IA mudou. Atualize antes de salvar.");
@@ -127,7 +142,7 @@ public sealed partial class Store
             input.Audit.Add(new(input.UpdatedAt, actor, input.Status == "published" ? "Aprovou e publicou conteúdo para a IA" : input.Status == "archived" ? "Arquivou conteúdo" : "Salvou rascunho; indisponível para a IA"));
             FlowPut(db, "ai-knowledge", input.Id, input); return input;
     }
-    public AiRun SaveAiRun(AiRun run, AiConfig config, AiKnowledge[] sources, int? conversationVersion) => Write(db => {
+    public AiRun SaveAiRun(AiRun run, AiConfig config, AiKnowledge[] sources, int? conversationVersion, bool inboxSimulation = false) => Write(db => {
         if (AiConfiguration(db).Version != config.Version) throw new CrmException(409, "As orientações mudaram durante a geração. Gere novamente.");
         foreach (var source in sources) {
             var latest = FlowRead<AiKnowledge>(db, "ai-knowledge", source.Id);
@@ -135,11 +150,32 @@ public sealed partial class Store
         }
         if (run.Fingerprint.Length > 0 && run.Fingerprint != AiFingerprint(db, config)) throw new CrmException(409, "O treinamento mudou durante a geração. Teste novamente.");
         if (run.ConversationId is {} id) {
-            var c = Read(db, id); Check(c, conversationVersion!.Value); Owner(c, run.ActorId);
+            var c = Read(db, id); Check(c, conversationVersion!.Value);
+            if (inboxSimulation) {
+                RequireDemoInbox(c, run.ActorId);
+                if (!config.Enabled || config.Mode != "copilot" || c.Closed || c.AgentId is not null || c.AttendanceMode is "human" or "waiting-human")
+                    throw new CrmException(409, "O teste mudou ou passou para atendimento humano. Atualize a conversa.");
+                var incoming = LatestPatient(c) ?? throw new CrmException(409, "Não há mensagem de paciente para responder.");
+                if (c.Messages.Any(m => m.Direction == "out" && m.ReplyToId == incoming.Id && m.AgentId == "automation"))
+                    throw new CrmException(409, "Esta mensagem fictícia já recebeu resposta.");
+                c.Messages.Add(new() { Id = Guid.NewGuid().ToString(), Direction = "out", AgentId = "automation", Type = "TEXT", Text = run.Answer,
+                    At = DateTimeOffset.UtcNow, Status = "simulated", ReplyToId = incoming.Id });
+                c.AiSessionStartedAt ??= incoming.At;
+                run.InboxSimulation = true; run.SendStatus = "simulated";
+                if (run.Handoff) {
+                    c.AttendanceMode = "waiting-human"; c.HandoffReason = run.Reason; c.HumanRequestedAt = DateTimeOffset.UtcNow;
+                    AddAiHandoffContext(c, run.Reason);
+                }
+                c.Audit.Add(new(DateTimeOffset.UtcNow, run.ActorId, run.ModelCalled ? "Jade respondeu na simulação local; nenhuma mensagem enviada ao telefone" : "Resposta da base ou memória na simulação local; nenhuma chamada ao modelo nem envio ao telefone"));
+            } else {
+                Owner(c, run.ActorId);
+                c.Audit.Add(new(DateTimeOffset.UtcNow, run.ActorId, "Gerou sugestão de IA para revisão; nenhuma mensagem enviada"));
+            }
             if (!new AccessPolicy(new WorkspaceStore(settings), this).CanRead(run.ActorId, c)) throw new CrmException(403, "O acesso à fila mudou.");
-            c.Audit.Add(new(DateTimeOffset.UtcNow, run.ActorId, "Gerou sugestão de IA para revisão; nenhuma mensagem enviada")); Save(db, c); run.ConversationVersion = c.Version;
+            Save(db, c); run.ConversationVersion = c.Version;
         }
         run.Id = Guid.NewGuid().ToString("N"); run.Version = 1; run.UpdatedAt = DateTimeOffset.UtcNow;
+        SaveSimulation(db, run);
         FlowPut(db, "ai-run", run.Id, run); return run;
     });
     public AiRun ReviewAiRun(string id, AiFeedback input, string actor, WorkspaceStore workspace) => Write(db => {
@@ -148,7 +184,7 @@ public sealed partial class Store
             var c = Read(db, conversationId);
             if (!new AccessPolicy(workspace, this).CanRead(actor, c)) throw new CrmException(403, "Atendimento fora das suas filas.");
             if (run.ActorId != actor && !workspace.Manager(actor) && !run.Automatic) throw new CrmException(403, "Revise suas próprias sugestões.");
-            if (!run.Automatic && input.Feedback == "approved" && (c.Version != run.ConversationVersion || c.Closed || c.AgentId != actor || c.AttendanceMode == "waiting-human"))
+            if (!run.Automatic && !run.InboxSimulation && input.Feedback == "approved" && (c.Version != run.ConversationVersion || c.Closed || c.AgentId != actor || c.AttendanceMode == "waiting-human"))
                 throw new CrmException(409, "O atendimento mudou. Gere uma nova sugestão antes de aprovar.");
         } else workspace.RequireManager(actor);
         if (run.Version != input.Version) throw new CrmException(409, "A avaliação mudou. Atualize.");
@@ -221,7 +257,7 @@ public sealed partial class Store
     });
 }
 
-// The model has no sender, clinic connector or tools. The CRM controls every submission.
+// The model can read published knowledge; the CRM controls every submission.
 public sealed partial class ReceptionAi(Store store, Settings settings, IConfiguration environment, IHttpClientFactory clients)
 {
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -234,13 +270,16 @@ public sealed partial class ReceptionAi(Store store, Settings settings, IConfigu
             return new Uri(uri.ToString().TrimEnd('/') + "/");
         }
     }
-    public bool Configured => Endpoint is not null;
+    public bool Configured => ConfiguredFor(store.AiConfiguration());
+    public bool ConfiguredFor(AiConfig config) => !settings.AiSuspended && (config.Provider == "openai" ? !string.IsNullOrWhiteSpace(environment["OPENAI_API_KEY"]) : Endpoint is not null);
     private HttpClient Client() {
         var client = clients.CreateClient("ollama"); client.BaseAddress = Endpoint;
         if (environment["CRM_OLLAMA_KEY"] is { Length: > 0 } key) client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
         return client;
     }
     public async Task<object> Connection(CancellationToken ct) {
+        if (settings.AiSuspended) return new { connected = false, message = Store.AiSuspensionNotice, models = Array.Empty<string>() };
+        if (store.AiConfiguration().Provider == "openai") return await OpenAiConnection(ct);
         if (!Configured) return new { connected = false, message = settings.Demo ? "Demonstração local: simulador de conhecimento, sem modelo conectado." : "Servidor de IA ainda não configurado.", models = Array.Empty<string>() };
         try {
             using var client = Client(); using var response = await client.GetAsync("api/tags", ct); response.EnsureSuccessStatusCode();
@@ -261,13 +300,15 @@ public sealed partial class ReceptionAi(Store store, Settings settings, IConfigu
     }
     public async Task<AiRun> Generate(string actor, string question, string? conversationId, int? version, CancellationToken ct, AiChat[]? history = null) {
         var config = store.AiConfiguration();
+        AiMemoryItem[] memory = [];
         if (conversationId is {} id) {
             var c = new AccessPolicy(new WorkspaceStore(settings), store).Require(actor, id);
             if (c.Version != version || c.Closed || c.AgentId != actor || c.AttendanceMode == "waiting-human") throw new CrmException(409, "Atualize e assuma o controle humano antes de pedir uma sugestão.");
             if (!config.Enabled) throw new CrmException(409, "Sugestões de IA estão pausadas pela gestão.");
             history = AiContext(c);
+            memory = ReceptionMemory.FromConversation(c, DateTimeOffset.UtcNow);
         } else new WorkspaceStore(settings).RequireManager(actor);
-        var prepared = await Prepare(config, question, history ?? [], false, ct);
+        var prepared = await Prepare(config, question, history ?? [], false, ct, memory);
         prepared.Run.ActorId = actor; prepared.Run.ConversationId = conversationId;
         if (conversationId is not null) prepared.Run.Question = "Sugestão no atendimento";
         return store.SaveAiRun(prepared.Run, config, prepared.Sources, version);

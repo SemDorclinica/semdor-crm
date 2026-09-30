@@ -34,6 +34,11 @@ public sealed class Conversation
     public string Stage { get; set; } = "Novo contato";
     public string Priority { get; set; } = "Normal";
     public List<Note> Notes { get; set; } = [];
+    public List<ConversationTransfer> Transfers { get; set; } = [];
+    public string FollowupState { get; set; } = "needs-reply";
+    public DateTimeOffset? ResumeAt { get; set; }
+    public DateTimeOffset? FollowupChangedAt { get; set; }
+    public List<string> PinnedNoteIds { get; set; } = [];
     public DateTimeOffset? ClosedAt { get; set; }
     public string SpecialtyCode { get; set; } = "";
     public string ServiceGroup { get; set; } = "";
@@ -63,6 +68,7 @@ public sealed class Message
     public string? FileName { get; set; }
     public TemplateSelection? Template { get; set; }
     public string? TemplateCategory { get; set; }
+    public bool TemplateDocument { get; set; }
     public string? ReplyToId { get; set; }
     public InteractiveMenu? Interactive { get; set; }
     public string? ActionId { get; set; }

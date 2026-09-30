@@ -14,6 +14,7 @@ if(string.IsNullOrWhiteSpace(connection))throw new InvalidOperationException("Co
 builder.Services.AddClinica(connection);
 builder.Services.AddScoped<ClinicAgendaBridge>();
 builder.Services.AddScoped<ClinicRecallBridge>();
+builder.Services.AddScoped<ClinicSchedulingBridge>();
 builder.Logging.AddFilter("Microsoft.AspNetCore",LogLevel.Warning);
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore",LogLevel.Critical);
 var app=builder.Build();
@@ -31,4 +32,9 @@ app.MapGet("/crm/snapshot",(ClinicAgendaBridge bridge,CancellationToken ct)=>bri
 app.MapGet("/crm/recall",(ClinicRecallBridge bridge,CancellationToken ct)=>bridge.Snapshot(ct));
 app.MapPost("/crm/recall/notice",(RecallNotice input,ClinicRecallBridge bridge,CancellationToken ct)=>bridge.Notice(input,ct));
 app.MapPost("/crm/decision",(ClinicDecision input,ClinicAgendaBridge bridge,CancellationToken ct)=>bridge.Decide(input,ct));
+app.MapPost("/crm/v1/appointments/slots", (ClinicSlotQuery input, ClinicSchedulingBridge bridge, CancellationToken ct) => bridge.Slots(input, ct));
+app.MapPost("/crm/v1/appointments/reschedule", async (ClinicReschedule input, ClinicSchedulingBridge bridge, CancellationToken ct) => {
+    if (builder.Configuration["CRM_SCHEDULING_ENABLED"] != "true") return Results.Json(new { error = "Remarcação ainda não habilitada nesta integração." }, statusCode: 409);
+    return Results.Ok(await bridge.Reschedule(input, ct));
+});
 app.Run();

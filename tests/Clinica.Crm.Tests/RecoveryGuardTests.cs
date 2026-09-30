@@ -22,7 +22,7 @@ public sealed class RecoveryGuardTests : IDisposable {
     [Fact] public void AnExistingInstallationWithoutRecoveryMarkerKeepsItsNormalStartup() {
         RecoveryGuard.ValidateStartup(new() { Database = Path.Combine(dir, "crm.db") });
     }
-    [Theory][InlineData("CRM_CLINIC_URL")][InlineData("CRM_OLLAMA_URL")]
+    [Theory][InlineData("CRM_CLINIC_URL")][InlineData("CRM_OLLAMA_URL")][InlineData("OPENAI_API_KEY")]
     public void AnIsolatedRestoreCannotStartWithAClinicOrModelConnection(string key) {
         File.WriteAllText(Path.Combine(dir, RecoveryGuard.Marker), "{}");
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { [key] = "http://localhost:1234" }).Build();

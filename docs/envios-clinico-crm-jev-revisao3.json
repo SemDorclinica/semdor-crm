@@ -1,0 +1,106 @@
+{
+  "reviewed_at_utc": "2026-09-30T19:33:04.508688+00:00",
+  "model": "jev-1.13.0",
+  "source_sha256": {
+    "crm/ClinicalDispatch.cs": "9b42e333a82e40b028c0e634c479c8af2406ec33625bdf3fc7ca7ec683ba40a0",
+    "crm/RichMessaging.cs": "8ded519e24e2381b4df417ad01624ebd4645f8f70e0800d5ee3344b60bac0741",
+    "crm/Infobip.cs": "6edf556e663b9659025e730ef2b81b8a7b9a491a59c36c9bbd49a33afada90dc",
+    "crm/ClinicConnector.cs": "9ee8c192b3975ce51e274707b0eb12c750e3e0af1dfa772f520674f5af463424",
+    "clinica/ClinicDispatchBridge.cs": "392484514b7c3e72413f231fa29f7c721294ccb8d27e7eb70664bf0f2ed262d2",
+    "clinica/Program.cs": "6d80d8cd3aa6fc067a73bb742eab6a42d8efca6aa5dc9da57dd5451021876c33",
+    "clinica/EnvioPacienteCrmService.cs": "612f810e46531df10ed1193fb6da3606cc6a0e14bad4a5a51b30b10beed20684",
+    "crm/Store-startup-and-transaction.cs": "2164c522a4807ac2533e3dc8fcc87f702a0f5cabd57dcd0bd06924b5e7b3d984",
+    "crm/Store-results.cs": "4b1cf6bc43971c22a376dd1ee1aba05997fd3fd7a2b47d5368b296b376efb61e",
+    "clinica/EnvioPacienteCrm.cs": "a4b42d45565d1a165a0c0f21698d9d201f0c86a298b4fe6a24b6519b399f382c",
+    "clinica/ClinicaDbContext-dispatch-mapping.cs": "9026e541ceb84c022cb4b7d050c1972a6be4fea9e139fdcc3da4390809a5ad59",
+    "clinica/ExclusividadeEnvioCrm.cs": "a06e41623d633b60e2601bd959716c4fab0a6be42c6694bbdc5ede2fe2b9d60e",
+    "tests/ClinicDispatchConcurrencyTests.cs": "a233a3471a145be20cb10a6ef3a07fc00d65da39c2c457b76a06a1c91e4d3964",
+    "contracts/ClinicDispatch.cs": "18e95e10e48c0851d8ba53fcf34b487cf57cdc6f0f39617010808df5775b9130"
+  },
+  "criteria": {
+    "duplicidade": "Cliques repetidos, queda durante submissão e ausência de confirmação da ponte não repetem automaticamente envio ao provedor.",
+    "documento": "PDF original é preservado e vinculado ao paciente; documento cancelado ou alterado é revalidado antes do envio.",
+    "validade": "Mudanças no contato, consentimento, agenda e expiração bloqueiam envio desatualizado.",
+    "status": "Aceite, entrega e resultado incerto são diferenciados; não se cria presença ou atendimento clínico.",
+    "modelos": "Fora da janela de 24 horas somente modelos aprovados explicitamente configurados são usados, sem passar texto arbitrário em um parâmetro.",
+    "concorrencia": "Fila é persistida; consumidores diferentes não podem assumir o mesmo envio e e-mail/WhatsApp não enviam a mesma confirmação simultaneamente.",
+    "privacidade": "Ponte requer loopback e bearer; fila não envia por SMTP ou WhatsApp quando processamento está desabilitado."
+  },
+  "answers": {
+    "duplicidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.69,
+      "probabilities": {
+        "incerto": 0.02,
+        "falha": 0.19,
+        "atende": 0.79
+      }
+    },
+    "documento": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.66,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.21,
+        "atende": 0.78
+      }
+    },
+    "validade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.3,
+      "probabilities": {
+        "incerto": 0.02,
+        "falha": 0.45,
+        "atende": 0.53
+      }
+    },
+    "status": {
+      "type": "choice",
+      "choice": "falha",
+      "confidence": 0.48,
+      "probabilities": {
+        "incerto": 0.02,
+        "falha": 0.66,
+        "atende": 0.32
+      }
+    },
+    "modelos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.79,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.13,
+        "atende": 0.86
+      }
+    },
+    "concorrencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.58,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.27,
+        "atende": 0.72
+      }
+    },
+    "privacidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.66,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.22,
+        "atende": 0.77
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 24918,
+    "output_tokens": 286
+  },
+  "nota": "Revisão auxiliar de código; não substitui testes nem validação operacional."
+}

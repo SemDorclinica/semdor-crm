@@ -21,6 +21,8 @@ builder.Services.AddSingleton<Store>();
 builder.Services.AddSingleton<WorkspaceStore>();
 builder.Services.AddSingleton<AccessPolicy>();
 builder.Services.AddSingleton<PatientContext>();
+builder.Services.AddSingleton<ClinicScheduling>();
+builder.Services.AddSingleton<ClinicBooking>();
 builder.Services.AddSingleton<QualityAudit>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddSingleton<ReceptionSessions>();
@@ -31,8 +33,12 @@ builder.Services.AddSingleton<AiReceptionWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AiReceptionWorker>());
 builder.Services.AddHttpClient("ollama", c => { c.Timeout = TimeSpan.FromSeconds(45); c.MaxResponseContentBufferSize = 1_048_576; })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("openai", c => { c.Timeout = TimeSpan.FromSeconds(45); c.MaxResponseContentBufferSize = 1_048_576; })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<ClinicalDispatchWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicalDispatchWorker>());
 builder.Services.AddSingleton<ClinicFlowWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicFlowWorker>());
 builder.Services.AddSingleton<ReceptionFlowWorker>();
@@ -125,7 +131,7 @@ app.MapGet("/health/ready", (OperationalHealth health) => health.Ready()
     ? Results.Ok(new { status = "ready" }) : Results.Json(new { status = "unavailable" }, statusCode: 503));
 // Static-file updates appear locally without compiling or deploying the app.
 if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
-    new { version = string.Join('-', new[] { "index.html", "style.css", "app.js", "reception-presence.js" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
+    new { version = string.Join('-', new[] { "index.html", "style.css", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
 app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
 {
     demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled,
@@ -149,6 +155,7 @@ app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf
     await ctx.SignInAsync(new ClaimsPrincipal(identity)); return Results.Ok();
 }).RequireRateLimiting("login");
 var api = app.MapGroup("/api").RequireAuthorization();
+api.MapConversationWorkflow();
 api.AddEndpointFilter(async (context, next) =>
 {
     // Antiforgery can read multipart data, so raise this bound before validation.
@@ -173,7 +180,7 @@ api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
 api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
     sessions.Touch(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
-    c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
+    c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
     messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.FileName ?? last.Type) : "Nova conversa" }; }); });
@@ -219,7 +226,7 @@ app.MapMethods("/media-delivery/{id}/{token}", ["GET", "HEAD"], (string id, stri
 api.MapGet("/conversations/{id}", (string id, Store store) => store.Get(id));
 api.MapGet("/ai", (HttpContext ctx, WorkspaceStore workspace, Store store, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    return new { config = store.AiConfiguration(), knowledge = store.Knowledge(), training = store.TrainingCases(), learning = store.LearningState(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace), readiness = store.AiReadiness(), fingerprint = store.AiFingerprint(store.AiConfiguration()), runs = store.AiRuns(), configured = ai.Configured, demo = settings.Demo };
+    return new { suspended = settings.AiSuspended, suspensionNotice = settings.AiSuspended ? Store.AiSuspensionNotice : null, config = store.AiConfiguration(), knowledge = store.Knowledge(), training = store.TrainingCases(), learning = store.LearningState(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace), readiness = store.AiReadiness(), fingerprint = store.AiFingerprint(store.AiConfiguration()), runs = store.AiRuns(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!), openAiUsage = store.OpenAiUsage(), configured = ai.Configured, demo = settings.Demo };
 });
 api.MapPost("/ai/learning/config", (AiLearningConfig input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveLearningConfig(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/ai/observe", (AttendanceChange input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.StartObservation(input.Version, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
@@ -227,27 +234,32 @@ api.MapPost("/ai/learning/{id}/review", (string id, AiLearningReview input, Http
 api.MapPost("/ai/learning/{id}/dismiss", (string id, AttendanceChange input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.DismissLearning(id, input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/ai/config", (AiConfig input, HttpContext ctx, WorkspaceStore workspace, Store store, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    if (input.Enabled && input.Mode != "observer" && !settings.Demo && !ai.Configured) throw new CrmException(409, "Configure o servidor de IA antes de habilitar sugestões.");
+    if (input.Enabled && input.Mode != "observer" && !settings.Demo && !ai.ConfiguredFor(input)) throw new CrmException(409, "Configure o servidor de IA antes de habilitar sugestões.");
     return store.SaveAiConfig(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace);
 });
 api.MapPost("/ai/knowledge", (AiKnowledge input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveKnowledge(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/ai/connection", async (HttpContext ctx, WorkspaceStore workspace, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return await ai.Connection(ctx.RequestAborted);
 });
-api.MapPost("/ai/test", async (AiQuestion input, HttpContext ctx, ReceptionAi ai) => await ai.Generate(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Question, null, null, ctx.RequestAborted, input.History));
+api.MapGet("/ai/simulation", (HttpContext ctx, Store store) => store.Simulation(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
+api.MapPost("/ai/simulation/reset", (AttendanceChange input, HttpContext ctx, Store store) => store.ResetSimulation(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Version));
+api.MapPost("/ai/test", async (AiQuestion input, HttpContext ctx, ReceptionAi ai) => await ai.Simulate(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
 api.MapPost("/ai/training", (AiTrainingCase input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.SaveTraining(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/ai/training/{trainingId}/test", async (string trainingId, HttpContext ctx, ReceptionAi ai) => await ai.TestTraining(trainingId, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, ctx.RequestAborted));
 api.MapPost("/ai/runs/{runId}/feedback", (string runId, AiFeedback input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.ReviewAiRun(runId, input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/conversations/{id}/human", (string id, AttendanceChange input, HttpContext ctx, Store store) => store.TakeHuman(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Version));
 api.MapPost("/conversations/{id}/return-to-ai", (string id, AttendanceChange input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.ReturnToAi(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Version, workspace));
 api.MapGet("/conversations/{id}/ai-history", (string id, Store store) => store.AiRuns().Where(r => r.ConversationId == id));
-api.MapPost("/demo/ai-message", (AiQuestion input, HttpContext ctx, Store store, WorkspaceStore workspace) => {
+api.MapPost("/demo/ai-message", async (AiQuestion input, HttpContext ctx, Store store, WorkspaceStore workspace, ReceptionAi ai) => {
     if (!settings.Demo) return Results.NotFound(); workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     if (string.IsNullOrWhiteSpace(input.Question) || input.Question.Length > 2000) throw new CrmException(400, "Escreva uma mensagem fictícia.");
-    const string contact = "5511999990888"; var sender = settings.Inboxes[0].Sender;
+    const string contact = Store.DemoAiContact; var sender = settings.Inboxes[0].Sender;
     store.Receive([new Incoming(Guid.NewGuid().ToString(), sender, contact, "Paciente · teste da IA", input.Question, "TEXT", DateTimeOffset.UtcNow)]);
-    return Results.Ok(store.List().Single(c => c.Contact == contact && c.Sender == sender));
+    var conversation = store.List().Single(c => c.Contact == contact && c.Sender == sender);
+    return Results.Ok(await ai.DemoInboxReply(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, conversation.Id, ctx.RequestAborted));
 });
+api.MapPost("/demo/ai-reply/{id}", async (string id, HttpContext ctx, ReceptionAi ai) =>
+    await ai.DemoInboxReply(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, id, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/ai-suggestion", async (string id, AiSuggestion input, HttpContext ctx, Store store, ReceptionAi ai) => {
     var c = store.Get(id); var message = c.Messages.LastOrDefault(m => m.Direction == "in");
     if (message is null || message.Type != "TEXT") throw new CrmException(409, "Selecione um atendimento com uma pergunta por texto. Áudios ainda precisam de transcrição pela equipe.");
@@ -275,7 +287,7 @@ api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker wo
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     var hours = manager ? store.Hours() : null;
     var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
-    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), assistantMode=store.AiConfiguration().Mode,
+    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), assistantMode=store.AiConfiguration().Mode, assistantSuspended=settings.AiSuspended,
         appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).Select(ReceptionAppointment.From).ToArray(), config=manager?store.FlowConfig():null,
         receptionHours=hours is null?null:new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)},
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
@@ -284,6 +296,19 @@ api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store stor
 api.MapPost("/clinic/reception-preset", (AttendanceChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.ReceptionPreset(input.Version,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/conversations/{id}/clinic-context", (string id,int? patientId,HttpContext ctx,PatientContext context) =>
     context.Get(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,id,DateTimeOffset.UtcNow,patientId));
+api.MapGet("/conversations/{id}/scheduling", (string id, Store store, ClinicScheduling scheduling) => new { enabled = scheduling.Enabled, items = store.SchedulingHistory(id) });
+api.MapGet("/conversations/{id}/booking", (string id, HttpContext ctx, ClinicBooking booking) => booking.History(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
+api.MapGet("/conversations/{id}/booking/catalog", (string id, HttpContext ctx, ClinicBooking booking) => booking.Catalog(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/booking/calendar", (string id, Clinica.Crm.Contracts.BookingCalendarQuery input, HttpContext ctx, ClinicBooking booking) => booking.Calendar(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/booking/slots", (string id, BookingSearchRequest input, HttpContext ctx, ClinicBooking booking) => booking.Search(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/booking/hold", (string id, BookingHoldRequest input, HttpContext ctx, ClinicBooking booking) => booking.Hold(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/booking/{operation}", (string id, string operation, BookingOperationRequest input, HttpContext ctx, ClinicBooking booking) => booking.Operate(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, operation, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/scheduling/slots", async (string id, SlotRequest input, HttpContext ctx, ClinicScheduling scheduling) =>
+    await scheduling.Slots(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/scheduling/reschedule", async (string id, RescheduleRequest input, HttpContext ctx, ClinicScheduling scheduling) =>
+    await scheduling.Reschedule(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
+api.MapGet("/conversations/{id}/scheduling/{offerId}/draft", async (string id, string offerId, HttpContext ctx, ClinicScheduling scheduling) =>
+    await scheduling.Draft(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, offerId, ctx.RequestAborted));
 api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClinicConnector clinic,ClinicFlowWorker worker)=>{
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     return Results.Ok(new {configured=clinic.Configured,worker.RecallStatus,worker.LastRecallSync,config=store.RecallConfig(),preview=store.RecallPreview(DateTimeOffset.UtcNow),
@@ -298,11 +323,16 @@ api.MapGet("/operations/health", (HttpContext ctx, WorkspaceStore workspace, Ope
 api.MapPost("/operations/rates",(UsageRates input,HttpContext ctx,WorkspaceStore workspace,Store store)=>store.SaveRates(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/operations/reschedule/{id}",(string id,ResolveRequest input,HttpContext ctx,WorkspaceStore workspace,Store store)=>{store.ResolveReschedule(id,input.Note,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace);return Results.Ok();});
 api.MapPost("/clinic/jobs/{id}/retry",(string id,HttpContext ctx,Store store,WorkspaceStore workspace)=>{store.RetryDecision(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace);return Results.Ok();});
+api.MapGet("/clinical-dispatches", (HttpContext ctx, Store store, AccessPolicy access, WorkspaceStore workspace, ClinicalDispatchWorker worker) => {
+    var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    var visible = access.Conversations(actor).Select(c => c.Id).ToHashSet();
+    return new { enabled = worker.Enabled, status = worker.Status, items = store.ClinicalDispatches().Where(x => workspace.Manager(actor) || x.ConversationId is not null && visible.Contains(x.ConversationId)).Take(200) };
+});
 api.MapPost("/clinic/sync",async(HttpContext ctx,WorkspaceStore workspace,ClinicFlowWorker worker)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);await worker.Sync(ctx.RequestAborted);return Results.Ok();});
 api.MapPost("/conversations/{id}/specialty",(string id,SpecialtyChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SetSpecialty(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input.Version,input.Code,workspace));
 api.MapPost("/tasks", (CrmTask input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().TaskWrite(actor,input);return workspace.SaveTask(input,actor,store);});
 api.MapPost("/quick-replies", (QuickReply input, HttpContext ctx, WorkspaceStore workspace) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;workspace.RequireManager(actor);return workspace.SaveQuickReply(input,actor);});
-api.MapPost("/conversations/{id}/{action:regex(^(claim|transfer|reopen)$)}", (string id, string action, Change change, HttpContext ctx, Store store) => store.Change(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, action, change));
+api.MapPost("/conversations/{id}/{action:regex(^(claim|transfer|reopen)$)}", (string id, string action, Change change, HttpContext ctx, Store store) => action == "transfer" ? store.RequestTransfer(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, new(change.Version, Guid.NewGuid().ToString(), change.AgentId, change.Queue ?? "", change.Note)) : store.Change(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, action, change));
 api.MapPost("/conversations/{id}/reassign", (string id, Change change, HttpContext ctx, Store store) => store.Reassign(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, change));
 api.MapPost("/conversations/{id}/close", (string id, ServiceClose input, HttpContext ctx, Store store) => store.CloseService(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input));
 api.MapPost("/conversations/{id}/reply", async (string id, Reply reply, HttpContext ctx, Store store, IMessageSender sender, RichMessaging rich, MediaStore media) =>

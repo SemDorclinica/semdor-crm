@@ -74,6 +74,9 @@ public sealed class ReceptionSessions(Settings settings, TimeProvider? time = nu
     });
     public void ResetPresence() => Write(db => {
         var now = clock.GetUtcNow();
+        using (var views = db.CreateCommand()) {
+            views.CommandText = "DELETE FROM workspace WHERE kind='conversation-view'"; views.ExecuteNonQuery();
+        }
         foreach (var session in ReadAll(db)) {
             if (session.ExpiresAt <= now) Delete(db, session.Id);
             else if (session.SeenAt is not null) Put(db, session with { SeenAt = null });

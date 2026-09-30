@@ -62,7 +62,7 @@ test('multipart API requests retain CSRF and let the browser create the boundary
 test('unauthorized current session stops presence before exposing the login screen',async()=>{
  const elements=new Map(),cleared=[],tools={hidden:false};const c={session:{agentId:'ana',csrf:'synthetic'},FormData,
   fetch:async url=>url==='/api/session'?{json:async()=>({agentId:null,csrf:'fresh'})}:{ok:false,status:401,json:async()=>({error:'Sessão encerrada'})},
-  presence:{stop:()=>cleared.push('presence')},cancelMediaWork:()=>cleared.push('media'),navigation:{cancel:()=>cleared.push('navigation')},
+  conversationWorkflow:{reset:()=>cleared.push('conversation-workflow')},presence:{stop:()=>cleared.push('presence')},cancelMediaWork:()=>cleared.push('media'),navigation:{cancel:()=>cleared.push('navigation')},
   clearAi(){},clearQuality(){},clearClinic(){},current:{id:'synthetic'},drafts:new Map([['one','draft']]),pending:new Map(),richDrafts:new Map(),readCounts:new Map(),
   notificationReady:true,recallData:{},operationsData:{},recallDirty:false,usageDirty:false,recallVersion:1,usageVersion:1,
   $:id=>{if(!elements.has(id))elements.set(id,{hidden:false});return elements.get(id);},document:{querySelector:()=>tools,querySelectorAll:()=>[]}};

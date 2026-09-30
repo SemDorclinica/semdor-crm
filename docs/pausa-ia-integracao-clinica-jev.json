@@ -1,0 +1,91 @@
+{
+  "model": "jev-1.13.0",
+  "source_sha256": {
+    "crm/AiSuspension.cs": "cba52a59885ad67a9580198cbb09df5c58e3e3a1c854b895b757567f227fa859",
+    "crm/Settings.cs": "ff2b978d98b4b6f01b4079417b120bdb96cce4bc9bec5b01eef873e898275280",
+    "crm/AiLearning.cs": "09beeae09838801972e54558bee6f9efc09d3786dfdc8437a511d7b5952a44f5",
+    "crm/AiTraining.cs": "cdeb64e79597b7962e1385c340db35439d255dc8a4bb9ef5030b3bc7772acb90",
+    "crm/AiReception.cs": "bc3041a9880094497dfb7fcc1457750bf16e4d307d02ec4135846e7599c4b1d6",
+    "crm/Store.cs": "b15125318126e45823388e15a73b2db33d2f708fb616e5971134690fb92ed2fe",
+    "crm/AiAutomation.cs": "d80ecd2d38dbfe782c1a0ef206b57a976417dc4fd7e9b78a845035544a79aa23",
+    "clinica/ClinicAgendaBridge.cs": "6ecd085e9033ce9ffa2de299bee7bb973a2e8d9f0fd3e8a71664e77cd392399b",
+    "clinica/ClinicSchedulingBridge.cs": "52e3dd75bf3929d0d978fa53c6ab06ffdd53b715bb327962e8b4ae13ae82a687",
+    "clinica/Program.cs": "77566c30ed681fb849a7e1158a372dd279b371b4d4e68425480455390a1336a1",
+    "clinica/Clinica.Crm.Bridge.csproj": "f2b6b3604b204d9b3b4625fbc72fdaf6a1f0ff76f10dde0fd519c73f14420f25"
+  },
+  "criteria": {
+    "pausa": "Com AiSuspended=true, inicialização desativa IA e coleta sem apagar base e mensagens; reativação de configuração e início de observação são recusados.",
+    "agenda": "A ponte canônica referencia Clinica.Infrastructure do repositório Clínico, e a API de agenda mantém compatibilidade com o CRM existente.",
+    "confirmacao": "Confirmar pelo WhatsApp registra intenção de comparecer sem gerar presença, atendimento ou faturamento.",
+    "idempotencia": "Confirmação/cancelamento exigem revisão e telefone corretos; repetição do mesmo comando não repete efeitos, e reutilizar ID com outro conteúdo é recusado.",
+    "remarcacao": "Remarcação exige habilitação explícita no servidor, reconfere conflitos e preserva recibo idempotente em transação.",
+    "privacidade": "Ponte exige chamada por loopback e credencial em comparação de tempo constante; endpoints não criam nem migram banco clínico."
+  },
+  "answers": {
+    "pausa": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.72,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.18,
+        "atende": 0.81
+      }
+    },
+    "agenda": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.41,
+      "probabilities": {
+        "incerto": 0.09,
+        "falha": 0.3,
+        "atende": 0.61
+      }
+    },
+    "confirmacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.04,
+        "atende": 0.95
+      }
+    },
+    "idempotencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.59,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.26,
+        "atende": 0.73
+      }
+    },
+    "remarcacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.93,
+        "falha": 0.07
+      }
+    },
+    "privacidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.85,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.09,
+        "atende": 0.9
+      }
+    }
+  },
+  "usage": {
+    "input_tokens": 21074,
+    "output_tokens": 248
+  },
+  "nota": "Revisão auxiliar de código; não substitui testes nem validação operacional."
+}

@@ -73,6 +73,7 @@ public sealed class InfobipSender(Settings settings, HttpClient client) : IMessa
         if (m.Template is { } template)
         {
             var data=new Dictionary<string,object>{["body"]=new{placeholders=template.Parameters}};
+            if(m.TemplateDocument) data["header"] = new { type = "DOCUMENT", mediaUrl = m.MediaUrl, filename = m.FileName };
             if(template.ButtonPayloads is {Length:>0})data["buttons"]=template.ButtonPayloads.Select(p=>new{type="QUICK_REPLY",parameter=p}).ToArray();
             payload["content"] = new { templateName = template.Name, language = template.Language, templateData = data };
         }

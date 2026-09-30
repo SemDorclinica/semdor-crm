@@ -77,23 +77,25 @@ public sealed class ProductionHttpTests : IDisposable {
         using var response = await client.GetAsync("https://attacker.example/api/session");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode); Assert.DoesNotContain("csrf", await response.Content.ReadAsStringAsync());
     }
-    [Fact] public async Task ReceptionRepliesToDifferentPatientsAndJadeOnlyCollectsReviewableLearning() {
+    [Theory][InlineData(true)][InlineData(false)] public async Task ReceptionWorksWithAiSuspendedAndHistoricalObservationOptIn(bool suspended) {
+        fixture.Values["CRM_AI_SUSPENDED"] = suspended ? "true" : "false";
         fixture.Values["CRM_SEND_ENABLED"] = "true";
         using var client = Client(); await Login(client);
         var store = Factory().Services.GetRequiredService<Store>(); var workspace = Factory().Services.GetRequiredService<WorkspaceStore>();
         Assert.Equal("observer", store.AiConfiguration().Mode); Assert.Empty(store.Knowledge()); Assert.Empty(store.TrainingCases());
         foreach (var contact in new[] { "5511999990001", "5511999990002" }) {
-            store.Receive([new("synthetic-" + contact, "5511000000001", contact, "Pessoa fictícia", "Como consultar horários?", "TEXT", DateTimeOffset.UtcNow)]);
+            store.Receive([new("synthetic-" + contact, "5511000000001", contact, "Pessoa fictÃ­cia", "Como consultar horÃ¡rios?", "TEXT", DateTimeOffset.UtcNow)]);
             var c = store.List().Single(c => c.Contact == contact);
             using var claim = await client.PostAsJsonAsync($"/api/conversations/{c.Id}/claim", new Change(c.Version, null, null)); claim.EnsureSuccessStatusCode();
-            c = store.Get(c.Id); var reply = new Reply(c.Version, Guid.NewGuid().ToString(), "A recepção consulta os horários e confirma com você.");
+            c = store.Get(c.Id); var reply = new Reply(c.Version, Guid.NewGuid().ToString(), "A recepÃ§Ã£o consulta os horÃ¡rios e confirma com vocÃª.");
             using var sent = await client.PostAsJsonAsync($"/api/conversations/{c.Id}/reply", reply); sent.EnsureSuccessStatusCode();
             using var duplicate = await client.PostAsJsonAsync($"/api/conversations/{c.Id}/reply", reply); duplicate.EnsureSuccessStatusCode();
         }
         Assert.Equal(2, sender.Contacts.Count); Assert.Equal(2, sender.Contacts.Distinct().Count()); Assert.Empty(store.AiJobs()); Assert.Empty(store.AiRuns());
         var state = JsonSerializer.SerializeToElement(store.LearningState("ana", workspace));
-        var candidate = Assert.Single(state.GetProperty("candidates").EnumerateArray()); Assert.Equal(2, candidate.GetProperty("Occurrences").GetInt32());
-        Assert.Equal("pending", candidate.GetProperty("Status").GetString()); Assert.Empty(store.Knowledge());
+        if (suspended) { Assert.Empty(state.GetProperty("candidates").EnumerateArray()); Assert.False(store.AiConfiguration().Enabled); }
+        else { var candidate = Assert.Single(state.GetProperty("candidates").EnumerateArray()); Assert.Equal(2, candidate.GetProperty("Occurrences").GetInt32()); Assert.Equal("pending", candidate.GetProperty("Status").GetString()); }
+        Assert.Empty(store.Knowledge());
         var config = store.AiConfiguration(); config.Mode = "copilot";
         using var switchMode = await client.PostAsJsonAsync("/api/ai/config", config); Assert.Equal(HttpStatusCode.Conflict, switchMode.StatusCode);
         Assert.Equal("observer", store.AiConfiguration().Mode);
@@ -101,9 +103,9 @@ public sealed class ProductionHttpTests : IDisposable {
     [Fact] public async Task PausedProductionCannotSendEvenWithAValidPatient() {
         using var client = Client(); await Login(client);
         var store = Factory().Services.GetRequiredService<Store>();
-        store.Receive([new("synthetic-paused", "5511000000001", "5511999990002", "Pessoa fictícia", "Como consultar horários?", "TEXT", DateTimeOffset.UtcNow)]);
+        store.Receive([new("synthetic-paused", "5511000000001", "5511999990002", "Pessoa fictÃ­cia", "Como consultar horÃ¡rios?", "TEXT", DateTimeOffset.UtcNow)]);
         var c = store.List().Single(); c = store.TakeHuman(c.Id, "ana", c.Version);
-        using var reply = await client.PostAsJsonAsync($"/api/conversations/{c.Id}/reply", new Reply(c.Version, Guid.NewGuid().ToString(), "A recepção confirma a disponibilidade."));
+        using var reply = await client.PostAsJsonAsync($"/api/conversations/{c.Id}/reply", new Reply(c.Version, Guid.NewGuid().ToString(), "A recepÃ§Ã£o confirma a disponibilidade."));
         Assert.Equal(HttpStatusCode.Conflict, reply.StatusCode); Assert.Empty(sender.Contacts);
         Assert.DoesNotContain(store.Get(c.Id).Messages, m => m.Direction == "out");
     }

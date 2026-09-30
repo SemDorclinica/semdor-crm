@@ -5,6 +5,7 @@ namespace Clinica.Crm;
 public sealed class Settings
 {
     public bool Demo { get; init; }
+    public bool AiSuspended { get; init; }
     public bool Production { get; init; }
     public bool SendEnabled { get; init; }
     public string Database { get; init; } = "";
@@ -69,7 +70,7 @@ public sealed class Settings
         if (!demo && (Get("INFOBIP_API_KEY").Length < 10 || Get("CRM_WEBHOOK_PASSWORD").Length < 24
             || !production && string.IsNullOrWhiteSpace(Get("INFOBIP_TEST_RECIPIENT"))))
             throw new InvalidOperationException("Configure a chave e a senha de webhook; o piloto também exige destinatário de teste.");
-        return new Settings { Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
+        return new Settings { AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = Get("INFOBIP_TEST_RECIPIENT"), WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes };
