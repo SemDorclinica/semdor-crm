@@ -8,27 +8,27 @@ public sealed partial class Store {
         workspace.RequireManager(actor); var config = FlowConfig();
         if (config.Version != version) throw new CrmException(409, "O fluxo mudou. Atualize a tela.");
         config.MenuEnabled = true; config.InteractiveMenuEnabled = true; config.AlwaysUseList = true;
-        config.Greeting = "Olá! Seja bem-vindo(a)! Para direcionar seu atendimento, escolha uma opção abaixo.";
+        var previous = config.Options.Concat(config.Submenus.SelectMany(page => page.Options))
+            .Where(option => option.SubmenuId is null).ToArray();
+        config.Greeting = "Olá! Seja bem-vindo(a) à Clínica SemDor! Para direcionar seu atendimento, escolha a especialidade ou serviço abaixo.";
         config.Options = [
-            new("1", "Clínica Sem Dor", "Recepção", null, "", SubmenuId: "semdor", Description: "Tratamento para dor, acupuntura, bloqueios e infiltrações."),
-            new("2", "Clínica Mater Yang", "Recepção", null, "", SubmenuId: "mater-yang", Description: "Infertilidade e suplementação para gestação."),
-            new("3", "Outras Especialidades", "Recepção", null, "", SubmenuId: "especialidades", Description: "Endocrinologia, psiquiatria, geriatria e ginecologia.")
+            Option("1", "Tratamento para Dor", "ClinicaDaDor"),
+            Option("2", "Acupuntura", "Acupuntura"),
+            Option("3", "Bloqueios", "ClinicaDaDor"),
+            Option("4", "Infiltrações", "ClinicaDaDor"),
+            Option("5", "Endocrinologia", "Endocrinologia"),
+            Option("6", "Psiquiatria", "Psiquiatria"),
+            Option("7", "Geriatria", "Geriatria"),
+            Option("8", "Ginecologia", "Ginecologia"),
+            Option("9", "Outros", "")
         ];
-        config.Submenus = [
-            new("semdor", "Clínica Sem Dor", "Clínica Sem Dor\nEscolha o atendimento:", [
-                new("1", "Tratamento para Dor", "Recepção", null, Code("ClinicaDaDor")),
-                new("2", "Acupuntura", "Recepção", null, Code("Acupuntura")),
-                new("3", "Bloqueios", "Recepção", null, Code("ClinicaDaDor")),
-                new("4", "Infiltrações", "Recepção", null, Code("ClinicaDaDor")),
-                new("5", "Outros", "Recepção", null, "")]),
-            new("mater-yang", "Clínica Mater Yang", "Clínica Mater Yang\nEscolha o atendimento:", [
-                new("1", "Infertilidade", "Recepção", null, ""), new("2", "Suplementação", "Recepção", null, "", Description: "Para gestação"), new("3", "Outros", "Recepção", null, "")]),
-            new("especialidades", "Outras Especialidades", "Escolha a especialidade:", [
-                new("1", "Endocrinologia", "Recepção", null, Code("Endocrinologia")), new("2", "Psiquiatria", "Recepção", null, Code("Psiquiatria")),
-                new("3", "Geriatria", "Recepção", null, Code("Geriatria")), new("4", "Ginecologia", "Recepção", null, Code("Ginecologia")), new("5", "Outros", "Recepção", null, "")])
-        ];
+        config.Submenus = [];
         return SaveFlow(config, actor, workspace);
-        string Code(string code) => Specialties().Any(s => s.Active && s.Code == code) ? code : "";
+        MenuOption Option(string key, string label, string code) {
+            var old = previous.FirstOrDefault(option => NormalizeReceptionText(option.Label) == NormalizeReceptionText(label));
+            var specialty = Specialties().Any(s => s.Active && s.Code == code) ? code : "";
+            return new(key, label, old?.Queue ?? "Recepção", old?.AgentId, specialty);
+        }
     }
     void ValidateReceptionMenu(ClinicFlowConfig config) {
         if (config.Submenus is null || config.Submenus.Length > 8 || config.Submenus.Any(p => p is null ||
@@ -104,6 +104,7 @@ public sealed partial class Store {
                 if (pending.PageId == "root") c.ServiceGroup = option.Label;
                 ShowReceptionMenu(db, c, config, nextPage); return true;
             }
+            if (pending.PageId == "root" && config.Submenus.Length == 0) c.ServiceGroup = "Clínica SemDor";
             c.Queue = option.Queue; c.AgentId = null; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label; c.Menu = null;
             c.AttendanceMode = "waiting-human"; c.HandoffReason = "Especialidade escolhida pelo paciente";
             StartHumanWait(db,c,DateTimeOffset.UtcNow,true);

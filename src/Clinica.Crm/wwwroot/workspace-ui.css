@@ -228,6 +228,7 @@ td, .recall-preview td { font-size: 13px; color: #54647b; }
 .planned-channel .channel-badge { background: #eef0f6!important; color: #7b83a2!important; }
 .planned-channel small { color: #66758b; font-size: 11px; }
 .connection-card p { color: #66758b; font-size: 12px; }
+.flow-clinic-note { margin: 12px 0; padding: 10px 12px; background: #edf2ff; border-radius: 7px; color: #45628d; font-size: 12px; line-height: 1.6; }
 .booking-panel { top: calc(var(--workspace-header) + 8px); }
 body:has(#navigation[hidden]) { --workspace-header: 72px; }
 body:has(#navigation[hidden]) .app-header { grid-template-rows: 72px; }

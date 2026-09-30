@@ -1,24 +1,35 @@
-# Recepção por especialidade em um único WhatsApp
+# Recepção da SemDor por especialidade em um único WhatsApp
 
-O fluxo reproduz as categorias das imagens fornecidas: Clínica Sem Dor,
-Clínica Mater Yang e Outras Especialidades. Sem Dor abre Tratamento para Dor,
-Acupuntura, Bloqueios, Infiltrações e Outros. Mater Yang oferece Infertilidade,
-Suplementação e Outros, derivados da descrição fornecida. Essas categorias
-não criam informação clínica nem garantem um serviço ou agenda. Outras
-Especialidades abre Endocrinologia, Psiquiatria, Geriatria, Ginecologia e Outros.
-Cada etapa permite voltar ao início ou pedir HUMANO.
+O fluxo atende uma única clínica, a **SemDor**. O paciente recebe a saudação
+e escolhe diretamente Tratamento para Dor, Acupuntura, Bloqueios, Infiltrações,
+Endocrinologia, Psiquiatria, Geriatria, Ginecologia ou Outros. Não há uma etapa
+de escolha de clínica, Mater Yang ou um agrupamento de Outras Especialidades.
+O paciente também pode escrever HUMANO para falar com a recepção.
 
-A escolha preserva a pergunta original, registra clínica, assunto e especialidade
-disponível no catálogo, e deixa o atendimento sem responsável na recepção.
+A escolha preserva a pergunta original, registra SemDor, assunto e especialidade
+disponível no catálogo, e encaminha à fila e à atendente configuradas para a opção.
+Sem responsável configurado ou elegível, o atendimento aguarda na fila.
 Bloqueios e infiltrações usam o assunto para distinguir atendimentos; não
 criam automaticamente uma especialidade médica ou procedimento na agenda.
-As secretárias filtram por clínica e especialidade e escolhem um atendimento.
+As secretárias filtram por especialidade ou serviço e escolhem um atendimento.
 A disputa por uma mesma conversa tem um único vencedor. O remetente WhatsApp
 e o histórico permanecem durante a transferência.
 
 `POST /api/clinic/reception-preset` aplica o fluxo pela gestão, com versão atual.
-Em Configurações / Atendimento e agenda, o editor permite alterar as mensagens e destinos dos submenus.
-Salvar a etapa inicial não apaga as etapas seguintes.
+Em Configurações / Atendimento e agenda, **Menu de especialidades SemDor**
+aplica o modelo direto de nove opções. Destinos existentes com o mesmo nome
+de serviço são preservados; as opções novas usam Recepção sem atendente
+definida. O editor permite revisar mensagem, fila, atendente e especialidade
+de cada opção. Aplicar o modelo remove os agrupamentos anteriores; conversas
+em andamento preservam seu histórico. A configuração da clínica real deve
+ser aplicada e conferida separadamente da demonstração local.
+
+O ajuste do menu único foi verificado com 587 testes do CRM e 133 testes
+JavaScript aprovados. Os testes percorrem as nove escolhas, preservação da
+pergunta original, webhook duplicado e destinos já configurados. A captura
+abaixo mostra a configuração aplicada somente à demonstração local.
+
+![Menu único de especialidades SemDor](ui/menu-especialidades-semdor.png)
 
 Links diretos e os botões voltar/avançar acompanham a tela selecionada.
 Rascunhos de resposta e nota ficam separados por conversa, apenas na memória
