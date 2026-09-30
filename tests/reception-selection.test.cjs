@@ -1,0 +1,73 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const WorkspaceTools=require('../src/Clinica.Crm/wwwroot/workspace-tools.js');
+const code=fs.readFileSync('src/Clinica.Crm/wwwroot/app.js','utf8');
+const functionCode=code.slice(code.indexOf('function inboxSelection()'),code.indexOf('function renderRows()'));
+const responseCode=code.slice(code.indexOf('function serviceResponseMatches('),code.indexOf('\nfunction ',code.indexOf('function serviceResponseMatches(')));
+const filterCode=code.slice(code.indexOf('function renderWorkspaceFilters()'),code.indexOf('\nlet workspaceSearchResults'));
+const clickCode=code.split('\n').find(line=>line.startsWith("on('nextWaiting','click'"));
+const now=Date.now();
+const record=(id,other={})=>({id,contact:'5511999990001',name:'João · exemplo',tags:['Recepção'],
+ queue:'Recepção',sender:'único',serviceGroup:'Clínica Sem Dor',receptionTopic:'Acupuntura',specialtyCode:'acu',
+ priority:'Normal',unread:1,attendanceMode:'waiting-human',lastIncoming:new Date(now-60000).toISOString(),
+ updatedAt:new Date(now-60000).toISOString(),...other});
+function harness(conversations){
+ const elements=Object.fromEntries(['search','queueFilter','inboxFilter','serviceGroupFilter','specialtyFilter','priorityFilter','responseFilter','sortConversations'].map(id=>[id,{value:'',selectedOptions:[{textContent:id}]}]));
+ Object.assign(elements,{onlyUnread:{checked:false},activeInboxFilters:{},activeInboxFilterText:{},nextWaiting:{}});
+ elements.responseFilter.value='all';elements.sortConversations.value='recent';
+ const events={},opened=[],notices=[];
+ const context={WorkspaceTools,conversations,current:null,filter:'all',session:{agentId:'ana'},Date,
+  $:id=>elements[id],name:c=>c.name,card:c=>({tags:c.tags}),specialtyName:code=>code==='acu'?'Acupuntura':'Psiquiatria',agent:id=>id==='ana'?'Ana · recepção':'Bia · recepção',
+  on:(id,event,handler)=>events[id]=handler,run:fn=>fn(),open:async id=>opened.push(id),toast:value=>notices.push(value)};
+ vm.createContext(context);vm.runInContext(functionCode+'\n'+responseCode+'\n'+filterCode+'\n'+clickCode,context);
+ return {context,elements,events,opened,notices};
+}
+test('fila vazia pela busca desabilita o próximo e nunca abre conversa de fora',async()=>{
+ const h=harness([record('a')]);h.elements.search.value='inexistente';h.context.renderWorkspaceFilters();
+ assert.equal(h.elements.nextWaiting.disabled,true);await h.events.nextWaiting();assert.deepEqual(h.opened,[]);
+});
+test('busca encontra nome, responsável e clínica em qualquer ordem, com acentos',()=>{
+ const h=harness([record('a',{agentId:'ana'})]);h.elements.search.value='ana dor joao';
+ assert.deepEqual(Array.from(h.context.inboxSelection(),c=>c.id),['a']);
+ h.elements.search.value='bia joao';assert.equal(h.context.inboxSelection().length,0);
+});
+test('busca de telefone formatado encontra atendimento sem depender da pontuação',()=>{
+ const h=harness([record('a')]);h.elements.search.value='Joao +55 (11) 99999-0001';assert.equal(h.context.inboxSelection()[0].id,'a');
+ h.elements.search.value='(11) 99999-0002';assert.equal(h.context.inboxSelection().length,0);
+});
+for(const [input,value,property,excluded] of [
+ ['queueFilter','Recepção','queue','Financeiro'],['inboxFilter','único','sender','outro'],
+ ['serviceGroupFilter','Clínica Sem Dor','serviceGroup','Outras Especialidades'],
+ ['specialtyFilter','Acupuntura','receptionTopic','Psiquiatria'],['priorityFilter','Normal','priority','Urgente']
+])test('próximo da fila respeita '+input,()=>{
+ const h=harness([record('outside',{[property]:excluded,lastIncoming:new Date(now-3600000).toISOString()}),record('inside')]);h.elements[input].value=value;
+ assert.equal(h.context.nextInboxConversation().id,'inside');
+});
+test('apenas não lidas exclui o mais antigo que já foi lido',()=>{
+ const h=harness([record('read',{unread:0,lastIncoming:new Date(now-3600000).toISOString()}),record('unread')]);h.elements.onlyUnread.checked=true;
+ assert.equal(h.context.nextInboxConversation().id,'unread');
+});
+for(const [mode,eligible,excluded] of [
+ ['waiting',{waitingSince:new Date(now-60000).toISOString()},{}],
+ ['late',{waitingSince:new Date(now-1800000).toISOString()},{waitingSince:new Date(now-60000).toISOString()}],
+ ['failed',{deliveryAttention:true},{deliveryAttention:false}]
+])test('próximo respeita necessidade de resposta: '+mode,()=>{
+ const h=harness([record('outside',{...excluded,lastIncoming:new Date(now-3600000).toISOString()}),record('inside',eligible)]);h.elements.responseFilter.value=mode;
+ assert.equal(h.context.nextInboxConversation().id,'inside');
+});
+test('Meus e Encerrados não avançam para uma conversa aberta sem responsável',()=>{
+ const h=harness([record('mine',{agentId:'ana'}),record('closed',{closed:true}),record('waiting')]);
+ h.context.filter='mine';assert.equal(h.context.nextInboxConversation(),null);
+ h.context.filter='closed';assert.equal(h.context.nextInboxConversation(),null);
+});
+test('fila ignora conversa atual, responsável, IA e escolha de menu em andamento',()=>{
+ const h=harness([record('current'),record('owned',{agentId:'bia'}),record('ai',{attendanceMode:'ai'}),record('menu',{awaitingMenu:true}),record('next')]);
+ h.context.current={id:'current'};assert.equal(h.context.nextInboxConversation().id,'next');
+});
+test('avançar preserva busca, filtros e ordenação; somente abre a conversa elegível',async()=>{
+ const h=harness([record('a')]);h.elements.search.value='joao';h.elements.serviceGroupFilter.value='Clínica Sem Dor';h.elements.sortConversations.value='waiting';
+ await h.events.nextWaiting();assert.deepEqual(h.opened,['a']);
+ assert.equal(h.elements.search.value,'joao');assert.equal(h.elements.serviceGroupFilter.value,'Clínica Sem Dor');assert.equal(h.elements.sortConversations.value,'waiting');
+});

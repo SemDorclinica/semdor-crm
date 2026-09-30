@@ -2,6 +2,12 @@
 // Operates only on records already authorized and returned by the server.
 ((root) => {
   const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  function textMatches(text, query, phone = '') {
+    const haystack = normalize(text), digits = String(phone ?? '').replace(/\D/g, '');
+    return normalize(query).trim().split(/\s+/).filter(Boolean).every(term =>
+      haystack.includes(term) || /^[+\d().-]+$/.test(term) && /\d/.test(term)
+        && digits.includes(term.replace(/\D/g, '')));
+  }
   const dayKey = value => {
     const d = new Date(value);
     if (!Number.isFinite(d.getTime())) return '';
@@ -12,7 +18,7 @@
     const terms = normalize(query).trim().split(/\s+/).filter(Boolean);
     return records.map((record, order) => {
       const label = normalize(record.label), text = normalize([record.label, record.detail, record.keywords].join(' '));
-      const match = terms.every(term => text.includes(term));
+      const match = textMatches(text, query, record.phone);
       return {record, order, match, score:label === normalize(query).trim() ? 0 : label.startsWith(terms.join(' ')) ? 1 : 2};
     }).filter(r => r.match && (terms.length || r.record.kind === 'page'))
       .sort((a,b) => a.score - b.score || a.order - b.order).slice(0,limit).map(r => r.record);
@@ -37,7 +43,7 @@
     const reschedules = jobs.filter(j => j.kind === 'reschedule' && j.state === 'attention');
     return {pending,issues,reschedules};
   }
-  const api = {normalize,dayKey,search,daySummary,nextUnassigned,clinicPending};
+  const api = {normalize,textMatches,dayKey,search,daySummary,nextUnassigned,clinicPending};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.WorkspaceTools = Object.freeze(api);
 })(typeof globalThis === 'object' ? globalThis : this);

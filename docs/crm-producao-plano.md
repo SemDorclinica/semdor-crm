@@ -23,13 +23,13 @@ apenas pela semelhança das telas ou por testes unitários.
 | Especialidades | Submenus, voltar e destinos editáveis | Implementado; testes de grafo e editor |
 | Controle humano | HUMANO e tomada interrompem o menu | Testado no domínio; entrega nativa pendente |
 | Um número / atendentes | Um vencedor, autoria e transferência com contexto | Duas sessões demo testadas; equipe real pendente |
-| Filtros | Clínica, assunto, fila e responsável | Implementado; percurso no navegador em validação |
+| Filtros | Clínica, assunto, fila e responsável | Busca e filtros validados na demonstração; avanço corrigido para respeitar a seleção, 17 regressões e revisão do Jev; equipe real pendente |
 | Navegação e rascunhos | Link direto, voltar/avançar e preservação do texto ao mudar de tela | Corrigido; testes de navegação concorrente e validação visual com resposta/nota separadas |
 | Velocidade | Menu independente do modelo e da agenda | 207–525 ms no último percurso local; entrega no WhatsApp pendente |
 | Duplicidade | Recebimento e reserva idempotentes; sem repetir envio incerto | Testes existentes e novos; sem garantia universal de igualdade semântica |
 | Provedor | Aceito/entregue/lido/falho/incerto coerentes | Testado; confirmação oficial no WhatsApp pendente |
 | Anexos / áudio | Permissões, arquivos, envio, leitura e gravação | Sessão/controle e conversão corrigidos; WebM/MP4/OGG sintéticos, upload 2 MB, rascunho M4A e download parcial validados localmente; microfone/dispositivos e entrega real pendentes |
-| Respostas rápidas / modelos | Editor, aprovação do provedor e janela de 24h | Existente e testado; homologação real pendente |
+| Respostas rápidas / modelos | Editor, aprovação do provedor e janela de 24h | Busca/inserção de resposta rápida com texto preservado validadas na demonstração; modelos testados; homologação real pendente |
 | Conclusão e retornos | Resultado obrigatório e próximo passo com prazo | Percurso visual concluído: retorno fictício criou tarefa com prazo, responsável e conversa; equipe real pendente |
 | Agenda | Sincronizar, confirmar, remarcar, cancelar e reconciliar | Ponte e testes existentes; ambiente real pendente |
 | Contexto do paciente | Histórico com acesso permitido e sem diagnóstico automático | Existente; revisão dos percursos e minimização pendentes |
@@ -50,7 +50,8 @@ apenas pela semelhança das telas ou por testes unitários.
    menu por clínica/especialidade, filtros e rotina rápida.
 2. Em andamento: navegação, rascunhos e conclusão com tarefa de retorno validados.
    Transferência com contexto e anexos/áudio validados em demonstração.
-   Continuar com busca, respostas rápidas, indicadores e dispositivos reais.
+   Busca, filtros e inserção de resposta rápida validados; avanço da fila corrigido.
+   Continuar com indicadores, modelos/entrega oficial e dispositivos reais.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
    Backup e restauração isolada com anexos ensaiados; continuar com reconciliação
    de falhas e operação externa das cópias. Diagnóstico local, alertas e códigos

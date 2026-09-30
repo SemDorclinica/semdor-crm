@@ -1,0 +1,112 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 10759,
+    "output_tokens": 327
+  },
+  "payloadSha256": "83847d0f0974edbb30c90f324819b94422e393d31bb9d85672e6297e58da691b",
+  "codeSha256": {
+    "src/Clinica.Crm/wwwroot/workspace-tools.js": "ad101582b630be3539d9c7f44802b7baee261a39bc30c9c9250e1c22d9724178",
+    "tests/workspace-tools.test.cjs": "953f4f9aaf87546881a000c270a63862876bcab0752d0bc2acee2c7f703adb76",
+    "tests/reception-selection.test.cjs": "f1a5e2c99267713457ca9e39f775924a72c4d7174663a2a7edd3cafda323d3c5",
+    "tests/conversation-navigation.test.cjs": "bacfcb218d74c6ebf80deded0cf042a6c1fa63c404e44b8c1efc52979bc9df0e",
+    "app.js#remember": "6f3dd9b4f1fc21de8186b336c1d624d6cf67ee270d103cabdd8fe1791b6af8f5",
+    "app.js#list": "9a5e0e7e179eed8130d36f781a22768e143b6a7491475eaee38f008716ec8802",
+    "app.js#contacts": "84f6374e412ae79ddd4abbafc74c2f36be8d12c394c545c26b74266e8757bf2c",
+    "app.js#quick": "d34d6a6dfc9fad83cdba6b1c2871eb165da658dc49eb671e391f24c19bcc56a8",
+    "app.js#response": "78a8590313078c50ec76d57f30ced380614e5b6ae16793ae60807a9afe675da1",
+    "app.js#navigation": "3d49303168713845113dd63fcd7efd823d689cf8d039721d14845e75dee1119a"
+  },
+  "criteria": {
+    "selecao": "A lista e o próximo atendimento usam a mesma seleção: busca, clínica, especialidade, fila, número, prioridade, apenas não lidas, necessidade de resposta e abas Meus/Encerrados.",
+    "preservacao": "Clicar em próximo apenas abre a conversa elegível, sem apagar busca, filtros e ordenação. O botão fica desabilitado se não houver próxima conversa sem responsável na seleção.",
+    "elegibilidade": "Avanço exclui encerradas, responsável definido, escolha de menu em andamento, IA atendendo e conversa atual. Abrir não assume nem envia mensagem automaticamente.",
+    "telefone": "Busca aceita telefone com DDD, espaços, parênteses e hífen somente usando campo phone/contato; palavras e números inexistentes continuam excluindo o resultado.",
+    "termos": "Busca ignora acentos/caixa e aceita termos em ordem diferente, mas exige todos os termos. Campos de clínica, especialidade e responsável são pesquisáveis na fila.",
+    "escopo": "Busca usa somente registros já carregados/autorizados, sem criar acesso remoto ou persistir a pesquisa; busca global vazia mostra navegação e não pacientes.",
+    "rascunho": "Avanço continua usando open/remember para separar rascunhos por conversa. Esta alteração não altera as permissões de envio, propriedade ou configuração observer da Jade.",
+    "limites": "Testes fornecidos são sintéticos; não comprovam equipe real, entrega oficial, segurança inteira da aplicação ou equivalência ampla ao Splitapp."
+  },
+  "answers": {
+    "selecao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.78,
+      "probabilities": {
+        "falha": 0.14,
+        "incerto": 0.0,
+        "atende": 0.86
+      }
+    },
+    "preservacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.94,
+      "probabilities": {
+        "falha": 0.04,
+        "incerto": 0.0,
+        "atende": 0.96
+      }
+    },
+    "elegibilidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "atende": 0.94,
+        "incerto": 0.01,
+        "falha": 0.05
+      }
+    },
+    "telefone": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.88,
+      "probabilities": {
+        "falha": 0.08,
+        "incerto": 0.0,
+        "atende": 0.92
+      }
+    },
+    "termos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "falha": 0.04,
+        "incerto": 0.0,
+        "atende": 0.96
+      }
+    },
+    "escopo": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.0,
+        "incerto": 0.0,
+        "atende": 1.0
+      }
+    },
+    "rascunho": {
+      "type": "choice",
+      "choice": "incerto",
+      "confidence": 0.31,
+      "probabilities": {
+        "falha": 0.03,
+        "incerto": 0.54,
+        "atende": 0.43
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "incerto",
+      "confidence": 0.17,
+      "probabilities": {
+        "atende": 0.4,
+        "incerto": 0.44,
+        "falha": 0.16
+      }
+    }
+  }
+}

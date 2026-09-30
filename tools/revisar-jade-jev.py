@@ -16,8 +16,9 @@ parser.add_argument('--media', action='store_true', help='Revisar áudio, anexos
 parser.add_argument('--production', action='store_true', help='Revisar perfil de produção e inicialização com cenários fictícios.')
 parser.add_argument('--health', action='store_true', help='Revisar saúde, códigos de erro e alertas com cenários fictícios.')
 parser.add_argument('--deployment', action='store_true', help='Revisar pacote, atualização e reversão com cenários fictícios.')
+parser.add_argument('--selection', action='store_true', help='Revisar busca e avanço da fila com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -249,6 +250,31 @@ if args.deployment:
         'limites': 'Testes fornecidos são sintéticos; não comprovam implantação na VPS, SIGTERM/systemd real, permissão Linux, assinatura de distribuição ou entrega WhatsApp.'
     }
     report_path = 'docs/implantacao-crm-jev.json'
+if args.selection:
+    files = ['src/Clinica.Crm/wwwroot/workspace-tools.js', 'tests/workspace-tools.test.cjs', 'tests/reception-selection.test.cjs', 'tests/conversation-navigation.test.cjs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    content = (root / 'src/Clinica.Crm/wwwroot/app.js').read_text(encoding='utf-8')
+    state['app.js#remember'] = content.split('function remember(){', 1)[1].split('\n', 1)[0]
+    for label, start, end in [
+        ('list', 'function inboxSelection()', 'function renderDetail'),
+        ('contacts', 'function renderContacts()', 'function renderPipeline'),
+        ('quick', 'function renderQuick()', 'function renderConnections'),
+        ('response', 'function serviceResponseMatches(', 'function serviceWaitBadge('),
+        ('navigation', 'function resetInboxFilters()', "on('workspaceSearchDialog','keydown'")
+    ]:
+        i = content.index(start); j = content.index(end, i)
+        state['app.js#'+label] = content[i:j]
+    statements = {
+        'selecao': 'A lista e o próximo atendimento usam a mesma seleção: busca, clínica, especialidade, fila, número, prioridade, apenas não lidas, necessidade de resposta e abas Meus/Encerrados.',
+        'preservacao': 'Clicar em próximo apenas abre a conversa elegível, sem apagar busca, filtros e ordenação. O botão fica desabilitado se não houver próxima conversa sem responsável na seleção.',
+        'elegibilidade': 'Avanço exclui encerradas, responsável definido, escolha de menu em andamento, IA atendendo e conversa atual. Abrir não assume nem envia mensagem automaticamente.',
+        'telefone': 'Busca aceita telefone com DDD, espaços, parênteses e hífen somente usando campo phone/contato; palavras e números inexistentes continuam excluindo o resultado.',
+        'termos': 'Busca ignora acentos/caixa e aceita termos em ordem diferente, mas exige todos os termos. Campos de clínica, especialidade e responsável são pesquisáveis na fila.',
+        'escopo': 'Busca usa somente registros já carregados/autorizados, sem criar acesso remoto ou persistir a pesquisa; busca global vazia mostra navegação e não pacientes.',
+        'rascunho': 'Avanço continua usando open/remember para separar rascunhos por conversa. Esta alteração não altera as permissões de envio, propriedade ou configuração observer da Jade.',
+        'limites': 'Testes fornecidos são sintéticos; não comprovam equipe real, entrega oficial, segurança inteira da aplicação ou equivalência ampla ao Splitapp.'
+    }
+    report_path = 'docs/selecao-recepcao-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

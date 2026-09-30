@@ -1,6 +1,19 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {search,dayKey,daySummary,nextUnassigned,clinicPending} = require('../src/Clinica.Crm/wwwroot/workspace-tools.js');
+const {textMatches,search,dayKey,daySummary,nextUnassigned,clinicPending} = require('../src/Clinica.Crm/wwwroot/workspace-tools.js');
+
+test('busca textual aceita termos em ordem diferente e não ignora palavras ausentes',()=>{
+ assert.equal(textMatches('Recepção · Endereço da clínica','  CLINICA endereço '),true);
+ assert.equal(textMatches('Endereço da clínica','clinica pagamento'),false);
+ assert.equal(textMatches('texto','  '),true);
+});
+test('telefone formatado usa somente o campo de telefone e preserva termos de texto',()=>{
+ const record={kind:'contact',label:'João Silva',detail:'Contato',phone:'5511999990001'};
+ assert.equal(search([record],'joao +55 (11) 99999-0001')[0].label,'João Silva');
+ assert.equal(search([record],'joao (11) 99999-0002').length,0);
+ assert.equal(search([{kind:'task',label:'Tarefa 11999990001'}],'(11) 99999-0001').length,0);
+ assert.equal(textMatches('João','joao11','5511999990001'),false);
+});
 
 test('busca aceita acentos e termos em nome, etiquetas e número',()=>{
  const rows=[{kind:'contact',id:'a',label:'João Silva',detail:'5527999999999',keywords:'Acupuntura'}];
