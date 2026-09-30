@@ -33,7 +33,7 @@ class ReleaseTests(unittest.TestCase):
         self.holder = patch.object(release,'data_lease', self.fake_lease); self.holder.start()
     def tearDown(self):
         self.holder.stop()
-        checked=release.backup.safe_path(self.root)
+        checked=release.backup.safe_path(self.root).resolve()
         if checked.parent != Path(tempfile.gettempdir()).resolve() or not checked.name.startswith('crm-release-test-'): raise RuntimeError('Unexpected fixture directory')
         self.temp.cleanup()
     @contextlib.contextmanager

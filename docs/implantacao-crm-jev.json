@@ -1,14 +1,14 @@
 {
   "model": "jev-1.13.0",
   "usage": {
-    "input_tokens": 25521,
+    "input_tokens": 25523,
     "output_tokens": 487
   },
-  "payloadSha256": "e62b43a24313e6388fbb08abf5280b3a2a11d6d6c15e7cfcb42d1bbb36548c6c",
+  "payloadSha256": "638546dee8e1ce31c43321955ad1083e6fc2973cfc37fe614e357e60751ea298",
   "codeSha256": {
     "tools/crm-release.py": "4e27022c51f6da2fd95f2ddcc28735778f094cf66803be37a5ec52b836498545",
     "tools/crm-backup.py": "254fc4a565a3796f334224a87f590990d5d1ad289b434db57a76b35314880cff",
-    "tests/test_crm_release.py": "344e3b914fd69d0bd538dffe4694eac9d72a8feb742a129daf8fc3646ce75f2f",
+    "tests/test_crm_release.py": "3d77887c96a9fd3eb9739b98470b8880895d983145c0ea0e4e71354c6f1bafbf",
     "src/Clinica.Crm/DeploymentCheck.cs": "73171138c140d668f202d3033bb79a47b01e820979409e339c9f4b95564fd616",
     "src/Clinica.Crm/Settings.cs": "ecff630cb501e28da05a0bad4794ecd14d9f42e84902777171d9e7aa1680f118",
     "src/Clinica.Crm/ProductionSetup.cs": "0f5a778dc0f95ba4855434a0f7fd9cda068feb47ee2c7cb1ef0e212b11327773",
@@ -35,11 +35,11 @@
     "pacote": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.97,
+      "confidence": 0.96,
       "probabilities": {
-        "falha": 0.02,
+        "falha": 0.03,
         "incerto": 0.0,
-        "atende": 0.98
+        "atende": 0.97
       }
     },
     "integridade": {
@@ -55,7 +55,7 @@
     "caminhos": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.8,
+      "confidence": 0.81,
       "probabilities": {
         "falha": 0.12,
         "incerto": 0.01,
@@ -65,21 +65,21 @@
     "privados": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.92,
+      "confidence": 0.9,
       "probabilities": {
-        "falha": 0.05,
+        "falha": 0.07,
         "incerto": 0.0,
-        "atende": 0.95
+        "atende": 0.93
       }
     },
     "reserva": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.82,
+      "confidence": 0.84,
       "probabilities": {
-        "falha": 0.11,
-        "incerto": 0.02,
-        "atende": 0.87
+        "falha": 0.09,
+        "incerto": 0.01,
+        "atende": 0.9
       }
     },
     "preflight": {
@@ -95,17 +95,17 @@
     "novo_banco": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.67,
+      "confidence": 0.65,
       "probabilities": {
-        "falha": 0.21,
+        "falha": 0.23,
         "incerto": 0.01,
-        "atende": 0.78
+        "atende": 0.76
       }
     },
     "retomada": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.97,
+      "confidence": 0.96,
       "probabilities": {
         "falha": 0.02,
         "incerto": 0.0,
@@ -115,17 +115,17 @@
     "backup": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.88,
+      "confidence": 0.93,
       "probabilities": {
-        "falha": 0.07,
+        "falha": 0.04,
         "incerto": 0.0,
-        "atende": 0.93
+        "atende": 0.96
       }
     },
     "reversao": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.99,
+      "confidence": 1.0,
       "probabilities": {
         "falha": 0.0,
         "incerto": 0.0,
@@ -135,21 +135,21 @@
     "rede": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.82,
+      "confidence": 0.77,
       "probabilities": {
-        "falha": 0.11,
+        "falha": 0.14,
         "incerto": 0.01,
-        "atende": 0.88
+        "atende": 0.85
       }
     },
     "limites": {
       "type": "choice",
       "choice": "incerto",
-      "confidence": 0.19,
+      "confidence": 0.27,
       "probabilities": {
-        "falha": 0.24,
-        "incerto": 0.46,
-        "atende": 0.3
+        "falha": 0.23,
+        "incerto": 0.51,
+        "atende": 0.26
       }
     }
   }
