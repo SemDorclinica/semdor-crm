@@ -131,7 +131,7 @@ app.MapGet("/health/ready", (OperationalHealth health) => health.Ready()
     ? Results.Ok(new { status = "ready" }) : Results.Json(new { status = "unavailable" }, statusCode: 503));
 // Static-file updates appear locally without compiling or deploying the app.
 if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
-    new { version = string.Join('-', new[] { "index.html", "style.css", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
+    new { version = string.Join('-', new[] { "index.html", "style.css", "clinic-ui.css", "workspace-ui.css", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
 app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
 {
     demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled,
