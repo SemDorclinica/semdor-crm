@@ -4,10 +4,13 @@ const fs=require('node:fs');
 const vm=require('node:vm');
 const WorkspaceTools=require('../src/Clinica.Crm/wwwroot/workspace-tools.js');
 const code=fs.readFileSync('src/Clinica.Crm/wwwroot/app.js','utf8');
-const functionCode=code.slice(code.indexOf('function inboxSelection()'),code.indexOf('function renderRows()'));
+const selectionStart=code.indexOf('function inboxSelection(');
+assert.ok(selectionStart>=0);
+const functionCode=code.slice(selectionStart,code.indexOf('function renderRows()'));
 const responseCode=code.slice(code.indexOf('function serviceResponseMatches('),code.indexOf('\nfunction ',code.indexOf('function serviceResponseMatches(')));
 const filterCode=code.slice(code.indexOf('function renderWorkspaceFilters()'),code.indexOf('\nlet workspaceSearchResults'));
 const clickCode=code.split('\n').find(line=>line.startsWith("on('nextWaiting','click'"));
+const queueCode=code.split('\n').find(line=>line.startsWith('function renderServiceQueue()'));
 const now=Date.now();
 const record=(id,other={})=>({id,contact:'5511999990001',name:'João · exemplo',tags:['Recepção'],
  queue:'Recepção',sender:'único',serviceGroup:'Clínica Sem Dor',receptionTopic:'Acupuntura',specialtyCode:'acu',
@@ -15,13 +18,13 @@ const record=(id,other={})=>({id,contact:'5511999990001',name:'João · exemplo'
  updatedAt:new Date(now-60000).toISOString(),...other});
 function harness(conversations){
  const elements=Object.fromEntries(['search','queueFilter','inboxFilter','serviceGroupFilter','specialtyFilter','priorityFilter','responseFilter','sortConversations'].map(id=>[id,{value:'',selectedOptions:[{textContent:id}]}]));
- Object.assign(elements,{onlyUnread:{checked:false},activeInboxFilters:{},activeInboxFilterText:{},nextWaiting:{}});
+ Object.assign(elements,{onlyUnread:{checked:false},activeInboxFilters:{},activeInboxFilterText:{},nextWaiting:{},serviceQueueSummary:{}});
  elements.responseFilter.value='all';elements.sortConversations.value='recent';
  const events={},opened=[],notices=[];
  const context={WorkspaceTools,conversations,current:null,filter:'all',session:{agentId:'ana'},Date,
   $:id=>elements[id],name:c=>c.name,card:c=>({tags:c.tags}),specialtyName:code=>code==='acu'?'Acupuntura':'Psiquiatria',agent:id=>id==='ana'?'Ana · recepção':'Bia · recepção',
-  on:(id,event,handler)=>events[id]=handler,run:fn=>fn(),open:async id=>opened.push(id),toast:value=>notices.push(value)};
- vm.createContext(context);vm.runInContext(functionCode+'\n'+responseCode+'\n'+filterCode+'\n'+clickCode,context);
+  html:(id,value)=>elements[id].content=value,on:(id,event,handler)=>events[id]=handler,run:fn=>fn(),open:async id=>opened.push(id),toast:value=>notices.push(value)};
+ vm.createContext(context);vm.runInContext(functionCode+'\n'+responseCode+'\n'+filterCode+'\n'+clickCode+'\n'+queueCode,context);
  return {context,elements,events,opened,notices};
 }
 test('fila vazia pela busca desabilita o próximo e nunca abre conversa de fora',async()=>{
@@ -70,4 +73,18 @@ test('avançar preserva busca, filtros e ordenação; somente abre a conversa el
  const h=harness([record('a')]);h.elements.search.value='joao';h.elements.serviceGroupFilter.value='Clínica Sem Dor';h.elements.sortConversations.value='waiting';
  await h.events.nextWaiting();assert.deepEqual(h.opened,['a']);
  assert.equal(h.elements.search.value,'joao');assert.equal(h.elements.serviceGroupFilter.value,'Clínica Sem Dor');assert.equal(h.elements.sortConversations.value,'waiting');
+});
+test('contadores de espera usam clínica, assunto e fila selecionados',()=>{
+ const waiting={waitingSince:new Date(now-1800000).toISOString()};
+ const h=harness([record('inside',waiting),record('outside',{...waiting,serviceGroup:'Outras Especialidades'}),record('otherTopic',{...waiting,receptionTopic:'Psiquiatria'}),record('otherQueue',{...waiting,queue:'Financeiro'})]);
+ h.elements.serviceGroupFilter.value='Clínica Sem Dor';h.elements.specialtyFilter.value='Acupuntura';h.elements.queueFilter.value='Recepção';
+ h.context.renderServiceQueue();assert.match(h.elements.serviceQueueSummary.content,/<strong>1<\/strong><span>Sem resposta/);
+ assert.match(h.elements.serviceQueueSummary.content,/<strong>1<\/strong><span>Acima de 15 min/);
+ h.elements.search.value='inexistente';h.context.renderServiceQueue();assert.match(h.elements.serviceQueueSummary.content,/<strong>0<\/strong><span>Sem resposta/);
+});
+test('botões de espera mantêm contagens na seleção ao alternar necessidade de resposta',()=>{
+ const h=harness([record('late',{waitingSince:new Date(now-1800000).toISOString()}),record('new',{waitingSince:new Date(now-60000).toISOString()})]);
+ h.elements.responseFilter.value='late';assert.equal(h.context.inboxSelection().length,1);
+ h.context.renderServiceQueue();assert.match(h.elements.serviceQueueSummary.content,/<strong>2<\/strong><span>Sem resposta/);
+ assert.match(h.elements.serviceQueueSummary.content,/<strong>1<\/strong><span>Acima de 15 min/);
 });

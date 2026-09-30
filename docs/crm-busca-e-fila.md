@@ -17,6 +17,10 @@ conversa elegível, o botão fica desabilitado. Nas abas Meus e Encerrados, ele
 não abre uma conversa da fila de fora da seleção. Abrir não assume atendimento
 nem envia mensagem; a disputa de autoria continua sendo resolvida no servidor.
 
+Os contadores “Sem resposta” e “Acima de 15 min” seguem essa seleção, sem
+incluir outra clínica/fila fora dos filtros. Ignoram apenas o próprio filtro
+de necessidade de resposta, para manter as contagens ao alternar esses botões.
+
 O problema anterior foi reproduzido no navegador: mesmo com uma busca sem
 resultados, o botão abria Marina, exemplo fictício, e apagava a busca. O avanço
 agora preserva a seleção. O rascunho continua separado por conversa em memória
@@ -24,13 +28,14 @@ da sessão e volta quando a atendente retorna, pelo mecanismo existente.
 
 ## Evidência desta etapa
 
-17 novos testes de regressão cobrem seleção, bloqueio do avanço, números
-formatados, termos e preservação dos filtros. A suíte completa do navegador
-tem 65 testes. O ensaio na demonstração confirmou:
+19 novos testes de regressão cobrem seleção, bloqueio do avanço, contadores,
+números formatados, termos e preservação dos filtros. A suíte completa do
+navegador tem 67 testes. O ensaio na demonstração confirmou:
 
 - Lista vazia pela busca com próximo desabilitado.
 - Busca de Marina por nome e telefone formatado e avanço mantendo a pesquisa.
 - Busca de responsável/especialidade e filtros de clínica, especialidade e fila.
+- Contadores da seleção sem incluir a espera de outra conversa fora dos filtros.
 - Rascunho restaurado na conversa original depois de avançar.
 - Busca global vazia com navegação; telefone com conversa/contato; atendente com especialidade.
 - Busca de contatos por telefone formatado.
@@ -42,8 +47,8 @@ Nenhuma mensagem externa foi enviada, nem houve publicação de conhecimento.
 O estilo e os componentes visuais permanecem. Cópias privadas verificadas
 foram preservadas antes de atualizar os processos locais.
 
-[Jev](selecao-recepcao-jev.json) avaliou seis critérios como atende e dois como
-incerto, incluindo a afirmação ampla sobre rascunhos/permissões e os limites
-da homologação. O ensaio visual e os testes verificam os percursos descritos;
+[Jev](selecao-recepcao-jev.json) avaliou oito critérios como atende e os limites
+como incerto, com confiança variável (0,32 no critério amplo de rascunhos).
+O ensaio visual e os testes verificam os percursos descritos;
 não comprovam a aplicação inteira, equipe real ou entrega oficial. A
 [meta de produção](crm-producao-plano.md) permanece aberta.

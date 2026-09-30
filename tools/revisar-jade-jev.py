@@ -256,10 +256,11 @@ if args.selection:
     content = (root / 'src/Clinica.Crm/wwwroot/app.js').read_text(encoding='utf-8')
     state['app.js#remember'] = content.split('function remember(){', 1)[1].split('\n', 1)[0]
     for label, start, end in [
-        ('list', 'function inboxSelection()', 'function renderDetail'),
+        ('list', 'function inboxSelection(', 'function renderDetail'),
         ('contacts', 'function renderContacts()', 'function renderPipeline'),
         ('quick', 'function renderQuick()', 'function renderConnections'),
         ('response', 'function serviceResponseMatches(', 'function serviceWaitBadge('),
+        ('queue-counters', 'function renderServiceQueue()', "on('toggleHistorySearch'"),
         ('navigation', 'function resetInboxFilters()', "on('workspaceSearchDialog','keydown'")
     ]:
         i = content.index(start); j = content.index(end, i)
@@ -267,6 +268,7 @@ if args.selection:
     statements = {
         'selecao': 'A lista e o próximo atendimento usam a mesma seleção: busca, clínica, especialidade, fila, número, prioridade, apenas não lidas, necessidade de resposta e abas Meus/Encerrados.',
         'preservacao': 'Clicar em próximo apenas abre a conversa elegível, sem apagar busca, filtros e ordenação. O botão fica desabilitado se não houver próxima conversa sem responsável na seleção.',
+        'contadores': 'Sem resposta e acima de 15 min contam só conversas abertas da seleção de busca/clínica/especialidade/fila/número/prioridade/não lidas/aba. Ignoram apenas o próprio filtro de resposta para que seus botões mantenham as contagens ao alterná-lo.',
         'elegibilidade': 'Avanço exclui encerradas, responsável definido, escolha de menu em andamento, IA atendendo e conversa atual. Abrir não assume nem envia mensagem automaticamente.',
         'telefone': 'Busca aceita telefone com DDD, espaços, parênteses e hífen somente usando campo phone/contato; palavras e números inexistentes continuam excluindo o resultado.',
         'termos': 'Busca ignora acentos/caixa e aceita termos em ordem diferente, mas exige todos os termos. Campos de clínica, especialidade e responsável são pesquisáveis na fila.',

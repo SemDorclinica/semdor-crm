@@ -23,7 +23,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Especialidades | Submenus, voltar e destinos editáveis | Implementado; testes de grafo e editor |
 | Controle humano | HUMANO e tomada interrompem o menu | Testado no domínio; entrega nativa pendente |
 | Um número / atendentes | Um vencedor, autoria e transferência com contexto | Duas sessões demo testadas; equipe real pendente |
-| Filtros | Clínica, assunto, fila e responsável | Busca e filtros validados na demonstração; avanço corrigido para respeitar a seleção, 17 regressões e revisão do Jev; equipe real pendente |
+| Filtros | Clínica, assunto, fila e responsável | Busca e filtros validados na demonstração; avanço e contadores corrigidos para respeitar a seleção, 19 regressões e revisão do Jev; equipe real pendente |
 | Navegação e rascunhos | Link direto, voltar/avançar e preservação do texto ao mudar de tela | Corrigido; testes de navegação concorrente e validação visual com resposta/nota separadas |
 | Velocidade | Menu independente do modelo e da agenda | 207–525 ms no último percurso local; entrega no WhatsApp pendente |
 | Duplicidade | Recebimento e reserva idempotentes; sem repetir envio incerto | Testes existentes e novos; sem garantia universal de igualdade semântica |
