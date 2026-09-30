@@ -132,7 +132,7 @@ public sealed partial class Store
         var jobs=FlowJobs(db);
         foreach(var ap in snapshot.Appointments.Where(a=>a.Status=="scheduled" && a.Confirmation=="pending" && a.StartsAt>now && a.StartsAt<=now.AddHours(24)))
         {
-            if(!Regex.IsMatch(ap.Phone,"^[0-9]{10,15}$") || !settings.Demo&&ap.Phone!=settings.TestRecipient)continue;
+            if(!Regex.IsMatch(ap.Phone,"^[0-9]{10,15}$") || !settings.AllowsRecipient(ap.Phone))continue;
             if(jobs.Any(j=>j.Kind=="reminder" && j.Appointment?.Id==ap.Id && j.Appointment.Revision==ap.Revision))continue;
             var c=All(db).FirstOrDefault(c=>c.Contact==ap.Phone && c.Sender==config.Sender)??new Conversation{Sender=config.Sender,Contact=ap.Phone,Name=ap.Name,Queue="Agendamento"};
             if(c.SpecialtyCode.Length==0)c.SpecialtyCode=ap.SpecialtyCode;
@@ -157,8 +157,8 @@ public sealed partial class Store
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)
             || job.Kind=="reminder"&&!config.RemindersEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind=="human-ack" && (c.Closed || c.AttendanceMode=="human")) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
-        if(job.Kind is not ("decision" or "notice" or "recall-notice") && !settings.Demo && (!settings.SendEnabled||c.Contact!=settings.TestRecipient))
-        {job.State="blocked";job.Description="Envio bloqueado pelas restrições do piloto";FlowPut(db,"flowjob",id,job);if(job.Kind=="ai-reply"){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;}
+        if(job.Kind is not ("decision" or "notice" or "recall-notice") && settings.SendRestriction(c.Contact,c.Sender) is {} restriction)
+        {job.State="blocked";job.Description=restriction;FlowPut(db,"flowjob",id,job);if(job.Kind=="ai-reply"){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;}
         if(job.Kind is "menu" or "route" or "ack" or "human-ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
         {job.State="blocked";job.Description="Janela de atendimento expirada";FlowPut(db,"flowjob",id,job);return null;}
         job.State="processing";FlowPut(db,"flowjob",id,job);return job;

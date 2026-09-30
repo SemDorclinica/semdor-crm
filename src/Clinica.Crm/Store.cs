@@ -25,6 +25,7 @@ public sealed partial class Store
             CREATE INDEX IF NOT EXISTS crm_flow_state_at ON workspace(json_extract(data,'$.State'),json_extract(data,'$.At')) WHERE kind='flowjob';
             """;
         cmd.ExecuteNonQuery();
+        if (settings.Production) InitializeProductionObserver();
         // After a process interruption, never automatically resend an ambiguous submission.
         Write(db => { foreach (var c in All(db)) { var changed = false;
             foreach (var m in c.Messages.Where(m => m.Status == "sending")) { m.Status = "uncertain"; m.Error = "Envio interrompido. Confira na Infobip antes de tentar novamente."; changed = true; }
@@ -73,7 +74,7 @@ public sealed partial class Store
     public Conversation Start(string actor, NewConversation input) => Write(db =>
     {
         if(!settings.Inboxes.Any(i=>i.Sender==input.Sender)||string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>120||input.Contact is null||input.Contact.Length is <10 or >15||input.Contact.Any(c=>!char.IsAsciiDigit(c)))throw new CrmException(400,"Preencha nome, telefone com DDI e número de origem válido.");
-        if(!settings.Demo&&input.Contact!=settings.TestRecipient)throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário verificado na Infobip.");
+        if(!settings.AllowsRecipient(input.Contact))throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário verificado na Infobip.");
         using var cmd=db.CreateCommand();cmd.CommandText="SELECT id FROM conversations WHERE sender=$s AND contact=$c";cmd.Parameters.AddWithValue("$s",input.Sender);cmd.Parameters.AddWithValue("$c",input.Contact);
         if(cmd.ExecuteScalar() is string existing){var previous=Read(db,existing);if(!new AccessPolicy(new WorkspaceStore(settings),this).CanRead(actor,previous))throw new CrmException(403,"Este atendimento está fora das suas filas.");return previous;}
         var profile=new WorkspaceStore(settings).Team().Single(t=>t.Id==actor);

@@ -27,6 +27,23 @@ public sealed record AiLearningPreview(string Id, int Version, DateTimeOffset Up
 public sealed record AiLearningReview(int Version, AiKnowledge Knowledge, bool ConfirmedGeneral);
 
 public sealed partial class Store {
+    private void InitializeProductionObserver() => Write(db => {
+        var config = FlowRead<AiConfig>(db, "ai-config", "main");
+        if (config is null) {
+            config = new() { Id = "main", Mode = "observer", Enabled = true, Version = 1, UpdatedAt = DateTimeOffset.UtcNow };
+            config.Audit.Add(new(config.UpdatedAt, "system", "Instalou Jade em observação; atendimento pela recepção"));
+            FlowPut(db, "ai-config", "main", config);
+        }
+        if (config.Mode != "observer" || AiItems<AiKnowledge>(db, "ai-knowledge").Any(k => k.Status == "published")
+            || AiItems<AiTrainingCase>(db, "ai-training").Any(t => t.Status == "published"))
+            throw new InvalidOperationException("O perfil de produção da recepção exige Jade em observação e base anterior retirada do uso.");
+        if (FlowRead<AiLearningConfig>(db, "ai-learning-config", "main") is null) {
+            var learning = new AiLearningConfig { Id = "main", Enabled = true, Version = 1, UpdatedAt = DateTimeOffset.UtcNow };
+            learning.Audit.Add(new(learning.UpdatedAt, "system", "Iniciou coleta de respostas humanas para revisão"));
+            FlowPut(db, "ai-learning-config", "main", learning);
+        }
+        return true;
+    });
     public object StartObservation(int version, string actor, WorkspaceStore workspace) {
         workspace.RequireManager(actor);
         return Write(db => {

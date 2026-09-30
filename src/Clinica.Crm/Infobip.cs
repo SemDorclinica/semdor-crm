@@ -65,8 +65,7 @@ public sealed class InfobipSender(Settings settings, HttpClient client) : IMessa
     public async Task<SendResult> Send(Conversation c, Message m, CancellationToken ct)
     {
         if (settings.Demo) return new("simulated");
-        if (!settings.SendEnabled) return new("failed", "Envio real desabilitado neste piloto.");
-        if (c.Contact != settings.TestRecipient) return new("failed", "O piloto permite responder somente ao destinatário de teste configurado.");
+        if (settings.SendRestriction(c.Contact, c.Sender) is {} restriction) return new("failed", restriction);
         var kind = m.Interactive is {} menu ? (menu.UsesList?"interactive/list":"interactive/buttons") : m.Type == "TEMPLATE" ? "template" : m.Type.ToLowerInvariant();
         using var request = new HttpRequestMessage(HttpMethod.Post, settings.BaseUrl.TrimEnd('/') + "/whatsapp/1/message/" + kind);
         request.Headers.Authorization = new AuthenticationHeaderValue("App", settings.ApiKey);

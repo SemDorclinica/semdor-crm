@@ -77,6 +77,8 @@ public sealed partial class Store
     public AiConfig SaveAiConfig(AiConfig input, string actor, WorkspaceStore workspace)
     {
         workspace.RequireManager(actor);
+        if (settings.Production && input.Mode != "observer")
+            throw new CrmException(409, "Nesta instalação a Jade observa e aprende com a recepção. O atendimento permanece humano.");
         if (!Regex.IsMatch(input.Model ?? "", @"^[a-zA-Z0-9][a-zA-Z0-9_./:-]{0,99}$") || input.Model!.Contains("..")
             || input.Model.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase)
             || input.Instructions is null || input.Instructions.Trim().Length is < 5 or > 1500

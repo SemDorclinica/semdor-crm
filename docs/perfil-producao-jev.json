@@ -1,0 +1,160 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 25683,
+    "output_tokens": 487
+  },
+  "payloadSha256": "effffb32f7abf8af91deda5e9f6e8bec7ec9ade82930348b100b1e953f799291",
+  "codeSha256": {
+    "src/Clinica.Crm/ProductionSetup.cs": "0f5a778dc0f95ba4855434a0f7fd9cda068feb47ee2c7cb1ef0e212b11327773",
+    "src/Clinica.Crm/Settings.cs": "ecff630cb501e28da05a0bad4794ecd14d9f42e84902777171d9e7aa1680f118",
+    "src/Clinica.Crm/Infobip.cs": "1ad5d40661e72e0452af0e9f5d819dbf4a40bb9b58adeb28ea383eb24ac00e7e",
+    "src/Clinica.Crm/ClinicFlow.cs": "54a910d66f07bed99c6540e767609a14d3ffd985bd905e9128247898943a9a83",
+    "src/Clinica.Crm/RecoveryGuard.cs": "eede2bb86e3563ec5a7708d1bff3d390bef1ec0773de2ded37ad6ef10f93dcaf",
+    "tests/Clinica.Crm.Tests/ProductionSettingsTests.cs": "41f2db4b9c4e04a0345d192fd24cf9bb27cc699bd384e5c3156254f0931e9366",
+    "tests/Clinica.Crm.Tests/ProductionHttpTests.cs": "584aaf58ebf6ba58c5700fd665c189cec5f0b6c24beadd8c69db84755cc22893",
+    "tests/Clinica.Crm.Tests/ProductionFlowTests.cs": "ef6b4b4fe9ac575cca451166336952a340c668213f57e89e23744bb14323d964",
+    "src/Clinica.Crm/Program.cs#var builder =": "14cb115713c4077488906b6cd4bea9385e344c6a035b4973aed546a6843b0337",
+    "src/Clinica.Crm/Program.cs#api.MapPost(\"/conversations/{id}/reply\"": "86fe9a37d6f2147a1273b7e6b2224350f3490ad307b1795e6153f5bf3158bf16",
+    "src/Clinica.Crm/Store.cs#    public Store(": "d3b49a85154b204eb5af2287c673cb7ec4171f3507f129cc0927b4e03fddd2c9",
+    "src/Clinica.Crm/Store.cs#    public Conversation Start(": "28881a02b0b2fb124c3f297490a8ed35653317310575d4bc1f77814928eadbb4",
+    "src/Clinica.Crm/AiLearning.cs#    private void InitializeProductionObserver()": "c0e8503708bedc4252ff4f155b7c7d7038497173c983a7f0ae5c92f5203ceaa5",
+    "src/Clinica.Crm/AiReception.cs#    public AiConfig SaveAiConfig": "00a20f781323df2f2663b452c2772ad2862ddd214e07f417b2dcc842ed21fb5b"
+  },
+  "criteria": {
+    "perfil": "O perfil production precisa ser escolhido explicitamente e exige ambiente Production; a ausência de CRM_PROFILE preserva demo/pilot e as restrições anteriores do destinatário de teste.",
+    "remetente": "Produção exige exatamente um remetente de 10 a 15 dígitos; InfobipSender bloqueia outro remetente ou telefone inválido antes do HTTP.",
+    "pausa": "CRM_SEND_ENABLED ausente/false bloqueia reply e o envio automático de mensagens; produção não ativa envios por escolher o perfil.",
+    "destinatarios": "Start, reply, InfobipSender e planejamento de lembrete usam a mesma política de destinatário; production permite vários números válidos, pilot continua limitado ao configurado.",
+    "tls": "Produção rejeita solicitação HTTP e aceita encaminhamento HTTPS somente de proxies IP explícitos com headers pareados; sem proxies configurados o encaminhamento fica desabilitado.",
+    "hosts": "Os nomes de AllowedHosts são explícitos e incluem ambas as origens HTTPS; URLs com credenciais/caminhos/query/porta alternativa e proxies wildcard/CIDR são recusados.",
+    "persistencia": "Diretórios de dados/chaves persistentes são externos à aplicação e separados entre si; SetApplicationName mantém isolamento por instalação pelas chaves sem depender do diretório da versão.",
+    "criptografia": "Chaves de produção são persistidas com proteção por certificado privado ou DPAPI no Windows; com certificado também são configuradas as chaves para decriptação usando a extensão pública do ASP.NET.",
+    "sessao": "Cookie de produção possui nome e finalidade separados; em Production autenticação e antiforgery exigem Secure e SameSiteStrict. Testes fictícios verificam sessão após reinício e XML criptografado.",
+    "observadora": "Store cria Jade observer e coleta de aprendizado quando ausentes no perfil production; base published/configuração diferente bloqueiam início, e SaveAiConfig recusa copilot/automatic sem alterar a base existente.",
+    "ensaio": "O cenário HTTP com dois pacientes usa IMessageSender fictício, não faz chamadas Infobip, repete reply sem duplicar envio e verifica agrupamento de aprendizado sem publicar conhecimento.",
+    "limites": "Os testes fornecidos avaliam configuração e operação sintética; não são evidência de VPS instalada, recebimento/entrega real ou homologação ampla do produto."
+  },
+  "answers": {
+    "perfil": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.84,
+      "probabilities": {
+        "falha": 0.1,
+        "incerto": 0.01,
+        "atende": 0.89
+      }
+    },
+    "remetente": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
+      }
+    },
+    "pausa": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.81,
+      "probabilities": {
+        "falha": 0.12,
+        "atende": 0.88,
+        "incerto": 0.0
+      }
+    },
+    "destinatarios": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.87,
+      "probabilities": {
+        "falha": 0.08,
+        "incerto": 0.0,
+        "atende": 0.92
+      }
+    },
+    "tls": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
+      }
+    },
+    "hosts": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.03,
+        "atende": 0.97,
+        "incerto": 0.0
+      }
+    },
+    "persistencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.69,
+      "probabilities": {
+        "falha": 0.19,
+        "incerto": 0.01,
+        "atende": 0.8
+      }
+    },
+    "criptografia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.73,
+      "probabilities": {
+        "falha": 0.17,
+        "incerto": 0.01,
+        "atende": 0.82
+      }
+    },
+    "sessao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "falha": 0.06,
+        "atende": 0.93,
+        "incerto": 0.01
+      }
+    },
+    "observadora": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
+      }
+    },
+    "ensaio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.68,
+      "probabilities": {
+        "falha": 0.04,
+        "incerto": 0.17,
+        "atende": 0.79
+      }
+    }
+  }
+}

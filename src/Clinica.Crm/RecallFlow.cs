@@ -71,7 +71,7 @@ public sealed partial class Store
             if(reason==""&&prior?.RespondedAt is {} answered&&DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(answered,RecallZone).DateTime)>=candidate.Reference)reason="Paciente respondeu neste ciclo; equipe acompanha";
             if(reason==""&&c is {Closed:false}&&c.LastIncoming>now.AddHours(-24))reason="Paciente em conversa recente com a equipe";
             if(reason==""&&now-snapshot.SyncedAt>TimeSpan.FromMinutes(5))reason="Aguardando sincronização atualizada";
-            if(reason==""&&!settings.Demo&&candidate.Phone!=settings.TestRecipient)reason="Piloto: destinatário não liberado";
+            if(reason==""&&!settings.AllowsRecipient(candidate.Phone))reason="Destinatário não liberado para esta instalação";
             result.Add(new(candidate,reason.Length==0?"eligible":"blocked",reason.Length==0?"Pronto para a próxima janela de envio":reason,c?.Id));
         }
         return result;

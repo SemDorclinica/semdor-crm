@@ -20,6 +20,7 @@ if ($env:CRM_CLINIC_URL -eq 'http://127.0.0.1:5190' -and $env:CRM_CLINIC_KEY) {
 }
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 $env:CRM_DEMO = 'false'
+$env:CRM_PROFILE = 'pilot'
 $env:CRM_INFOBIP_ENV = Join-Path $crmSecrets 'clinica-infobip.env'
 $env:CRM_AGENTS_FILE = Join-Path $crmSecrets 'clinica-crm-agents.json'
 $env:CRM_WEBHOOK_PORT = '5188'

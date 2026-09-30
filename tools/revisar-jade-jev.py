@@ -13,8 +13,9 @@ parser.add_argument('--learning', action='store_true', help='Revisar fila e agru
 parser.add_argument('--dispatch', action='store_true', help='Revisar concorrência, cancelamento e prioridade humana com cenários fictícios.')
 parser.add_argument('--recovery', action='store_true', help='Revisar backup e restauração isolada com arquivos e cenários fictícios.')
 parser.add_argument('--media', action='store_true', help='Revisar áudio, anexos e trocas de sessão com cenários fictícios.')
+parser.add_argument('--production', action='store_true', help='Revisar perfil de produção e inicialização com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -163,6 +164,37 @@ if args.media:
         'ensaio': 'Testes usam bytes fictícios, handler/conversor controlados e gravador simulado; não constituem validação de microfone real nem prova de entrega no WhatsApp.'
     }
     report_path = 'docs/anexos-audio-jev.json'
+if args.production:
+    files = ['src/Clinica.Crm/ProductionSetup.cs', 'src/Clinica.Crm/Settings.cs', 'src/Clinica.Crm/Infobip.cs',
+             'src/Clinica.Crm/ClinicFlow.cs', 'src/Clinica.Crm/RecoveryGuard.cs',
+             'tests/Clinica.Crm.Tests/ProductionSettingsTests.cs', 'tests/Clinica.Crm.Tests/ProductionHttpTests.cs',
+             'tests/Clinica.Crm.Tests/ProductionFlowTests.cs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    for path, start, end in [
+        ('src/Clinica.Crm/Program.cs', 'var builder =', 'app.MapPost("/api/login"'),
+        ('src/Clinica.Crm/Program.cs', 'api.MapPost("/conversations/{id}/reply"', '\napi.MapPost("/demo/incoming"'),
+        ('src/Clinica.Crm/Store.cs', '    public Store(', '    private SqliteConnection Open'),
+        ('src/Clinica.Crm/Store.cs', '    public Conversation Start(', '    public Conversation Change'),
+        ('src/Clinica.Crm/AiLearning.cs', '    private void InitializeProductionObserver()', '    public object StartObservation'),
+        ('src/Clinica.Crm/AiReception.cs', '    public AiConfig SaveAiConfig', '    public AiKnowledge SaveKnowledge')
+    ]:
+        content = (root / path).read_text(encoding='utf-8'); i = content.index(start)
+        state[path + '#' + start] = content[i:content.index(end, i)]
+    statements = {
+        'perfil': 'O perfil production precisa ser escolhido explicitamente e exige ambiente Production; a ausência de CRM_PROFILE preserva demo/pilot e as restrições anteriores do destinatário de teste.',
+        'remetente': 'Produção exige exatamente um remetente de 10 a 15 dígitos; InfobipSender bloqueia outro remetente ou telefone inválido antes do HTTP.',
+        'pausa': 'CRM_SEND_ENABLED ausente/false bloqueia reply e o envio automático de mensagens; produção não ativa envios por escolher o perfil.',
+        'destinatarios': 'Start, reply, InfobipSender e planejamento de lembrete usam a mesma política de destinatário; production permite vários números válidos, pilot continua limitado ao configurado.',
+        'tls': 'Produção rejeita solicitação HTTP e aceita encaminhamento HTTPS somente de proxies IP explícitos com headers pareados; sem proxies configurados o encaminhamento fica desabilitado.',
+        'hosts': 'Os nomes de AllowedHosts são explícitos e incluem ambas as origens HTTPS; URLs com credenciais/caminhos/query/porta alternativa e proxies wildcard/CIDR são recusados.',
+        'persistencia': 'Diretórios de dados/chaves persistentes são externos à aplicação e separados entre si; SetApplicationName mantém isolamento por instalação pelas chaves sem depender do diretório da versão.',
+        'criptografia': 'Chaves de produção são persistidas com proteção por certificado privado ou DPAPI no Windows; com certificado também são configuradas as chaves para decriptação usando a extensão pública do ASP.NET.',
+        'sessao': 'Cookie de produção possui nome e finalidade separados; em Production autenticação e antiforgery exigem Secure e SameSiteStrict. Testes fictícios verificam sessão após reinício e XML criptografado.',
+        'observadora': 'Store cria Jade observer e coleta de aprendizado quando ausentes no perfil production; base published/configuração diferente bloqueiam início, e SaveAiConfig recusa copilot/automatic sem alterar a base existente.',
+        'ensaio': 'O cenário HTTP com dois pacientes usa IMessageSender fictício, não faz chamadas Infobip, repete reply sem duplicar envio e verifica agrupamento de aprendizado sem publicar conhecimento.',
+        'limites': 'Os testes fornecidos avaliam configuração e operação sintética; não são evidência de VPS instalada, recebimento/entrega real ou homologação ampla do produto.'
+    }
+    report_path = 'docs/perfil-producao-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

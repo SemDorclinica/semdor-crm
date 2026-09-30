@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.DataProtection;
 
 var builder = WebApplication.CreateBuilder(args);
+ProductionSetup.ConfigureKeys(builder.Services, builder.Configuration);
 Settings settings = null!;
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 1_048_576);
 builder.Services.AddSingleton(sp => Settings.Read(sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<IWebHostEnvironment>()));
@@ -56,10 +57,13 @@ builder.Services.AddAuthorization();
 builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme)
     .Configure<Settings, IDataProtectionProvider>((o, s, protection) =>
     {
-        o.Cookie.Name = s.Demo ? "clinica.crm.demo" : "clinica.crm.piloto";
-        o.TicketDataFormat = new TicketDataFormat(protection.CreateProtector("Clinica.Crm", s.Demo ? "demo" : "piloto"));
+        o.Cookie.Name = s.Demo ? "clinica.crm.demo" : s.Production ? "clinica.crm.production" : "clinica.crm.piloto";
+        o.TicketDataFormat = new TicketDataFormat(protection.CreateProtector("Clinica.Crm", s.Demo ? "demo" : s.Production ? "production" : "piloto"));
     });
-builder.Services.AddAntiforgery(o => { o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SameSite = SameSiteMode.Strict; });
+builder.Services.AddAntiforgery(o => {
+    o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SameSite = SameSiteMode.Strict;
+    o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+});
 builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429;
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
@@ -69,6 +73,7 @@ RecoveryGuard.ValidateStartup(settings, app.Configuration);
 // This pilot has one app instance per SQLite database. Prevent a second instance
 // from resetting an active submission while the first is still using the database.
 using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+if (settings.Production) app.UseForwardedHeaders(ProductionSetup.ProxyOptions(app.Configuration));
 app.Use(async (ctx, next) =>
 {
     // The tunnel serves only authenticated webhooks and expiring file capabilities.
@@ -84,6 +89,7 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
     ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
     ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    if (settings.Production && !ctx.Request.IsHttps) { ctx.Response.StatusCode = 400; return; }
     try { await next(); }
     catch (CrmException ex) { ctx.Response.StatusCode = ex.Status; await ctx.Response.WriteAsJsonAsync(new { error = ex.Message }); }
     catch (AntiforgeryValidationException) { ctx.Response.StatusCode = 400; await ctx.Response.WriteAsJsonAsync(new { error = "Sessão desatualizada. Recarregue a página." }); }
@@ -97,7 +103,7 @@ if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
     new { version = string.Join('-', new[] { "index.html", "style.css", "app.js" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
 app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
 {
-    demo = settings.Demo, sendEnabled = settings.SendEnabled,
+    demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled,
     agentId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), csrf = csrf.GetAndStoreTokens(ctx).RequestToken,
     agents = ctx.User.Identity?.IsAuthenticated == true || settings.Demo ? settings.Agents.Select(a => new { a.Id, a.Name }) : [],
     inboxes = ctx.User.Identity?.IsAuthenticated == true ? settings.Inboxes : [], queues = Settings.Queues,
@@ -264,8 +270,7 @@ api.MapPost("/conversations/{id}/close", (string id, ServiceClose input, HttpCon
 api.MapPost("/conversations/{id}/reply", async (string id, Reply reply, HttpContext ctx, Store store, IMessageSender sender, RichMessaging rich, MediaStore media) =>
 {
     var c = store.Get(id);
-    if (!settings.Demo && (!settings.SendEnabled || c.Contact != settings.TestRecipient))
-        throw new CrmException(409, "Envio bloqueado. Este piloto só responde ao destinatário de teste quando o envio real está habilitado.");
+    if (settings.SendRestriction(c.Contact, c.Sender) is {} restriction) throw new CrmException(409, restriction);
     var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     // Resolve idempotent retries before calling the provider's template catalog.
     var prior = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.Id == reply.Id);

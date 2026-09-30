@@ -5,6 +5,7 @@ namespace Clinica.Crm;
 public sealed class Settings
 {
     public bool Demo { get; init; }
+    public bool Production { get; init; }
     public bool SendEnabled { get; init; }
     public string Database { get; init; } = "";
     public string BaseUrl { get; init; } = "";
@@ -15,10 +16,26 @@ public sealed class Settings
     public Agent[] Agents { get; init; } = [];
     public Inbox[] Inboxes { get; init; } = [];
     public static readonly string[] Queues = ["Recepção", "Agendamento", "Financeiro"];
+    public string Profile => Demo ? "demo" : Production ? "production" : "pilot";
+    public bool AllowsRecipient(string? contact) => Demo || contact is not null && (Production
+        ? contact.Length is >= 10 and <= 15 && contact.All(char.IsAsciiDigit)
+        : contact == TestRecipient);
+    public string? SendRestriction(string contact, string sender) {
+        if (Demo) return null;
+        if (!SendEnabled) return "Envio real desabilitado nesta instalação.";
+        if (!AllowsRecipient(contact)) return Production ? "Telefone de destino inválido. Use DDI e apenas dígitos." : "O piloto permite responder somente ao destinatário de teste configurado.";
+        if (Production && !Inboxes.Any(i => i.Sender == sender)) return "O número de origem não está configurado nesta instalação.";
+        return null;
+    }
 
     public static Settings Read(IConfiguration config, IWebHostEnvironment env)
     {
         var demo = config["CRM_DEMO"] == "true";
+        var profile = config["CRM_PROFILE"] ?? (demo ? "demo" : "pilot");
+        if (profile is not ("demo" or "pilot" or "production") || (profile == "demo") != demo)
+            throw new InvalidOperationException("CRM_PROFILE incompatível com o modo de demonstração.");
+        var production = profile == "production";
+        if (production) ProductionSetup.Validate(config, env);
         if (demo && !env.IsDevelopment()) throw new InvalidOperationException("Demonstração exige Development e acesso local.");
         var directory = config["CRM_DATA_DIR"] ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Clinica", "Crm", demo ? "demo" : "piloto");
@@ -47,10 +64,12 @@ public sealed class Settings
                 .Select((n, i) => new Inbox(n, $"WhatsApp {i + 1}")).ToArray();
         if (inboxes.Length == 0 || inboxes.Any(i => i.Sender.Any(c => !char.IsAsciiDigit(c))))
             throw new InvalidOperationException("Configure os remetentes WhatsApp com DDI, apenas dígitos.");
+        if (production && (inboxes.Length != 1 || inboxes[0].Sender.Length is < 10 or > 15))
+            throw new InvalidOperationException("Produção exige um único remetente WhatsApp, com DDI e 10 a 15 dígitos.");
         if (!demo && (Get("INFOBIP_API_KEY").Length < 10 || Get("CRM_WEBHOOK_PASSWORD").Length < 24
-            || string.IsNullOrWhiteSpace(Get("INFOBIP_TEST_RECIPIENT"))))
-            throw new InvalidOperationException("Configure a chave, o destinatário de teste e uma senha de webhook com pelo menos 24 caracteres.");
-        return new Settings { Demo = demo, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
+            || !production && string.IsNullOrWhiteSpace(Get("INFOBIP_TEST_RECIPIENT"))))
+            throw new InvalidOperationException("Configure a chave e a senha de webhook; o piloto também exige destinatário de teste.");
+        return new Settings { Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = Get("INFOBIP_TEST_RECIPIENT"), WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes };
