@@ -21,6 +21,39 @@ public sealed record AiLearningPreview(string Id, int Version, DateTimeOffset Up
 public sealed record AiLearningReview(int Version, AiKnowledge Knowledge, bool ConfirmedGeneral);
 
 public sealed partial class Store {
+    public object StartObservation(int version, string actor, WorkspaceStore workspace) {
+        workspace.RequireManager(actor);
+        return Write(db => {
+            var config = AiConfiguration(db);
+            if (config.Version != version) throw new CrmException(409, "A configuração mudou. Atualize a tela.");
+            config.Mode = "observer"; config.Enabled = true; config.AssistantName = "Jade";
+            config.Greeting = "Olá! Sou a Jade, assistente virtual da Clínica Sem Dor. Como podemos ajudar?";
+            config.HandoffMessage = "Claro! A recepção vai continuar seu atendimento por aqui.";
+            config.Version++; config.UpdatedAt = DateTimeOffset.UtcNow;
+            config.Audit.Add(new(config.UpdatedAt, actor, "Iniciou observação da Jade e retirou toda a base anterior do uso"));
+            FlowPut(db, "ai-config", "main", config);
+            var knowledge = AiItems<AiKnowledge>(db, "ai-knowledge").Where(k => k.Status != "archived").ToArray();
+            foreach (var k in knowledge) { k.Status = "archived"; SaveKnowledge(db, k, actor); }
+            var training = AiItems<AiTrainingCase>(db, "ai-training").Where(t => t.Status != "archived").ToArray();
+            foreach (var t in training) {
+                t.Status = "archived"; t.Version++; t.UpdatedAt = config.UpdatedAt;
+                t.Audit.Add(new(t.UpdatedAt, actor, "Retirou exemplo anterior do uso; Jade somente observa"));
+                FlowPut(db, "ai-training", t.Id, t);
+            }
+            var learning = LearningConfig(db);
+            if (!learning.Enabled) {
+                learning.Enabled = true; learning.Version++; learning.UpdatedAt = config.UpdatedAt;
+                learning.Audit.Add(new(learning.UpdatedAt, actor, "Iniciou coleta de respostas humanas para revisão"));
+                FlowPut(db, "ai-learning-config", "main", learning);
+            }
+            foreach (var c in All(db)) {
+                CancelAi(db, c);
+                if (c.AttendanceMode != "ai" || c.Closed) continue;
+                HandoffAi(db, c, "Jade em observação; atendimento pela recepção", false); Save(db, c);
+            }
+            return new { config, archivedKnowledge = knowledge.Length, archivedTraining = training.Length };
+        });
+    }
     private AiLearningConfig LearningConfig(SqliteConnection db) => FlowRead<AiLearningConfig>(db, "ai-learning-config", "main") ?? new() { Id = "main" };
     public AiLearningConfig SaveLearningConfig(AiLearningConfig input, string actor, WorkspaceStore workspace) {
         workspace.RequireManager(actor);
@@ -35,6 +68,10 @@ public sealed partial class Store {
     private static bool LearningDelivered(Message m) => m.Status is "accepted" or "delivered" or "seen" or "simulated";
     private static bool IndividualLearningTopic(string text) => Regex.IsMatch(NormalizeReceptionText(text),
         @"\b(diagnostico|dose|dosagem|medicamento|remedio|prescricao|sintoma|sintomas|jejum|gravidez|prontuario|dor no peito|falta de ar)\b");
+    private static bool LearningMenuChoice(Message m, Conversation c) => m.ActionId is not null
+        || Regex.IsMatch(m.Text.Trim(), @"^(MENU:|HUMAN:|[0-9]$|(?:CONFIRMAR|CANCELAR|REMARCAR)\s+[A-F0-9]{12}$)", RegexOptions.IgnoreCase)
+        || c.ReceptionTopic.Length > 0 && NormalizeReceptionText(m.Text.Trim()) == NormalizeReceptionText(c.ReceptionTopic)
+        || c.ServiceGroup.Length > 0 && NormalizeReceptionText(m.Text.Trim()) == NormalizeReceptionText(c.ServiceGroup);
     private void CaptureLearning(SqliteConnection db, Conversation c, Message answer) {
         var config = LearningConfig(db);
         if (!config.Enabled || answer.At < config.UpdatedAt || !LearningDelivered(answer) || answer.Type != "TEXT" || answer.AttachmentId is not null
@@ -42,9 +79,9 @@ public sealed partial class Store {
             || answer.Text.Trim().Length is < 10 or > 3000) return;
         var position = c.Messages.IndexOf(answer);
         var question = answer.ReplyToId is {} replyTo ? c.Messages.FirstOrDefault(m => m.Id == replyTo && m.Direction == "in")
-            : c.Messages.Take(position).LastOrDefault(m => m.Direction == "in");
+            : c.Messages.Take(position).LastOrDefault(m => m.Direction == "in" && !LearningMenuChoice(m, c));
         if (question is null || question.Type != "TEXT" || question.Text.Trim().Length is < 5 or > 500
-            || IndividualLearningTopic(question.Text + " " + answer.Text) || RequestsHuman(question.Text)) return;
+            || LearningMenuChoice(question, c) || IndividualLearningTopic(question.Text + " " + answer.Text) || RequestsHuman(question.Text)) return;
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(c.Id + ":" + answer.Id)))[..32].ToLowerInvariant();
         if (FlowRead<AiLearningCandidate>(db, "ai-learning", id) is not null
             || AiItems<AiLearningCandidate>(db, "ai-learning").Count(x => x.Status == "pending") >= 200) return;

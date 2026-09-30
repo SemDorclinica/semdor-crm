@@ -36,6 +36,12 @@ test('próximo da fila respeita número/fila e não toma conversa de outro atend
  assert.equal(nextUnassigned(rows,{currentId:'current',queue:'Recepção',sender:'1'}).id,'next');
  assert.equal(nextUnassigned(rows,{queue:'Inexistente'}),null);
 });
+test('próximo atendimento respeita clínica e especialidade escolhidas pela recepção',()=>{
+ const base={queue:'Recepção',sender:'único',lastIncoming:'2026-09-29T13:00:00Z'};
+ const rows=[{...base,id:'dor',serviceGroup:'Clínica Sem Dor',receptionTopic:'Tratamento para Dor'},{...base,id:'acupuntura',serviceGroup:'Clínica Sem Dor',receptionTopic:'Acupuntura'},{...base,id:'outra',serviceGroup:'Outras Especialidades',receptionTopic:'Psiquiatria'}];
+ assert.equal(nextUnassigned(rows,{serviceGroup:'Clínica Sem Dor',topic:'Acupuntura'}).id,'acupuntura');
+ assert.equal(nextUnassigned(rows,{serviceGroup:'Outras Especialidades',topic:'Acupuntura'}),null);
+});
 test('confirmações pendentes incluem avisados sem resposta e excluem passados, cancelados e respondidos',()=>{
  const base={startsAt:'2026-09-30T12:00:00Z',status:'scheduled',confirmation:'pending'};
  const r=clinicPending([{...base,id:1},{...base,id:2,status:'Cancelado'},{...base,id:3,confirmation:'responded'},{...base,id:4,startsAt:'2026-09-28T12:00:00Z'},{...base,id:5,confirmation:'notified'}],[],Date.parse('2026-09-29T12:00:00Z'));

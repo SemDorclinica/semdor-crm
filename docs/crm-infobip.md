@@ -1,3 +1,9 @@
+# Registro histórico do primeiro piloto
+
+As limitações abaixo registram a entrega inicial. Para o estado atual, consulte
+[o plano de homologação](crm-producao-plano.md) e
+[o fluxo da Jade e da recepção](crm-jade-e-recepcao.md).
+
 # CRM de atendimento — primeiro piloto
 
 ## Entrega de 29/09/2026

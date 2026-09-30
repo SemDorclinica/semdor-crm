@@ -51,12 +51,12 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
         store.RecoverFlowJobs();
         while(!ct.IsCancellationRequested)
         {
-            try {await Tick(ct);} catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
+            try {await Tick(ct, false);} catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
             catch(Exception){ConnectionStatus="Falha na conexão; verifique a agenda antes de agir";logger.LogWarning("Rotina da agenda interrompida; dados e credenciais omitidos.");}
             try {await Task.Delay(TimeSpan.FromSeconds(15),ct);}catch(OperationCanceledException){break;}
         }
     }
-    public async Task Tick(CancellationToken ct)
+    public async Task Tick(CancellationToken ct, bool includeReception = true)
     {
         if(!await gate.WaitAsync(0,ct))return;
         try
@@ -71,7 +71,7 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 if(sent.Kind=="recall")store.PlanRecallNotice(sent);else store.PlanSentNotice(sent);
             store.PlanReminders(DateTimeOffset.UtcNow);
             store.PlanRecall(DateTimeOffset.UtcNow);
-            foreach(var pending in store.Jobs().Where(j=>j.State=="queued").OrderBy(j=>j.At).Take(50))
+            foreach(var pending in store.Jobs().Where(j=>j.State=="queued" && (includeReception || !ReceptionFlowWorker.Handles(j.Kind))).OrderBy(j=>j.At).Take(50))
             {
                 var job=store.TakeFlowJob(pending.Id);if(job is null)continue;
                 try

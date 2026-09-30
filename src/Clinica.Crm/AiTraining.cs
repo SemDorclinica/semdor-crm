@@ -36,6 +36,8 @@ public sealed partial class Store
             || input.RequiredTerms is null || input.RequiredTerms.Length > 10 || input.RequiredTerms.Any(t => string.IsNullOrWhiteSpace(t) || t.Length > 100)
             || input.Status is not ("draft" or "published" or "archived")) throw new CrmException(400, "Confira a pergunta, a resposta de exemplo e os critérios do treinamento.");
         return Write(db => {
+            if (input.Status == "published" && AiConfiguration(db).Mode == "observer")
+                throw new CrmException(409, "Jade está em observação. Exemplos permanecem em rascunho.");
             var old = FlowRead<AiTrainingCase>(db, "ai-training", input.Id);
             if ((old?.Version ?? 0) != input.Version) throw new CrmException(409, "Este exemplo mudou. Atualize antes de salvar.");
             if (old is null && AiItems<AiTrainingCase>(db, "ai-training").Count >= 100) throw new CrmException(409, "Limite de 100 exemplos. Reaproveite os exemplos existentes.");
@@ -54,6 +56,7 @@ public sealed partial class Store
     }
     public AiReadiness AiReadiness(AiConfig? config = null) {
         using var db = Open(); config ??= AiConfiguration(db); var fingerprint = AiFingerprint(db, config);
+        if (config.Mode == "observer") return new(false, 0, 0, "Jade observa a recepção. Respostas de IA e publicação de aprendizado estão bloqueadas.");
         var cases = AiItems<AiTrainingCase>(db, "ai-training").Where(t => t.Status == "published").ToArray();
         var runs = AiItems<AiRun>(db, "ai-run");
         var approved = cases.Count(t => runs.Where(r => r.TrainingId == t.Id && r.Fingerprint == fingerprint).OrderByDescending(r => r.UpdatedAt).FirstOrDefault() is { ChecksPassed: true, Feedback: "approved" } r && (settings.Demo || !r.Simulated));
@@ -99,6 +102,7 @@ public sealed partial class ReceptionAi
         return null;
     }
     internal async Task<(AiRun Run, AiKnowledge[] Sources)> Prepare(AiConfig config, string question, AiChat[] history, bool automatic, CancellationToken ct) {
+        if (config.Mode == "observer") throw new CrmException(409, "Jade está apenas observando. O atendimento é realizado pela recepção.");
         ValidateHistory(history);
         while(history.Sum(h=>h.Content.Length)>3500)history=history[1..];
         if (question is null || question.Trim().Length is < 2 or > 2000) throw new CrmException(400, "Use uma pergunta de 2 a 2.000 caracteres.");

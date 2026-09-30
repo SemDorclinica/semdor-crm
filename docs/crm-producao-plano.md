@@ -1,0 +1,59 @@
+# Plano de evolução e homologação do CRM
+
+Estado em 29/09/2026: **meta aberta; não homologado para produção**.
+A identidade visual aprovada é preservada. O objetivo é servir à recepção
+em um único WhatsApp com contas individuais. Não inclui marketing.
+
+O referencial é o fluxo mostrado nas imagens do Splitapp e as funções públicas
+de atendimento, filas, equipe e acompanhamento do
+[SplitAPP](https://www.splitapp.com.br/). Não há acesso à implementação interna
+nem teste comparativo de carga. Equivalência ampla não pode ser declarada
+apenas pela semelhança das telas ou por testes unitários.
+
+## Critérios e situação
+
+| Área | Critério para aceitação | Estado / evidência |
+|---|---|---|
+| Jade | Observação, sem envio gerado por IA | Implementado; teste sem cliente HTTP |
+| Base anterior | Zero conhecimentos/exemplos ativos | Aplicado em demo e piloto; histórico arquivado |
+| Aprendizado | Resposta humana elegível, revisão, rascunho e auditoria | Implementado; testes e demonstração completa |
+| Privacidade | Referências, ocultação auxiliar, nenhuma publicação automática | Implementado; revisão humana obrigatória |
+| Primeiro contato | Três clínicas, mensagem breve, sem aviso de teste ou CTA repetido | Aplicado; demonstração publicada |
+| Especialidades | Submenus, voltar e destinos editáveis | Implementado; testes de grafo e editor |
+| Controle humano | HUMANO e tomada interrompem o menu | Testado no domínio; entrega nativa pendente |
+| Um número / atendentes | Um vencedor, autoria e transferência com contexto | Duas sessões demo testadas; equipe real pendente |
+| Filtros | Clínica, assunto, fila e responsável | Implementado; percurso no navegador em validação |
+| Navegação e rascunhos | Link direto, voltar/avançar e preservação do texto ao mudar de tela | Falha de atualização ao alterar somente o fragmento da URL identificada; correção pendente |
+| Velocidade | Menu independente do modelo e da agenda | 467–609 ms em um cenário local; carga pendente |
+| Duplicidade | Recebimento e reserva idempotentes; sem repetir envio incerto | Testes existentes e novos; sem garantia universal de igualdade semântica |
+| Provedor | Aceito/entregue/lido/falho/incerto coerentes | Testado; confirmação oficial no WhatsApp pendente |
+| Anexos / áudio | Permissões, arquivos, envio, leitura e gravação | Existente; percurso completo no navegador/piloto pendente |
+| Respostas rápidas / modelos | Editor, aprovação do provedor e janela de 24h | Existente e testado; homologação real pendente |
+| Conclusão e retornos | Resultado obrigatório e próximo passo com prazo | Existente; operação completa da equipe pendente |
+| Agenda | Sincronizar, confirmar, remarcar, cancelar e reconciliar | Ponte e testes existentes; ambiente real pendente |
+| Contexto do paciente | Histórico com acesso permitido e sem diagnóstico automático | Existente; revisão dos percursos e minimização pendentes |
+| Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Existente; ampliar validação dos indicadores |
+| Equipe | Contas individuais, disponibilidade, perfis e filas | API testada; equipe real e sessão contínua pendentes |
+| Retomada | Reinício sem repetir mensagens; incertezas visíveis | Testado; ampliar falhas durante envio e restauração |
+| Escala | Conversas simultâneas com diferentes atrasos do provedor | Carga e isolamento por conversa pendentes |
+| Operação contínua | Host permanente, HTTPS, webhook estável | Piloto local; infraestrutura permanente pendente |
+| Recuperação | Backup consistente e restauração de banco/anexos ensaiada | Implementação operacional e ensaio pendentes |
+| Observabilidade | Saúde sem dados privados, alertas e diagnóstico por identificador | Ampliar implementação e validar alertas |
+| Implantação | Segredos externos, reversão, isolamento da IA e atualização confiável | Pacote e ensaio pendentes; VPS da IA não está pronta |
+| Homologação | Percursos completos, falhas e evidências atuais | Em construção; revisão do Jev não substitui essa etapa |
+
+## Ordem de execução
+
+1. Entregue: Jade observadora, retirada da base, aprendizado revisável,
+   menu por clínica/especialidade, filtros e rotina rápida.
+2. Próxima etapa: navegação e rascunhos; percursos da recepção no navegador; concluir, retornar,
+   transferir, anexar, buscar, respostas rápidas e validar indicadores.
+3. Robustez: concorrência entre conversas, reconciliação de falhas, limites
+   da fila de aprendizado, diagnóstico, backup e restauração.
+4. Instalação: pacote isolado e reversível, HTTPS/webhook permanente,
+   isolamento do Ollama, equipe real e comprovação da entrega oficial.
+
+Jev revisa código e cenários sintéticos. Mensagens de pacientes, credenciais
+e prontuários não entram nesses pedidos. Achados são examinados com código
+e testes, não convertidos automaticamente em aprovação. A meta só se encerra
+depois de resolver os critérios pendentes com evidência do estado implantado.

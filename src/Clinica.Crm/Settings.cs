@@ -42,7 +42,7 @@ public sealed class Settings
         if (agents.Length == 0 || agents.Select(a => a.Id).Distinct().Count() != agents.Length
             || agents.Any(a => string.IsNullOrWhiteSpace(a.Id) || string.IsNullOrWhiteSpace(a.Name) || (!demo && a.PasswordHash.Length < 40)))
             throw new InvalidOperationException("Contas de atendimento inválidas.");
-        var inboxes = demo ? new[] { new Inbox("5511000000001", "Recepção • demonstração"), new Inbox("5511000000002", "Agendamento • demonstração") }
+        var inboxes = demo ? new[] { new Inbox("5511000000001", "Recepção • demonstração") }
             : Get("INFOBIP_WHATSAPP_SENDER").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select((n, i) => new Inbox(n, $"WhatsApp {i + 1}")).ToArray();
         if (inboxes.Length == 0 || inboxes.Any(i => i.Sender.Any(c => !char.IsAsciiDigit(c))))

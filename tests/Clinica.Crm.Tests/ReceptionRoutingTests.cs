@@ -1,0 +1,85 @@
+using Clinica.Crm;
+using Xunit;
+
+namespace Clinica.Crm.Tests;
+public sealed class ReceptionRoutingTests : IDisposable {
+    readonly string dir = Path.Combine(Path.GetTempPath(), "routing-" + Guid.NewGuid());
+    readonly Settings settings; readonly Store store; readonly WorkspaceStore workspace;
+    public ReceptionRoutingTests() {
+        Directory.CreateDirectory(dir); settings = new() { Demo = true, Database = Path.Combine(dir, "test.db"),
+            Agents = [new("ana", "Ana"), new("bia", "Bia")], Inboxes = [new("sender", "WhatsApp")] };
+        store = new(settings); workspace = new(settings);
+    }
+    ClinicFlowConfig Configure() {
+        var c = store.FlowConfig(); c.MenuEnabled = true; c.AlwaysUseList = true;
+        c.Options = [new("1", "Clínica Sem Dor", "Recepção", null, "", SubmenuId: "semdor", Description: "Dor, acupuntura, bloqueios e infiltrações"), new("2", "Outras Especialidades", "Recepção", null, "", SubmenuId: "outras")];
+        c.Submenus = [new("semdor", "Clínica Sem Dor", "Escolha o atendimento:", [new("1", "Tratamento para Dor", "Recepção", null, "ClinicaDaDor"), new("2", "Acupuntura", "Recepção", null, "Acupuntura")]),
+            new("outras", "Outras Especialidades", "Escolha a especialidade:", [new("1", "Psiquiatria", "Recepção", null, "Psiquiatria")])];
+        return store.SaveFlow(c, "ana", workspace);
+    }
+    Incoming Input(string text, string? id = null) => new(id ?? Guid.NewGuid().ToString(), "sender", "5511999990001", "Pessoa fictícia", text, "TEXT", DateTimeOffset.UtcNow);
+    ClinicFlowJob SendNext() {
+        var j = store.Jobs().Single(j => j.State == "queued"); Assert.NotNull(store.TakeFlowJob(j.Id));
+        var r = store.ReserveFlowMessage(j, new() { Text = j.Text, Interactive = j.Interactive, Type = "INTERACTIVE" });
+        store.Complete(r.Conversation.Id, r.Message.Id, new("simulated")); store.FinishJob(j.Id, "simulated", "Teste"); return j;
+    }
+    [Fact] public void HierarchyRoutesSpecialtyForSharedHumanReceptionWithoutDuplicateWebhookReplies() {
+        Configure(); var first = Input("Boa noite, qual horário?"); store.Receive([first, first]);
+        var root = SendNext(); Assert.True(root.Interactive!.UsesList); Assert.Single(store.Jobs());
+        store.Receive([Input(root.Interactive.Choices[0].Id)]); var child = SendNext();
+        Assert.Equal("Clínica Sem Dor", store.List().Single().ServiceGroup);
+        Assert.Contains(child.Interactive!.Choices, o => o.Title == "Voltar ao início");
+        var choice = Input(child.Interactive.Choices[1].Id); store.Receive([choice, choice]);
+        var c = store.List().Single(); Assert.Equal("Acupuntura", c.SpecialtyCode); Assert.Equal("Acupuntura", c.ReceptionTopic);
+        Assert.Equal("waiting-human", c.AttendanceMode); Assert.Null(c.AgentId); Assert.Null(c.Menu); Assert.Empty(store.AiJobs());
+        SendNext(); Assert.Single(store.Jobs().Where(j => j.Kind == "route"));
+        store.Receive([Input(choice.Text)]); Assert.Single(store.Jobs().Where(j => j.Kind == "route"));
+    }
+    [Fact] public void StaleTokenCannotSelectAnotherStepAndBackReturnsToRoot() {
+        Configure(); store.Receive([Input("Oi")]); var root = SendNext(); store.Receive([Input("1")]); var child = SendNext();
+        store.Receive([Input(root.Interactive!.Choices[1].Id)]); Assert.Equal("semdor", store.List().Single().Menu!.PageId);
+        store.Receive([Input(child.Interactive!.Choices.Last().Id)]); SendNext();
+        Assert.Equal("root", store.List().Single().Menu!.PageId); Assert.Equal("", store.List().Single().ServiceGroup);
+    }
+    [Fact] public void InvalidChoiceOffersRecoveryOnceThenReceptionTakesOver() {
+        Configure(); store.Receive([Input("Oi")]); SendNext(); store.Receive([Input("99")]); SendNext(); store.Receive([Input("Não sei escolher")]);
+        var c = store.List().Single(); Assert.Null(c.Menu); Assert.Equal("waiting-human", c.AttendanceMode);
+        Assert.Single(store.Jobs().Where(j => j.Kind == "human-ack"));
+        store.Receive([Input("99")]); Assert.Single(store.Jobs().Where(j => j.Kind == "human-ack"));
+    }
+    [Fact] public void ConfigurationChangeInvalidatesSendingAndSelectionsBeforeApplyingOldDestinations() {
+        var config = Configure(); store.Receive([Input("Oi")]); var job = store.TakeFlowJob(store.Jobs().Single().Id)!;
+        config.Greeting = "Olá! Escolha o atendimento atualizado."; store.SaveFlow(config, "ana", workspace);
+        Assert.Equal(409, Assert.Throws<CrmException>(() => store.ReserveFlowMessage(job, new() { Text = job.Text })).Status);
+        store.FinishJob(job.Id, "blocked", "Configurado novamente"); store.Receive([Input("1")]); SendNext();
+        Assert.Equal("root", store.List().Single().Menu!.PageId); Assert.Empty(store.Jobs().Where(j => j.Kind == "route"));
+    }
+    [Fact] public void HumanRequestAndHumanClaimSuppressPendingSubmenuAndPreserveOriginalQuestion() {
+        Configure(); store.Receive([Input("Qual horário de atendimento?")]); SendNext(); store.Receive([Input("1")]); var submenu = store.Jobs().Single(j => j.State == "queued");
+        store.Receive([Input("HUMANO")]); Assert.Null(store.TakeFlowJob(submenu.Id));
+        var c = store.List().Single(); Assert.Equal("Clínica Sem Dor", c.ServiceGroup); Assert.Contains(c.Messages, m => m.Text == "Qual horário de atendimento?");
+        c = store.TakeHuman(c.Id, "ana", c.Version); Assert.Equal("human", c.AttendanceMode);
+        Assert.Null(store.TakeFlowJob(store.Jobs().Single(j => j.Kind == "human-ack").Id));
+    }
+    [Fact] public void OneNumberAllowsOnlyOneWinnerAndTransferRetainsSpecialtyAndConversation() {
+        Configure(); store.Receive([Input("Oi")]); SendNext(); store.Receive([Input("1")]); SendNext(); store.Receive([Input("2")]);
+        var c = store.List().Single(); var version = c.Version;
+        var attempts = Task.WhenAll(new[] { "ana", "bia" }.Select(actor => Task.Run(() => {
+            try { return store.Change(c.Id, actor, "claim", new(version, null, null)).AgentId; } catch (CrmException e) { Assert.Equal(409, e.Status); return null; }
+        }))).GetAwaiter().GetResult();
+        var owner = Assert.Single(attempts.Where(x => x is not null)); c = store.Get(c.Id);
+        var other = owner == "ana" ? "bia" : "ana"; c = store.Change(c.Id, owner!, "transfer", new(c.Version, other, "Recepção", "Continuar o atendimento de acupuntura"));
+        Assert.Equal("sender", c.Sender); Assert.Equal("Acupuntura", c.SpecialtyCode); Assert.Equal("Acupuntura", c.ReceptionTopic); Assert.Equal(other, c.AgentId);
+        Assert.Equal(409, Assert.Throws<CrmException>(() => store.Reserve(c.Id, owner!, new(c.Version, Guid.NewGuid().ToString(), "Resposta concorrente"))).Status);
+    }
+    [Theory] [InlineData("cycle")][InlineData("missing")][InlineData("overflow")][InlineData("duplicate")]
+    public void InvalidGraphAndListLimitsAreRejected(string problem) {
+        var c = Configure();
+        if (problem == "cycle") c.Submenus[0] = c.Submenus[0] with { Options = [new("1", "Voltar", "Recepção", null, "", SubmenuId: "root")] };
+        if (problem == "missing") c.Options[0] = c.Options[0] with { SubmenuId = "inexistente" };
+        if (problem == "overflow") c.Submenus[0] = c.Submenus[0] with { Options = Enumerable.Range(1, 10).Select(n => new MenuOption(n.ToString(), "Opção " + n, "Recepção", null, "")).ToArray() };
+        if (problem == "duplicate") c.Submenus[0] = c.Submenus[0] with { Options = [c.Submenus[0].Options[0], c.Submenus[0].Options[0]] };
+        Assert.Equal(400, Assert.Throws<CrmException>(() => store.SaveFlow(c, "ana", workspace)).Status);
+    }
+    public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
+}

@@ -29,6 +29,8 @@ builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<ClinicFlowWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicFlowWorker>());
+builder.Services.AddSingleton<ReceptionFlowWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ReceptionFlowWorker>());
 builder.Services.AddSingleton<MediaStore>();
 builder.Services.AddHttpClient<RichMessaging>(c => c.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
@@ -124,7 +126,7 @@ api.AddEndpointFilter(async (context, next) =>
 });
 api.MapPost("/logout", async (HttpContext ctx) => { await ctx.SignOutAsync(); return Results.Ok(); });
 api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var reads = store.ReadMarkers(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return access.Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c => new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
-    c.ClosedAt, c.SpecialtyCode, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
+    c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = c.Messages.Where(m => m.Direction == "in").OrderBy(m => m.At).FirstOrDefault()?.At,
     firstReplyAt = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.AgentId != "automation" && m.Status is "accepted" or "delivered" or "seen" or "simulated")?.At,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
@@ -167,11 +169,12 @@ api.MapGet("/ai", (HttpContext ctx, WorkspaceStore workspace, Store store, Recep
     return new { config = store.AiConfiguration(), knowledge = store.Knowledge(), training = store.TrainingCases(), learning = store.LearningState(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace), readiness = store.AiReadiness(), fingerprint = store.AiFingerprint(store.AiConfiguration()), runs = store.AiRuns(), configured = ai.Configured, demo = settings.Demo };
 });
 api.MapPost("/ai/learning/config", (AiLearningConfig input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveLearningConfig(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
+api.MapPost("/ai/observe", (AttendanceChange input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.StartObservation(input.Version, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/ai/learning/{id}/review", (string id, AiLearningReview input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.ReviewLearning(id, input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/ai/learning/{id}/dismiss", (string id, AttendanceChange input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.DismissLearning(id, input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/ai/config", (AiConfig input, HttpContext ctx, WorkspaceStore workspace, Store store, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    if (input.Enabled && !settings.Demo && !ai.Configured) throw new CrmException(409, "Configure o servidor de IA antes de habilitar sugestões.");
+    if (input.Enabled && input.Mode != "observer" && !settings.Demo && !ai.Configured) throw new CrmException(409, "Configure o servidor de IA antes de habilitar sugestões.");
     return store.SaveAiConfig(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace);
 });
 api.MapPost("/ai/knowledge", (AiKnowledge input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveKnowledge(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
@@ -216,11 +219,12 @@ api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore wor
 api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
-    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(),
+    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), assistantMode=store.AiConfiguration().Mode,
         appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).ToArray(), config=manager?store.FlowConfig():null,
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapPost("/clinic/reception-preset", (AttendanceChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.ReceptionPreset(input.Version,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/conversations/{id}/clinic-context", (string id,HttpContext ctx,PatientContext context) =>
     context.Get(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,id,DateTimeOffset.UtcNow));
 api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClinicConnector clinic,ClinicFlowWorker worker)=>{

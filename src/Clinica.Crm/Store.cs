@@ -232,6 +232,7 @@ public sealed partial class Store
                 foreach(var job in FlowJobs(db).Where(j=>j.MessageId==item.Id&&j.Kind is "reminder" or "recall" or "menu" or "route" or "ack" or "human-ack" or "ai-reply")) {
                     job.State=item.Status;job.Description=item.Status=="seen"?"Leitura confirmada pela Infobip":item.Status=="delivered"?"Entrega confirmada pela Infobip":"A Infobip informou falha na entrega";FlowPut(db,"flowjob",job.Id,job);
                     if(job.Kind=="ai-reply"&&item.Status=="failed"){HandoffAi(db,c,"Falha na entrega da resposta automática",false);Save(db,c);}
+                    if(job.Kind=="menu"&&item.Status=="failed"&&c.Menu?.JobId==job.Id){HandoffAi(db,c,"Menu indisponível; recepção precisa continuar",false);Save(db,c);}
                 }
             }
         }

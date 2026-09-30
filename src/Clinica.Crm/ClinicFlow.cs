@@ -5,11 +5,14 @@ using System.Text.RegularExpressions;
 
 namespace Clinica.Crm;
 
-public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false);
+public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false, string? SubmenuId = null, string Description = "");
+public sealed record MenuPage(string Id, string Title, string Greeting, MenuOption[] Options);
 public sealed class ClinicFlowConfig : WorkspaceItem
 {
     public bool MenuEnabled { get; set; }
     public bool InteractiveMenuEnabled { get; set; } = true;
+    public bool AlwaysUseList { get; set; }
+    public MenuPage[] Submenus { get; set; } = [];
     public string Greeting { get; set; } = "Olá! Bem-vindo(a) à Clínica SemDor. Como podemos ajudar? Responda com o número da opção.";
     public MenuOption[] Options { get; set; } = [new("1", "Agendar uma consulta", "Agendamento", null, ""), new("2", "Remarcar ou cancelar", "Agendamento", null, ""), new("3", "Falar com a recepção", "Recepção", null, "")];
     public bool RemindersEnabled { get; set; }
@@ -34,13 +37,15 @@ public sealed class ClinicFlowJob
     public InteractiveMenu? Interactive {get;set;}
     public RecallNotice? RecallNotice {get;set;}
     public int ConfigVersion {get;set;}
+    public string RoutingTopic { get; set; } = "";
+    public string RoutingGroup { get; set; } = "";
     public DateTimeOffset? RespondedAt {get;set;}
     public string AiFingerprint { get; set; } = "";
     public string AiIncomingId { get; set; } = "";
     public DateTimeOffset? AiSessionStartedAt { get; set; }
     public string? AiRunId { get; set; }
 }
-public sealed record PendingMenu(DateTimeOffset At, MenuOption[] Options, string JobId);
+public sealed record PendingMenu(DateTimeOffset At, MenuOption[] Options, string JobId, string PageId = "root", int ConfigVersion = 0, int InvalidAttempts = 0);
 
 public sealed partial class Store
 {
@@ -68,6 +73,7 @@ public sealed partial class Store
     public ClinicFlowConfig SaveFlow(ClinicFlowConfig input, string actor, WorkspaceStore workspace)
     {
         workspace.RequireManager(actor);
+        ValidateReceptionMenu(input);
         if (input.Greeting is null || input.Greeting.Trim().Length is < 5 or > 700 || input.Options is null || input.Options.Length is <1 or >9 || input.Options.Any(o=>o is null)
             || input.Options.Select(o=>o.Key).Distinct().Count()!=input.Options.Length
             || input.Options.Any(o=>!Regex.IsMatch(o.Key??"", "^[1-9]$") || string.IsNullOrWhiteSpace(o.Label) || o.Label.Length>80 || !Settings.Queues.Contains(o.Queue)
@@ -88,7 +94,10 @@ public sealed partial class Store
     bool ApplyPatientFlow(SqliteConnection db, Conversation c, Incoming input, bool newSession)
     {
         if (DateTimeOffset.UtcNow-input.At>TimeSpan.FromHours(24)) return false;
-        if (input.Type!="TEXT") return ApplyAutomaticIncoming(db,c,input);
+        if (input.Type!="TEXT") {
+            if(c.Menu is not null && c.AgentId is null) { HandoffAi(db,c,"Mensagem requer leitura ou escuta pela recepção");return true; }
+            return ApplyAutomaticIncoming(db,c,input) || newSession && ApplyReceptionMenu(db,c,input,true);
+        }
         var text=input.Text.Trim();
         var decision=Regex.Match(text,@"^(CONFIRMAR|CANCELAR|REMARCAR)\s+([A-F0-9]{12})$",RegexOptions.IgnoreCase);
         if(decision.Success)
@@ -112,29 +121,7 @@ public sealed partial class Store
         }
         if(ApplyRecallResponse(db,c,input)){if(c.AttendanceMode=="ai")HandoffAi(db,c,"Resposta de recall requer continuidade pela recepção",false);return true;}
         if(ApplyAutomaticIncoming(db,c,input))return true;
-        var config=FlowConfig(db);
-        if(!config.MenuEnabled || c.AgentId is not null || c.AttendanceMode is "waiting-human" or "human") { c.Menu=null; return false; }
-        if(c.Menu is {} pending && DateTimeOffset.UtcNow-pending.At<TimeSpan.FromHours(24))
-        {
-            var sent=FlowRead<ClinicFlowJob>(db,"flowjob",pending.JobId);
-            if(sent?.State is not ("accepted" or "delivered" or "seen" or "simulated"))return true;
-            var menuPrefix="MENU:"+pending.JobId+":";
-            var choice=text.StartsWith(menuPrefix,StringComparison.Ordinal)?text[menuPrefix.Length..]:text;
-            var option=pending.Options.FirstOrDefault(o=>o.Key==choice);
-            if(option is null)return true;
-            c.Queue=option.Queue;c.AgentId=null;
-            var p=option.AgentId is null?null:FlowRead<TeamProfile>(db,"team",option.AgentId);
-            if(option.AgentId is {} id && settings.Agents.Any(a=>a.Id==id) && (p is null || p.Available&&p.Queues.Contains(option.Queue)))c.AgentId=id;
-            c.SpecialtyCode=option.SpecialtyCode;c.Menu=null;
-            c.Audit.Add(new(DateTimeOffset.UtcNow,"Menu automático",$"Opção {option.Key}: {option.Label} → {c.Queue}; responsável: {settings.Agents.FirstOrDefault(a=>a.Id==c.AgentId)?.Name??"aguardando na fila"}"));
-            EnqueueText(db,c,"route","Recebemos sua escolha: "+option.Label+". Nossa equipe dará continuidade ao atendimento.");return true;
-        }
-        c.Menu=null;
-        if(!newSession && !text.Equals("MENU",StringComparison.OrdinalIgnoreCase))return false;
-        var message=config.Greeting.Trim()+"\n\n"+string.Join("\n",config.Options.Select(o=>$"{o.Key} — {o.Label}"))+"\n\nPara falar com uma pessoa a qualquer momento, escreva HUMANO.";
-        var menu=EnqueueText(db,c,"menu",message);
-        if(config.InteractiveMenuEnabled){menu.Interactive=InteractiveMenu.Create(config.Greeting + "\nPara falar com uma pessoa a qualquer momento, escreva HUMANO.",config.Options,menu.Id);FlowPut(db,"flowjob",menu.Id,menu);}
-        c.Menu=new(DateTimeOffset.UtcNow,config.Options.ToArray(),menu.Id);return true;
+        return ApplyReceptionMenu(db,c,input,newSession);
     }
     static ClinicFlowJob EnqueueText(SqliteConnection db,Conversation c,string kind,string text)
     {var j=new ClinicFlowJob{Kind=kind,ConversationId=c.Id,Text=text};FlowPut(db,"flowjob",j.Id,j);return j;}
@@ -165,7 +152,7 @@ public sealed partial class Store
                 if(c.AttendanceMode=="ai"&&LatestPatient(c)?.Id==job.AiIncomingId){HandoffAi(db,c,"Resposta automática invalidada; recepção precisa continuar");Save(db,c);}return null;
             }
         }
-        if(job.Kind is "menu" or "route" && (!config.MenuEnabled || c.AttendanceMode is "waiting-human" or "human" || job.Kind=="menu"&&c.AgentId is not null)
+        if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)
             || job.Kind=="reminder"&&!config.RemindersEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind=="human-ack" && (c.Closed || c.AttendanceMode=="human")) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind is not ("decision" or "notice" or "recall-notice") && !settings.Demo && (!settings.SendEnabled||c.Contact!=settings.TestRecipient))
@@ -190,7 +177,7 @@ public sealed partial class Store
         var c=Read(db,job.ConversationId);var config=FlowConfig(db);
         if(job.Kind=="ai-reply")ValidateAiSend(db,job,c);
         if(job.Kind=="recall")ValidateRecallSend(db,job);
-        if(job.Kind is "menu" or "route" && (c.Closed||c.AttendanceMode is "waiting-human" or "human"||job.Kind=="menu"&&c.AgentId is not null||!config.MenuEnabled)||job.Kind=="reminder"&&!config.RemindersEnabled
+        if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)||job.Kind=="reminder"&&!config.RemindersEnabled
             ||job.Kind=="human-ack"&&(c.Closed||c.AttendanceMode=="human"))
             throw new CrmException(409,"Automação pausada ou conversa assumida antes do envio.");
         if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");

@@ -1,6 +1,36 @@
-# Base administrativa da recepção
+# Jade: observação e aprendizado da recepção
 
-O pacote `knowledge/reception.json` contém 48 respostas apoiadas no site
+## Estado atual
+
+A base anterior foi retirada do uso por solicitação do responsável.
+Conhecimentos e exemplos ficam arquivados, com suas versões e auditoria.
+`reception-base-retirada-20260929.json` é registro histórico, não uma base
+para importar ou atender. O piloto atual não tem conhecimentos publicados.
+
+Jade está no modo `observer`. A recepção atende os pacientes. O menu de
+entrada é um fluxo administrativo determinístico e não consulta o modelo.
+A observação funciona mesmo sem o Ollama estar disponível. O servidor
+recusa geração de respostas, publicação de conhecimentos e exemplos, e
+retorno de conversas à IA nesse modo, inclusive em chamadas diretas à API.
+
+Uma resposta humana elegível vira sugestão de aprendizado. A gestão
+confere se a orientação vale para outros pacientes, remove dados individuais
+e salva um rascunho ou descarta a sugestão. Cliques e códigos do menu são
+ignorados: a pergunta original permanece como referência. Não há publicação
+automática, alteração dos pesos do modelo ou promessa de aprender corretamente
+toda conversa sem revisão. A ocultação de dados é auxiliar e parcial.
+
+`POST /api/ai/observe` exige gestão e versão atual; retira a base anterior numa
+única transação, cancela trabalhos pendentes e não reaproveita perguntas antigas.
+`JadeObserverTests` verifica essas proteções. O Jev recebe somente código e
+cenários fictícios; o relatório auxiliar está em `jade-observacao-jev.json`.
+
+Veja o [fluxo atual da recepção](crm-jade-e-recepcao.md) e o
+[plano aberto de homologação](crm-producao-plano.md).
+
+## Registro histórico da base retirada — não executar como orientação atual
+
+O pacote retirado, agora `reception-base-retirada-20260929.json`, continha 48 respostas apoiadas no site
 oficial, 40 pendências em rascunho e 69 cenários de treinamento. Foi construído
 a partir de 20 páginas públicas, 28 arquivos editoriais do repositório
 `clinica-site` e 9 fontes de referência do repositório `Clinica`.

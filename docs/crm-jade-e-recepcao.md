@@ -1,0 +1,63 @@
+# Recepção por especialidade em um único WhatsApp
+
+O fluxo reproduz as categorias das imagens fornecidas: Clínica Sem Dor,
+Clínica Mater Yang e Outras Especialidades. Sem Dor abre Tratamento para Dor,
+Acupuntura, Bloqueios, Infiltrações e Outros. Mater Yang oferece Infertilidade,
+Suplementação e Outros, derivados da descrição fornecida. Essas categorias
+não criam informação clínica nem garantem um serviço ou agenda. Outras
+Especialidades abre Endocrinologia, Psiquiatria, Geriatria, Ginecologia e Outros.
+Cada etapa permite voltar ao início ou pedir HUMANO.
+
+A escolha preserva a pergunta original, registra clínica, assunto e especialidade
+disponível no catálogo, e deixa o atendimento sem responsável na recepção.
+Bloqueios e infiltrações usam o assunto para distinguir atendimentos; não
+criam automaticamente uma especialidade médica ou procedimento na agenda.
+As secretárias filtram por clínica e especialidade e escolhem um atendimento.
+A disputa por uma mesma conversa tem um único vencedor. O remetente WhatsApp
+e o histórico permanecem durante a transferência.
+
+`POST /api/clinic/reception-preset` aplica o fluxo pela gestão, com versão atual.
+Em Configurações / Atendimento e agenda, o editor permite alterar as mensagens e destinos dos submenus.
+Salvar a etapa inicial não apaga as etapas seguintes.
+
+## Recuperação e controle humano
+
+O menu aceita cliques oficiais ou a opção digitada. Tokens de outra conversa
+ou etapa são ignorados. Uma escolha inválida mostra uma orientação; nova
+dificuldade encaminha à recepção. Alterar o menu invalida destinos anteriores.
+Falha ou resultado incerto no envio libera o paciente para a equipe e não
+submete a mensagem automaticamente outra vez. Um relatório posterior de falha
+também libera a conversa se aquele menu ainda estiver ativo.
+
+Assumir ou pedir HUMANO cancela automações pendentes. O controle é conferido
+novamente antes da reserva de envio. Áudio ou anexo durante a escolha vai para
+leitura/escuta pela recepção. Uma menção explícita a possível emergência
+interrompe o menu e informa o contato fixo do
+[SAMU 192](https://www.gov.br/saude/pt-br/composicao/saes/samu-192), sem geração
+de IA, diagnóstico ou triagem clínica.
+
+Os limites seguem a
+[documentação oficial da Infobip](https://www.infobip.com/docs/whatsapp/message-types-and-templates/free-form-messages):
+dez itens por lista, título de item de 24 caracteres e descrição de 72.
+A configuração permite nove opções e reserva uma linha para voltar.
+Menus têm até quatro etapas, sem ciclos, e respeitam a janela de 24 horas.
+
+## Velocidade e evidência
+
+O processamento de menus e avisos foi separado da sincronização de agenda/recall.
+A rotina anterior esperava até 15 segundos entre passagens. O processamento
+atual consulta trabalhos a cada 500 ms, sem esperar uma inferência do Ollama.
+
+No cenário completo de demonstração publicado em 29/09, entrada, submenu e
+encaminhamento levaram 467, 470 e 609 ms. São medidas locais de um cenário
+simulado, não SLA de entrega do WhatsApp nem teste de carga.
+
+`ReceptionRoutingTests`, `ReceptionFlowWorkerTests` e `JadeObserverTests` cobrem
+etapas, voltar, erros de escolha, alteração de configuração, tokens antigos,
+prioridade humana, concorrência, transferência, limites, falhas de envio e
+coleta da pergunta original. Duas sessões HTTP da demonstração disputaram
+uma conversa; só uma assumiu. A resposta humana foi coletada sem publicação.
+
+O piloto real continua restrito ao destinatário de teste. Homologar entrega
+e seleção nativas pelo WhatsApp, equipe real e infraestrutura permanente
+permanece parte da meta aberta.

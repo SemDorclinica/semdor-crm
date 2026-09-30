@@ -10,15 +10,16 @@ namespace Clinica.Crm;
 
 public sealed class AiConfig : WorkspaceItem
 {
+    public string AssistantName { get; set; } = "Jade";
     public bool Enabled { get; set; }
     public string Mode { get; set; } = "copilot";
     public int MaxTurns { get; set; } = 8;
-    public string Greeting { get; set; } = "Olá! Sou a assistente virtual da Clínica SemDor. Posso ajudar com informações administrativas. Para falar com uma pessoa, escreva HUMANO ou toque no botão abaixo.";
+    public string Greeting { get; set; } = "Olá! Sou a Jade, assistente virtual da Clínica Sem Dor. Como podemos ajudar?";
     public string[] HandoffTopics { get; set; } = ["reclamação", "reembolso", "não resolveu", "não ajudou"];
     public string Model { get; set; } = "qwen3:4b";
     public string Instructions { get; set; } = "Seja acolhedor, objetivo e escreva em português brasileiro. Faça uma pergunta por vez.";
     public string HumanQueue { get; set; } = "Recepção";
-    public string HandoffMessage { get; set; } = "Claro! Seu pedido de atendimento humano foi registrado. Nossa equipe dará continuidade por aqui. Aguarde a recepção.";
+    public string HandoffMessage { get; set; } = "Claro! A recepção vai continuar seu atendimento por aqui.";
 }
 public sealed class AiKnowledge : WorkspaceItem
 {
@@ -80,7 +81,7 @@ public sealed partial class Store
             || input.Model.EndsWith(":cloud", StringComparison.OrdinalIgnoreCase)
             || input.Instructions is null || input.Instructions.Trim().Length is < 5 or > 1500
             || !Settings.Queues.Contains(input.HumanQueue) || input.HandoffMessage is null || input.HandoffMessage.Trim().Length is < 10 or > 700
-            || input.Mode is not ("copilot" or "automatic") || input.MaxTurns is < 2 or > 30
+            || input.Mode is not ("observer" or "copilot" or "automatic") || input.MaxTurns is < 2 or > 30
             || input.Greeting is null || input.Greeting.Trim().Length is < 10 or > 500
             || input.HandoffTopics is null || input.HandoffTopics.Length > 20 || input.HandoffTopics.Any(t => string.IsNullOrWhiteSpace(t) || t.Length > 100))
             throw new CrmException(400, "Confira o modelo local, as orientações, a fila e a mensagem de atendimento humano.");
@@ -88,11 +89,11 @@ public sealed partial class Store
             var old = AiConfiguration(db);
             if (old.Version != input.Version) throw new CrmException(409, "A configuração de IA mudou. Atualize antes de salvar.");
             if(input.Enabled && input.Mode=="automatic" && !AiReadiness(input).Ready)throw new CrmException(409,"Publique conhecimento e exemplos, execute os testes e aprove todos com o treinamento atual antes de ativar o atendimento automático.");
-            input.Id = "main"; input.Version++; input.UpdatedAt = DateTimeOffset.UtcNow; input.Audit = old.Audit;
-            input.Audit.Add(new(input.UpdatedAt, actor, !input.Enabled ? "Pausou a IA" : input.Mode == "automatic" ? "Habilitou atendimento automático por IA" : "Habilitou sugestões de IA com revisão humana"));
+            input.Id = "main"; input.AssistantName = "Jade"; input.Version++; input.UpdatedAt = DateTimeOffset.UtcNow; input.Audit = old.Audit;
+            input.Audit.Add(new(input.UpdatedAt, actor, input.Mode == "observer" ? "Jade em observação: respostas e publicação de conhecimento bloqueadas" : !input.Enabled ? "Pausou a IA" : input.Mode == "automatic" ? "Habilitou atendimento automático por IA" : "Habilitou sugestões de IA com revisão humana"));
             FlowPut(db, "ai-config", "main", input);
             if (!input.Enabled || input.Mode != "automatic") foreach (var c in All(db).Where(c => c.AttendanceMode == "ai" && !c.Closed)) {
-                HandoffAi(db, c, "Atendimento automático pausado pela gestão"); Save(db, c);
+                HandoffAi(db, c, "Atendimento automático pausado pela gestão", input.Mode != "observer"); Save(db, c);
             }
             return input;
         });
@@ -115,6 +116,8 @@ public sealed partial class Store
             throw new CrmException(400, "Este conteúdo ainda é uma pendência. Substitua o marcador pela resposta confirmada da clínica antes de publicar.");
     }
     private static AiKnowledge SaveKnowledge(SqliteConnection db, AiKnowledge input, string actor) {
+            if (input.Status == "published" && FlowRead<AiConfig>(db, "ai-config", "main")?.Mode == "observer")
+                throw new CrmException(409, "Jade está em observação. Salve o aprendizado como rascunho para revisão futura.");
             var old = FlowRead<AiKnowledge>(db, "ai-knowledge", input.Id);
             if ((old?.Version ?? 0) != input.Version) throw new CrmException(409, "Este conteúdo mudou. Atualize antes de salvar.");
             input.Title = input.Title.Trim(); input.Question = input.Question.Trim(); input.Answer = input.Answer.Trim();
@@ -180,7 +183,7 @@ public sealed partial class Store
             menuHuman = job?.State is "accepted" or "delivered" or "seen" or "simulated"
                 && pending.Options.Any(o => o.Key == key && (o.Human || RequestsHuman(o.Label)));
         }
-        if (!button && !menuHuman && !RequestsHuman(input.Text)) return false;
+        if (!button && !menuHuman && !RequestsHuman(input.Text) && !MentionsEmergency(input.Text)) return false;
         if (c.HumanRequestedAt is not null && c.AttendanceMode is "waiting-human" or "human") { c.Menu = null; return true; }
         var config = AiConfiguration(db);
         c.HumanRequestedAt = DateTimeOffset.UtcNow;

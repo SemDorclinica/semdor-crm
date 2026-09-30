@@ -2,7 +2,9 @@
 
 ## Modos de funcionamento
 
-A gestão escolhe **Pausada**, **Assistente da recepção** ou **Atendimento automático** em IA e treinamento.
+O piloto atual usa **Jade · somente observar e aprender**: sem geração ou publicação, com coleta de respostas humanas para revisão em rascunho. A base anterior foi retirada do uso. Veja [Jade e aprendizado](ia-base-da-recepcao.md).
+
+Os demais modos dependem de nova preparação e validação. A gestão escolhe **Pausada**, **Assistente da recepção** ou **Atendimento automático** em IA e treinamento.
 
 - **Pausada:** a gestão pode testar; a IA não gera sugestões para a recepção nem inicia atendimentos automáticos.
 - **Assistente:** a recepção pede uma sugestão, revisa as fontes e insere no rascunho. O envio é explícito.

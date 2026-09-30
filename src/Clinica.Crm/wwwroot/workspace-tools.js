@@ -26,8 +26,8 @@
       appointments:appointments.filter(a => a.status === 'scheduled' && dayKey(a.startsAt) === today).sort((a,b)=>Date.parse(a.startsAt)-Date.parse(b.startsAt)),
       mine:conversations.filter(c => !c.closed && c.agentId === agentId).length};
   }
-  function nextUnassigned(conversations, {currentId,queue='',sender=''} = {}) {
-    return conversations.filter(c => !c.closed && !c.agentId && c.attendanceMode !== 'ai' && c.id !== currentId && (!queue || c.queue === queue) && (!sender || c.sender === sender))
+  function nextUnassigned(conversations, {currentId,queue='',sender='',serviceGroup='',topic=''} = {}) {
+    return conversations.filter(c => !c.closed && !c.agentId && !c.awaitingMenu && c.attendanceMode !== 'ai' && c.id !== currentId && (!queue || c.queue === queue) && (!sender || c.sender === sender) && (!serviceGroup || c.serviceGroup === serviceGroup) && (!topic || c.receptionTopic === topic))
       .sort((a,b) => (Date.parse(a.waitingSince || a.lastIncoming) || Infinity) - (Date.parse(b.waitingSince || b.lastIncoming) || Infinity))[0] || null;
   }
   function clinicPending(appointments = [], jobs = [], now = Date.now()) {

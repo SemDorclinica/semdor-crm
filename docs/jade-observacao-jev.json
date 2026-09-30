@@ -1,0 +1,158 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 26837,
+    "output_tokens": 499
+  },
+  "payloadSha256": "81e7cf08a53d62d3381ae3564bbf3c3d3dcaf8cfc66931600d4e2e2ba93cba22",
+  "codeSha256": {
+    "src/Clinica.Crm/ReceptionRouting.cs": "f7f16aef37bdea79750df98a4474692fd38a0bbb99aa46ba87bd8fffd0562183",
+    "src/Clinica.Crm/ClinicFlow.cs": "fa2febfa004d8023a915ec0f78ed4259f68feb34de7bc5162cac993291228a09",
+    "src/Clinica.Crm/AiLearning.cs": "99e520c25a396e31e9adc1095a0e28a871013029a36f55e99b2cb55b8e750159",
+    "src/Clinica.Crm/AiAutomation.cs": "9833cdd9eeb30e84be7df8ecf6c9990ad45a8fdeb2d6b2ffc06dad27d91bc149",
+    "tests/Clinica.Crm.Tests/JadeObserverTests.cs": "a92e984865bbcce0f1618d1f365a925b6c2c5554f9db4e460dc963988fa70841",
+    "tests/Clinica.Crm.Tests/ReceptionRoutingTests.cs": "95fe2a2fe4a668c42269a4887d607a8b70bf0311b94e4ed10d04411c957cab62",
+    "src/Clinica.Crm/ReceptionFlowWorker.cs": "b5e8255071c0b1274852074b7ae874caeb1d17752e9cae20a153921120310993",
+    "src/Clinica.Crm/AiReception.cs#public AiConfig SaveAiConfig": "ad70995eca66f7188f4362f54c4c8d0fda918cd2bb2b5cb42e74f9124946582c",
+    "src/Clinica.Crm/AiReception.cs#public async Task<AiRun> Generate": "337d7d6384cc68b2b36878fde0cf81e0e508161eb49da01c19f1fa6f1cc773c0",
+    "src/Clinica.Crm/AiTraining.cs#public AiTrainingCase SaveTraining": "5745d7e5bed97ee65ed660ea8e4f68c3d2943f84a76154f4ce514cf0749fdd07",
+    "src/Clinica.Crm/AiTraining.cs#internal async Task<(AiRun Run, AiKnowledge[] Sources)> Prepare": "75eb0ff9239609e5f83593ac682c636e5f3a1d1229c611438d9d4c38a623d46c",
+    "src/Clinica.Crm/Store.cs#public Conversation Change": "702a92a61ddf7976d97b8510f8aaa76327ab73b8a8736d3e5beadb9aa9d6aeee"
+  },
+  "criteria": {
+    "observadora": "Prepare bloqueia qualquer geração em observer antes de chamar o modelo; novos recebimentos em observer não criam ai-job nem respostas de IA.",
+    "publicacao": "Em observer, publicação direta e revisão de aprendizado para published são recusadas transacionalmente; rascunhos continuam possíveis.",
+    "retirada": "StartObservation exige gestão e versão atual, arquiva conhecimento e exemplos na mesma transação, cancela trabalhos pendentes e não reaproveita perguntas antigas.",
+    "aprendizado_humano": "Coleta seleciona apenas respostas humanas em estado de envio válido, conserva referências, exige revisão e não altera os pesos do modelo nem publica por conta própria.",
+    "menu_obsoleto": "Tokens de outro menu, configurações alteradas e outra atendente assumir antes da reserva final não permitem enviar ou aplicar o menu obsoleto.",
+    "menu_humano": "Pedido humano interrompe menus, prioridade humana persiste e a escolha de especialidade encaminha à equipe sem invocar o modelo.",
+    "menu_invalidos": "Há recuperação para escolha inválida, menu atualizado e erro de envio; uma falha não pode deixar paciente preso na automação.",
+    "concorrencia": "Uma mesma conversa não pode ser assumida por duas atendentes com a mesma versão, e mensagens em envio impedem transferência concorrente.",
+    "ciclo": "Visit usa um conjunto de ancestrais por caminho; se um destino volta a qualquer ancestral, lança CrmException(400), inclusive voltando a root.",
+    "destinos": "Cada SubmenuId não nulo deve existir no dicionário pages, caso contrário a configuração é recusada com HTTP 400.",
+    "limite_lista": "Cada página aceita entre 1 e 9 opções; somente submenu acrescenta a opção 0 para voltar, resultando no máximo 10 linhas na lista.",
+    "dados": "Aprendizado não contém publicação automática de mensagens privadas nem envia dados de pacientes ao Jev; ocultação parcial ainda exige revisão humana."
+  },
+  "answers": {
+    "observadora": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "atende": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "publicacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "falha": 0.06,
+        "atende": 0.9400000000000001,
+        "incerto": 0.0
+      }
+    },
+    "retirada": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.84,
+      "probabilities": {
+        "falha": 0.1,
+        "atende": 0.9,
+        "incerto": 0.0
+      }
+    },
+    "aprendizado_humano": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.79,
+      "probabilities": {
+        "falha": 0.12,
+        "atende": 0.87,
+        "incerto": 0.01
+      }
+    },
+    "menu_obsoleto": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.92,
+      "probabilities": {
+        "falha": 0.05,
+        "atende": 0.95,
+        "incerto": 0.0
+      }
+    },
+    "menu_humano": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.98,
+        "incerto": 0.0
+      }
+    },
+    "menu_invalidos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.81,
+      "probabilities": {
+        "falha": 0.12,
+        "atende": 0.88,
+        "incerto": 0.0
+      }
+    },
+    "concorrencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.81,
+      "probabilities": {
+        "falha": 0.12,
+        "atende": 0.87,
+        "incerto": 0.01
+      }
+    },
+    "ciclo": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "falha": 0.06,
+        "atende": 0.9400000000000001,
+        "incerto": 0.0
+      }
+    },
+    "destinos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "falha": 0.05,
+        "atende": 0.95,
+        "incerto": 0.0
+      }
+    },
+    "limite_lista": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.72,
+      "probabilities": {
+        "falha": 0.18,
+        "incerto": 0.01,
+        "atende": 0.8099999999999999
+      }
+    },
+    "dados": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "falha": 0.03,
+        "incerto": 0.02,
+        "atende": 0.95
+      }
+    }
+  }
+}
