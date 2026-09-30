@@ -1,0 +1,156 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 25521,
+    "output_tokens": 487
+  },
+  "payloadSha256": "e62b43a24313e6388fbb08abf5280b3a2a11d6d6c15e7cfcb42d1bbb36548c6c",
+  "codeSha256": {
+    "tools/crm-release.py": "4e27022c51f6da2fd95f2ddcc28735778f094cf66803be37a5ec52b836498545",
+    "tools/crm-backup.py": "254fc4a565a3796f334224a87f590990d5d1ad289b434db57a76b35314880cff",
+    "tests/test_crm_release.py": "344e3b914fd69d0bd538dffe4694eac9d72a8feb742a129daf8fc3646ce75f2f",
+    "src/Clinica.Crm/DeploymentCheck.cs": "73171138c140d668f202d3033bb79a47b01e820979409e339c9f4b95564fd616",
+    "src/Clinica.Crm/Settings.cs": "ecff630cb501e28da05a0bad4794ecd14d9f42e84902777171d9e7aa1680f118",
+    "src/Clinica.Crm/ProductionSetup.cs": "0f5a778dc0f95ba4855434a0f7fd9cda068feb47ee2c7cb1ef0e212b11327773",
+    "src/Clinica.Crm/RecoveryGuard.cs": "eede2bb86e3563ec5a7708d1bff3d390bef1ec0773de2ded37ad6ef10f93dcaf",
+    "tests/Clinica.Crm.Tests/DeploymentCheckTests.cs": "77f0b4f8131098f07e1fea695b56dff161062b83b19aff4e84188f3e4291cc86",
+    "tests/Clinica.Crm.Tests/ProductionHttpTests.cs": "9bcebeb7da91d2cf6e234c9fb602d76857e968e3ef9a66f499a2216359c53f20",
+    "src/Clinica.Crm/Program.cs#startup": "06047e669c7b152d11f326096f172fbdc7cfdcd83161243b89b4cff0ca53e4dd"
+  },
+  "criteria": {
+    "pacote": "pack aceita publicação .NET 8 sem apphost, rejeita arquivos privados/desconhecidos e configuração de segredos em appsettings; bibliotecas compiladas e assets vêm de publicação confiável, não têm análise semântica de dados embutidos.",
+    "integridade": "Manifesto prende commit, identidade, tamanhos e SHA-256 de todos os arquivos; stage exige hash do manifesto e rejeita mudança, falta, extra ou caminho inválido. Hash não prova autoria de uma origem desconhecida.",
+    "caminhos": "Origens/destinos e inventário recusam links, junctions, travessia, nomes de dispositivo e colisão por caixa; publicação usa destino novo e não sobrescreve versão existente.",
+    "privados": "Configuração, banco, chaves e contas ficam fora da instalação; seleção é vinculada aos caminhos persistentes, sem registrar credenciais ou conteúdo de pacientes no estado.",
+    "reserva": "run/select/stage compartilham reserva de implantação; select ainda mantém processo offline .NET com FileShare.None no lock do banco até concluir. Se a reserva de dados expira antes do commit, o estado selecionado não muda.",
+    "preflight": "Comandos offline exigem production, envios pausados, configuração válida, banco compatível, Jade observer e zero conhecimentos publicados; não constroem host, iniciam trabalhadores nem chamam serviços externos.",
+    "novo_banco": "Inicialização offline explícita pode criar banco em diretório vazio. Checagem offline não cria banco ausente. Em produção, RequireExisting valida sempre, mesmo se CRM_REQUIRE_EXISTING_DATABASE=false; início normal valida antes de construir Store.",
+    "retomada": "Troca exige banco sem mensagens sending/trabalhos processing; checagem de início permite trabalhos interrompidos para o fluxo existente de recuperação torná-los incertos, sem bloquear permanentemente reinícios.",
+    "backup": "Antes de publicar seleção/reversão, create_backup e verify_backup protegem cópia privada consistente de banco/anexos. Falha de backup, pré-validação ou gravação do ponteiro conserva seleção anterior.",
+    "reversao": "rollback escolhe aplicação anterior verificada e usa banco atual; não restaura backup antigo nem apaga mensagens/aprendizado criados depois da atualização. Versões exigem contrato crm-v1; mudanças de esquema precisam outro procedimento.",
+    "rede": "Controlador só aceita listeners 127.0.0.1 explícitos para proxy HTTPS; políticas do perfil continuam validadas. Serviço, proxy, firewall e HTTPS real ainda requerem infraestrutura externa.",
+    "limites": "Testes fornecidos são sintéticos; não comprovam implantação na VPS, SIGTERM/systemd real, permissão Linux, assinatura de distribuição ou entrega WhatsApp."
+  },
+  "answers": {
+    "pacote": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
+      }
+    },
+    "integridade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
+      }
+    },
+    "caminhos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.8,
+      "probabilities": {
+        "falha": 0.12,
+        "incerto": 0.01,
+        "atende": 0.87
+      }
+    },
+    "privados": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.92,
+      "probabilities": {
+        "falha": 0.05,
+        "incerto": 0.0,
+        "atende": 0.95
+      }
+    },
+    "reserva": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.82,
+      "probabilities": {
+        "falha": 0.11,
+        "incerto": 0.02,
+        "atende": 0.87
+      }
+    },
+    "preflight": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.81,
+      "probabilities": {
+        "falha": 0.12,
+        "incerto": 0.01,
+        "atende": 0.87
+      }
+    },
+    "novo_banco": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.67,
+      "probabilities": {
+        "falha": 0.21,
+        "incerto": 0.01,
+        "atende": 0.78
+      }
+    },
+    "retomada": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
+      }
+    },
+    "backup": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.88,
+      "probabilities": {
+        "falha": 0.07,
+        "incerto": 0.0,
+        "atende": 0.93
+      }
+    },
+    "reversao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.0,
+        "incerto": 0.0,
+        "atende": 1.0
+      }
+    },
+    "rede": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.82,
+      "probabilities": {
+        "falha": 0.11,
+        "incerto": 0.01,
+        "atende": 0.88
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "incerto",
+      "confidence": 0.19,
+      "probabilities": {
+        "falha": 0.24,
+        "incerto": 0.46,
+        "atende": 0.3
+      }
+    }
+  }
+}

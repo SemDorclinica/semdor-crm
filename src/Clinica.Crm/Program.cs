@@ -11,7 +11,8 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.DataProtection;
 
-var builder = WebApplication.CreateBuilder(args);
+var builder = WebApplication.CreateBuilder(DeploymentCheck.Requested(args) ? [] : args);
+if (DeploymentCheck.Requested(args)) { Environment.ExitCode = DeploymentCheck.Execute(args[0], builder.Configuration, builder.Environment); return; }
 ProductionSetup.ConfigureKeys(builder.Services, builder.Configuration);
 Settings settings = null!;
 builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 1_048_576);
@@ -76,6 +77,7 @@ RecoveryGuard.ValidateStartup(settings, app.Configuration);
 // This pilot has one app instance per SQLite database. Prevent a second instance
 // from resetting an active submission while the first is still using the database.
 using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+DeploymentCheck.RequireExisting(settings, app.Configuration);
 if (settings.Production) app.UseForwardedHeaders(ProductionSetup.ProxyOptions(app.Configuration));
 app.Use(async (ctx, next) =>
 {

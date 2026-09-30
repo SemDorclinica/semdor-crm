@@ -40,6 +40,10 @@ pesos do Ollama. Uma futura ativação da IA exige outra etapa de validação.
 
 ## Configuração exigida
 
+Início normal em produção exige banco existente e compatível, sem criar substituto
+vazio. Na primeira instalação, use a inicialização offline explícita com envios
+pausados do [procedimento de instalação](crm-implantacao-e-reversao.md).
+
 Use variáveis ou configuração privada carregadas antes de iniciar o processo.
 Não coloque contas, certificados, senhas, chaves, banco ou anexos no pacote Git.
 
@@ -111,7 +115,7 @@ O [relatório do Jev](perfil-producao-jev.json) registra critérios e hashes dos
 trechos revisados. Todos os 12 critérios receberam `atende`; a confiança varia
 por critério e isso não substitui execução nem homologação.
 
-Permanecem necessários o pacote reversível de implantação, HTTPS/webhook
-permanentes, alertas/diagnóstico, cópias externas e recuperação com chaves,
+Pacote reversível e diagnóstico local foram entregues. Permanecem necessários
+serviço e HTTPS/webhook permanentes, monitor externo, cópias e recuperação com chaves,
 contas reais da equipe e validação oficial de mensagens/modelos/agenda.
 Não altere o perfil do piloto atual para realizar esses ensaios.

@@ -29,3 +29,24 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $jsTests = Get-ChildItem tests -Filter '*.test.cjs' | ForEach-Object { $_.FullName }
           node --test @jsTests
+      - name: Preparar pacote de código verificado
+        shell: pwsh
+        run: |
+          $crmPublishRoot = Join-Path $env:RUNNER_TEMP 'crm-publicacao'
+          $crmPackageRoot = Join-Path $env:RUNNER_TEMP 'crm-pacote'
+          dotnet publish src/Clinica.Crm/Clinica.Crm.csproj -c Release -p:UseAppHost=false -p:IsTransformWebConfigDisabled=true -p:DebugType=None -p:DebugSymbols=false -o $crmPublishRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $crmPackageResult = python tools/crm-release.py pack --published $crmPublishRoot --destination $crmPackageRoot --commit $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $crmPackageMetadata = $crmPackageResult | ConvertFrom-Json
+          python tools/crm-release.py verify --package $crmPackageRoot --manifest-sha256 $crmPackageMetadata.manifestSha256
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $crmPackageResult | Set-Content (Join-Path $env:RUNNER_TEMP 'crm-pacote-resumo.json') -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        with:
+          name: semdor-crm-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/crm-pacote/
+            ${{ runner.temp }}/crm-pacote-resumo.json
+          if-no-files-found: error
+          retention-days: 30

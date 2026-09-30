@@ -15,8 +15,9 @@ parser.add_argument('--recovery', action='store_true', help='Revisar backup e re
 parser.add_argument('--media', action='store_true', help='Revisar áudio, anexos e trocas de sessão com cenários fictícios.')
 parser.add_argument('--production', action='store_true', help='Revisar perfil de produção e inicialização com cenários fictícios.')
 parser.add_argument('--health', action='store_true', help='Revisar saúde, códigos de erro e alertas com cenários fictícios.')
+parser.add_argument('--deployment', action='store_true', help='Revisar pacote, atualização e reversão com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -226,6 +227,28 @@ if args.health:
         'limites': 'Os testes sintéticos sustentam checagem local e proteção de erros; não comprovam escrita do banco, integridade completa, VPS real, entrega WhatsApp ou alertas externos.'
     }
     report_path = 'docs/diagnostico-operacional-jev.json'
+if args.deployment:
+    files = ['tools/crm-release.py', 'tools/crm-backup.py', 'tests/test_crm_release.py',
+             'src/Clinica.Crm/DeploymentCheck.cs', 'src/Clinica.Crm/Settings.cs', 'src/Clinica.Crm/ProductionSetup.cs',
+             'src/Clinica.Crm/RecoveryGuard.cs', 'tests/Clinica.Crm.Tests/DeploymentCheckTests.cs', 'tests/Clinica.Crm.Tests/ProductionHttpTests.cs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    content = (root / 'src/Clinica.Crm/Program.cs').read_text(encoding='utf-8')
+    state['src/Clinica.Crm/Program.cs#startup'] = content[:content.index('app.Use(async (ctx, next) =>')]
+    statements = {
+        'pacote': 'pack aceita publicação .NET 8 sem apphost, rejeita arquivos privados/desconhecidos e configuração de segredos em appsettings; bibliotecas compiladas e assets vêm de publicação confiável, não têm análise semântica de dados embutidos.',
+        'integridade': 'Manifesto prende commit, identidade, tamanhos e SHA-256 de todos os arquivos; stage exige hash do manifesto e rejeita mudança, falta, extra ou caminho inválido. Hash não prova autoria de uma origem desconhecida.',
+        'caminhos': 'Origens/destinos e inventário recusam links, junctions, travessia, nomes de dispositivo e colisão por caixa; publicação usa destino novo e não sobrescreve versão existente.',
+        'privados': 'Configuração, banco, chaves e contas ficam fora da instalação; seleção é vinculada aos caminhos persistentes, sem registrar credenciais ou conteúdo de pacientes no estado.',
+        'reserva': 'run/select/stage compartilham reserva de implantação; select ainda mantém processo offline .NET com FileShare.None no lock do banco até concluir. Se a reserva de dados expira antes do commit, o estado selecionado não muda.',
+        'preflight': 'Comandos offline exigem production, envios pausados, configuração válida, banco compatível, Jade observer e zero conhecimentos publicados; não constroem host, iniciam trabalhadores nem chamam serviços externos.',
+        'novo_banco': 'Inicialização offline explícita pode criar banco em diretório vazio. Checagem offline não cria banco ausente. Em produção, RequireExisting valida sempre, mesmo se CRM_REQUIRE_EXISTING_DATABASE=false; início normal valida antes de construir Store.',
+        'retomada': 'Troca exige banco sem mensagens sending/trabalhos processing; checagem de início permite trabalhos interrompidos para o fluxo existente de recuperação torná-los incertos, sem bloquear permanentemente reinícios.',
+        'backup': 'Antes de publicar seleção/reversão, create_backup e verify_backup protegem cópia privada consistente de banco/anexos. Falha de backup, pré-validação ou gravação do ponteiro conserva seleção anterior.',
+        'reversao': 'rollback escolhe aplicação anterior verificada e usa banco atual; não restaura backup antigo nem apaga mensagens/aprendizado criados depois da atualização. Versões exigem contrato crm-v1; mudanças de esquema precisam outro procedimento.',
+        'rede': 'Controlador só aceita listeners 127.0.0.1 explícitos para proxy HTTPS; políticas do perfil continuam validadas. Serviço, proxy, firewall e HTTPS real ainda requerem infraestrutura externa.',
+        'limites': 'Testes fornecidos são sintéticos; não comprovam implantação na VPS, SIGTERM/systemd real, permissão Linux, assinatura de distribuição ou entrega WhatsApp.'
+    }
+    report_path = 'docs/implantacao-crm-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

@@ -41,7 +41,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Perfil de produção | Um remetente, vários pacientes, HTTPS explícito, chaves persistentes e Jade observadora | Implementado; 45 testes sintéticos específicos, revisão do Jev; instalação atual continua em piloto |
 | Recuperação | Backup consistente e restauração de banco/anexos ensaiada | Ferramenta e ensaio local entregues: banco online, aprendizado, documento, integridade e suspensão de ações antigas; retenção externa/VPS e retomada real pendentes |
 | Observabilidade | Saúde sem dados privados, alertas e diagnóstico por identificador | Checagem de disponibilidade, painel e referências de erro implementados; 17 testes específicos, revisão do Jev; monitor/avisos externos e retenção de logs na VPS pendentes |
-| Implantação | Segredos externos, reversão, isolamento da IA e atualização confiável | Pacote e ensaio pendentes; VPS da IA não está pronta |
+| Implantação | Segredos externos, reversão, isolamento da IA e atualização confiável | Pacote/reserva/backup e reversão só de código implementados; 34 testes específicos e ensaio Windows com binário real; serviço/HTTPS/VPS e isolamento permanente pendentes |
 | Homologação | Percursos completos, falhas e evidências atuais | Em construção; revisão do Jev não substitui essa etapa |
 
 ## Ordem de execução
@@ -56,8 +56,8 @@ apenas pela semelhança das telas ou por testes unitários.
    de falhas e operação externa das cópias. Diagnóstico local, alertas e códigos
    de erro implementados; continuar com monitor e avisos externos na instalação.
 4. Instalação: perfil de produção com Jade observadora e chaves persistentes
-   implementado e testado de forma sintética. Continuar com pacote isolado
-   e reversível, HTTPS/webhook permanente,
+   implementado e testado de forma sintética. Pacote isolado/reversível e ensaio
+   de atualização entregues. Continuar com serviço, HTTPS/webhook permanente,
    isolamento do Ollama, equipe real e comprovação da entrega oficial.
 
 Jev revisa código e cenários sintéticos. Mensagens de pacientes, credenciais

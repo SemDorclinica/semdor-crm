@@ -16,6 +16,7 @@ namespace Clinica.Crm.Tests;
 public sealed class ProductionHttpTests : IDisposable {
     readonly ProductionFixture fixture = new();
     readonly Sender sender = new();
+    public ProductionHttpTests() { _ = new Store(Settings.Read(fixture.Config(),fixture.Environment())); }
     WebApplicationFactory<Program>? factory;
     WebApplicationFactory<Program> Factory() => factory ??= new WebApplicationFactory<Program>().WithWebHostBuilder(b => {
         b.UseEnvironment("Production");
