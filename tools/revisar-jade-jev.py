@@ -11,8 +11,9 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--navigation', action='store_true', help='Revisar apenas navegação e cenários fictícios.')
 parser.add_argument('--learning', action='store_true', help='Revisar fila e agrupamento de aprendizado com cenários fictícios.')
 parser.add_argument('--dispatch', action='store_true', help='Revisar concorrência, cancelamento e prioridade humana com cenários fictícios.')
+parser.add_argument('--recovery', action='store_true', help='Revisar backup e restauração isolada com arquivos e cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -112,6 +113,25 @@ if args.dispatch:
         'ensaio': 'Há testes sintéticos com chamada lenta, 100 novas conversas, dois workers, prazo, parada e prioridade humana; testes de carga não usam números reais nem chamadas externas.'
     }
     report_path = 'docs/recepcao-envios-jev.json'
+if args.recovery:
+    files = ['tools/crm-backup.py', 'tests/test_crm_backup.py', 'src/Clinica.Crm/RecoveryGuard.cs', 'tests/Clinica.Crm.Tests/RecoveryGuardTests.cs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    content = (root / 'src/Clinica.Crm/Program.cs').read_text(encoding='utf-8')
+    i = content.index('var app = builder.Build();')
+    state['Program.cs#startup'] = content[i:content.index('app.Use(async', i)]
+    statements = {
+        'sqlite': 'create_backup abre a origem somente para leitura, usa sqlite3.Connection.backup incluindo WAL e valida quick_check/esquema da cópia, sem copiar diretamente o arquivo do banco em uso.',
+        'anexos': 'A cópia exige os anexos AttachmentId referenciados pelo banco com metadados da mesma conversa e tamanho correspondente; bin incompleto e arquivo .webm de conversão não são incluídos.',
+        'credenciais': 'A coleta de arquivos é restrita a crm.db, pares de mídia com nomes hexadecimais validados e caches de mensagens do snapshot; arquivos env, chaves, contas e pastas de credenciais não são percorridos nem enviados.',
+        'manifesto': 'verify_backup recusa divergência de hash/tamanho, arquivos adicionais/ausentes, caminhos fora da lista permitida, entradas duplicadas e pares de mídia incompatíveis.',
+        'links': 'safe_path recusa symlink e FILE_ATTRIBUTE_REPARSE_POINT no caminho e ancestrais; há teste específico com junction de Windows para origem e diretório de mídia.',
+        'destino': 'A ferramenta exige destino inexistente e separado da origem, usa diretório temporário próprio, e só renomeia após verificar todos os arquivos; falhas antes da publicação não substituem destinos existentes.',
+        'envios': 'restore_backup passa mensagens outgoing sending para uncertain, bloqueia ou marca uncertain trabalhos flowjob queued/processing, pula ai-job e mantém registros de entrada/saída para deduplicação.',
+        'conhecimento': 'A restauração conserva ai-learning e ai-learning-capture, não publica conhecimento e coloca o modo observer mesmo se a configuração de IA estiver ausente.',
+        'isolamento': 'Enquanto recovery-required.json existir, RecoveryGuard impede início não-demo; em demo também recusa URLs da clínica e Ollama, e Program chama a guarda antes de iniciar o host.',
+        'ensaio': 'Testes fictícios cobrem WAL confirmado/não confirmado, escrita online, corrupção, anexo ausente, hash alterado durante restauração, destino existente, caminhos inválidos e suspensão de automações.'
+    }
+    report_path = 'docs/recuperacao-crm-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

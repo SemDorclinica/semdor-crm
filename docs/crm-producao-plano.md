@@ -38,7 +38,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Retomada | Reinício sem repetir mensagens; incertezas visíveis | Testado; ampliar falhas durante envio e restauração |
 | Escala | Conversas simultâneas com diferentes atrasos do provedor | Isolamento implementado; ensaio sintético com um envio retido e 100 conversas adicionais, limite de concorrência e envio único; carga da infraestrutura real pendente |
 | Operação contínua | Host permanente, HTTPS, webhook estável | Piloto local; infraestrutura permanente pendente |
-| Recuperação | Backup consistente e restauração de banco/anexos ensaiada | Implementação operacional e ensaio pendentes |
+| Recuperação | Backup consistente e restauração de banco/anexos ensaiada | Ferramenta e ensaio local entregues: banco online, aprendizado, documento, integridade e suspensão de ações antigas; retenção externa/VPS e retomada real pendentes |
 | Observabilidade | Saúde sem dados privados, alertas e diagnóstico por identificador | Ampliar implementação e validar alertas |
 | Implantação | Segredos externos, reversão, isolamento da IA e atualização confiável | Pacote e ensaio pendentes; VPS da IA não está pronta |
 | Homologação | Percursos completos, falhas e evidências atuais | Em construção; revisão do Jev não substitui essa etapa |
@@ -50,7 +50,8 @@ apenas pela semelhança das telas ou por testes unitários.
 2. Em andamento: navegação, rascunhos e conclusão com tarefa de retorno validados.
    Continuar com transferência, anexos, busca, respostas rápidas e indicadores.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
-   Continuar com reconciliação de falhas, diagnóstico, backup e restauração.
+   Backup e restauração isolada com anexos ensaiados; continuar com reconciliação
+   de falhas, diagnóstico e operação externa das cópias.
 4. Instalação: pacote isolado e reversível, HTTPS/webhook permanente,
    isolamento do Ollama, equipe real e comprovação da entrega oficial.
 

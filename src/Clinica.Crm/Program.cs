@@ -64,6 +64,7 @@ builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429;
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
 var app = builder.Build();
 settings = app.Services.GetRequiredService<Settings>();
+RecoveryGuard.ValidateStartup(settings, app.Configuration);
 // This pilot has one app instance per SQLite database. Prevent a second instance
 // from resetting an active submission while the first is still using the database.
 using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);

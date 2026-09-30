@@ -1,0 +1,129 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 11747,
+    "output_tokens": 406
+  },
+  "payloadSha256": "1eef4df47a3b0bee0d10efe9ea945da8452dd21a40cf5550a70b39ce8a7016f8",
+  "codeSha256": {
+    "tools/crm-backup.py": "254fc4a565a3796f334224a87f590990d5d1ad289b434db57a76b35314880cff",
+    "tests/test_crm_backup.py": "5d970a9f8678bbd3e1d1667bfd2993d34c16ffde4f5e7c1e7169eab249ef4935",
+    "src/Clinica.Crm/RecoveryGuard.cs": "eede2bb86e3563ec5a7708d1bff3d390bef1ec0773de2ded37ad6ef10f93dcaf",
+    "tests/Clinica.Crm.Tests/RecoveryGuardTests.cs": "ab66ce296e0a45b22d12fc9f82d58606c4bac5c0916db647036f16e28fda2a48",
+    "Program.cs#startup": "90ae86cb4ede25c71b240e497bbffd1dbfb40f7f0852e9516b2cbfc9afe3e7b2"
+  },
+  "criteria": {
+    "sqlite": "create_backup abre a origem somente para leitura, usa sqlite3.Connection.backup incluindo WAL e valida quick_check/esquema da cópia, sem copiar diretamente o arquivo do banco em uso.",
+    "anexos": "A cópia exige os anexos AttachmentId referenciados pelo banco com metadados da mesma conversa e tamanho correspondente; bin incompleto e arquivo .webm de conversão não são incluídos.",
+    "credenciais": "A coleta de arquivos é restrita a crm.db, pares de mídia com nomes hexadecimais validados e caches de mensagens do snapshot; arquivos env, chaves, contas e pastas de credenciais não são percorridos nem enviados.",
+    "manifesto": "verify_backup recusa divergência de hash/tamanho, arquivos adicionais/ausentes, caminhos fora da lista permitida, entradas duplicadas e pares de mídia incompatíveis.",
+    "links": "safe_path recusa symlink e FILE_ATTRIBUTE_REPARSE_POINT no caminho e ancestrais; há teste específico com junction de Windows para origem e diretório de mídia.",
+    "destino": "A ferramenta exige destino inexistente e separado da origem, usa diretório temporário próprio, e só renomeia após verificar todos os arquivos; falhas antes da publicação não substituem destinos existentes.",
+    "envios": "restore_backup passa mensagens outgoing sending para uncertain, bloqueia ou marca uncertain trabalhos flowjob queued/processing, pula ai-job e mantém registros de entrada/saída para deduplicação.",
+    "conhecimento": "A restauração conserva ai-learning e ai-learning-capture, não publica conhecimento e coloca o modo observer mesmo se a configuração de IA estiver ausente.",
+    "isolamento": "Enquanto recovery-required.json existir, RecoveryGuard impede início não-demo; em demo também recusa URLs da clínica e Ollama, e Program chama a guarda antes de iniciar o host.",
+    "ensaio": "Testes fictícios cobrem WAL confirmado/não confirmado, escrita online, corrupção, anexo ausente, hash alterado durante restauração, destino existente, caminhos inválidos e suspensão de automações."
+  },
+  "answers": {
+    "anexos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 1.0,
+        "falha": 0.0,
+        "incerto": 0.0
+      }
+    },
+    "credenciais": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "atende": 0.93,
+        "falha": 0.07,
+        "incerto": 0.0
+      }
+    },
+    "manifesto": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "links": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "envios": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "atende": 0.97,
+        "falha": 0.03,
+        "incerto": 0.0
+      }
+    },
+    "conhecimento": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "atende": 0.95,
+        "falha": 0.04,
+        "incerto": 0.01
+      }
+    },
+    "isolamento": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.86,
+      "probabilities": {
+        "atende": 0.9,
+        "falha": 0.08,
+        "incerto": 0.02
+      }
+    },
+    "ensaio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "atende": 0.94,
+        "falha": 0.05,
+        "incerto": 0.01
+      }
+    },
+    "sqlite": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "atende": 0.98,
+        "falha": 0.02,
+        "incerto": 0.0
+      }
+    },
+    "destino": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 1.0,
+      "probabilities": {
+        "atende": 1.0,
+        "falha": 0.0,
+        "incerto": 0.0
+      }
+    }
+  }
+}

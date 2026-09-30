@@ -19,6 +19,8 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - IA e treinamento: base administrativa com publicação e versões, testes e avaliação de sugestões revisadas pela recepção, conector Ollama e escolha de atendimento humano por texto/menu/botão. [Operação e implantação](docs/crm-ia-e-atendimento-humano.md).
 - Jade em observação: respostas humanas para revisão em rascunho; geração e publicação bloqueadas. A base anterior saiu de uso. [Aprendizado da recepção](docs/ia-base-da-recepcao.md).
 - Um WhatsApp com várias atendentes, menu por clínica e especialidade, filtros e processamento separado da agenda. [Fluxo e validação](docs/crm-jade-e-recepcao.md).
+- Envios independentes entre conversas, limite de concorrência e prazo com resultado incerto sem repetição automática. [Operação de envio](docs/crm-recepcao-envios.md).
+- Backup online do banco/anexos, verificação de integridade e restauração isolada que suspende ações antigas. [Recuperação e ensaio](docs/crm-backup-e-recuperacao.md).
 - [Plano de evolução e homologação](docs/crm-producao-plano.md): meta aberta; ainda não homologado para produção.
 
 ## Estado atual
@@ -51,6 +53,7 @@ dotnet run --project src/Clinica.Crm --no-launch-profile --urls http://127.0.0.1
 ```text
 dotnet build SemDor.Crm.sln -c Debug
 dotnet test SemDor.Crm.sln -c Debug
+python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
 Os testes usam bancos isolados. Não precisam de credenciais da Infobip nem do banco real da clínica.
