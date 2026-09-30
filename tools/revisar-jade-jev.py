@@ -349,7 +349,10 @@ if args.reception_operations:
         content=(root/path).read_text(encoding='utf-8');i=content.index(start)
         state[path+'#'+start]=content[i:content.index(end,i)] if end else content[i:]
     app=(root/'src/Clinica.Crm/wwwroot/app.js').read_text(encoding='utf-8')
-    state['interface-session-guards']='\n'.join(line for line in app.splitlines() if any(key in line for key in ['hoursDirty','teamCapacity','teamEdit=']))
+    guard_starts = ('setInterval(async()', "window.addEventListener('beforeunload'", 'let clinicData=',
+                    'function clearClinic(', "submit('teamForm'", "$('settingsSaveHint').hidden=",
+                    "document.querySelector('.settings-body').addEventListener('input'")
+    state['interface-session-guards']='\n'.join(line for line in app.splitlines() if line.lstrip().startswith(guard_starts))
     statements = {
         'capacidade_atomica':'Atribuições leem perfil e carga global dentro da transação SQLite imediata; duas conexões concorrendo pela última vaga não ultrapassam o limite.',
         'distribuicao':'Regras balanceadas, regra com pessoa fixa e destino do menu usam disponibilidade, fila, capacidade e expediente. Sem elegível, o atendimento conserva a fila e fica sem responsável.',
@@ -362,7 +365,7 @@ if args.reception_operations:
         'calendario':'Horário de Brasília, início inclusivo e fim exclusivo, pausa de almoço e datas fechadas. Sobreposições, intervalos inválidos e calendário ativado sem intervalo são rejeitados.',
         'fora_expediente':'Menu fora do expediente usa mensagem cadastrada, conserva escolhas, assunto e fila; não aciona modelo para responder. Distribuição automática espera, mas a equipe pode continuar manualmente.',
         'aviso_atual':'Menu/aviso com verificação de expediente tem versão e situação registrados. Mudança antes de TakeFlowJob ou ReserveFlowMessage impede enviar aviso antigo; menu obsoleto retorna à fila humana.',
-        'duplicidade':'Entrada repetida não cria outro aviso. Se o aviso fora do expediente já está no menu enviado, pedido HUMANO não repete esse trecho. Mensagem com mais de 24h não recebe novo aviso fora do expediente.',
+        'duplicidade':'Entrada repetida não cria outro aviso. Pedido HUMANO não repete aviso fora do expediente enviado desde a última resposta humana ou conclusão, mesmo após submenus/encaminhamento. Nova participação humana permite nova confirmação. Mensagem com mais de 24h não recebe novo aviso fora do expediente.',
         'urgencia':'Mensagem existente de possível emergência não é substituída pelo aviso de expediente; preserva o encaminhamento e a instrução já existente.',
         'rascunho':'Atualização preserva rascunho de expediente e sua versão, ainda atualizando a situação observada. Guardas de recarga/saída e limpeza de sessão incluem o novo rascunho.',
         'limites':'Esta etapa mede carga aberta e configura expediente, não mede presença online, não redistribui automaticamente a fila antiga, não ajusta indicadores de tempo corrido ao expediente, nem homologa produção/equipe/entrega oficial.'

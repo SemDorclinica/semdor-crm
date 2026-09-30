@@ -1,14 +1,14 @@
 {
   "model": "jev-1.13.0",
   "usage": {
-    "input_tokens": 29060,
+    "input_tokens": 28637,
     "output_tokens": 624
   },
-  "payloadSha256": "13f1e4e199ad6d6a24b35e91ac5c7f7e2953de791a318d9ea0b0d62240e49ed0",
+  "payloadSha256": "c753649e7501980875ad428658ff98396456067434e64d49bc58edf58e78bb62",
   "codeSha256": {
     "src/Clinica.Crm/ReceptionOperations.cs": "7529b13826db6938e3266b0996aeeab47f81de54dd004f8f349d297c0a5b4143",
     "tests/Clinica.Crm.Tests/ReceptionCapacityTests.cs": "d0cab63f7ba057d17e039e34e5a944eab5639788e41aabcbd73db43c8896d734",
-    "tests/Clinica.Crm.Tests/ReceptionHoursTests.cs": "5f3c139f1e81af2ea83e587cf20cf12737321d4d0200dd99a74cf78c07e63069",
+    "tests/Clinica.Crm.Tests/ReceptionHoursTests.cs": "370db9527911fcd08dd7bb3d85a9978968114349aa04feb848611280ac6c40c5",
     "tests/Clinica.Crm.Tests/ReceptionOperationsHttpTests.cs": "551c5e1784cacc45f56dc3ef331a721e4178afa216caac70ee22142cb42c70e7",
     "tests/reception-operations.test.cjs": "8eb8e7139b28dafbb1b1d3e2efcaf518a872541b43bb1de3283929a91f0da3a5",
     "src/Clinica.Crm/WorkspaceStore.cs#public abstract class WorkspaceItem": "cece4767b974150dd0351d43ea867e6b2485e48e2fed2ed8a397401114760dc8",
@@ -18,7 +18,7 @@
     "src/Clinica.Crm/Store.cs#    public Conversation Start": "bfc5dfcf1e636c421bcc63817bb17d91bcc64168fab3d8816a87149cd8f4fd57",
     "src/Clinica.Crm/Store.cs#    public int Receive": "574c18d313070e58b71cde8478e307cfe0f593d7f52e3f3448bb46ddf8440584",
     "src/Clinica.Crm/AiReception.cs#    private bool ApplyHumanRequest": "89621375cdc5e3ea77bc8bfcea44e2a2200144b7fcda07f730e54286e1817133",
-    "src/Clinica.Crm/AiAutomation.cs#    internal static string AutomaticHandoffMessage": "b154a83bed6c4e68fa7a97aa7fcfa68fb22a0ca1c3303e53fb45c12651267970",
+    "src/Clinica.Crm/AiAutomation.cs#    internal static string AutomaticHandoffMessage": "f553da22111d691e0a30ba6647d64104b0aef13e050cfb92657c50253eb29f41",
     "src/Clinica.Crm/ReceptionRouting.cs#    ClinicFlowJob ShowReceptionMenu": "939bf77a946ded714f675548926795f83a7d1fb9b6715e6ee5233aa0dec9756d",
     "src/Clinica.Crm/ClinicFlow.cs#public sealed class ClinicFlowJob": "dd0a71da98e0b4c2ce7fa17bc748bb2d3916de3f5c85c7f34c57e0d5e5aa1e2d",
     "src/Clinica.Crm/ClinicFlow.cs#    static T? FlowRead": "a8244199b3662ca091ef014aac6eadc0394e62b27f206d95c38ef9be5b1f7c77",
@@ -30,7 +30,7 @@
     "src/Clinica.Crm/wwwroot/app.js#const receptionDays=": "229d66d3976def77ad844eb2601b7a49597b282e33d43f50ef1b19438ae9cc71",
     "src/Clinica.Crm/wwwroot/index.html#<form id=\"receptionHoursForm\"": "be4c85a3ceaadec0858666c38cef59d0f48f94a68df450a90bf9d4d748a15753",
     "src/Clinica.Crm/wwwroot/index.html#<dialog id=\"teamDialog\"": "fd09ef392686dde13f03259730065e6cb4b0460c1b5f0ec6839aca76d9b59d14",
-    "interface-session-guards": "cc7efa3f1a2e96ce72cc260c931d8489877e178f510555a6f09526b9114e049c"
+    "interface-session-guards": "6d4a61d11b1f82a9388ad7a7feedf19c26ce20a20eb0a2ee3c01824cdf1b0b53"
   },
   "criteria": {
     "capacidade_atomica": "Atribuições leem perfil e carga global dentro da transação SQLite imediata; duas conexões concorrendo pela última vaga não ultrapassam o limite.",
@@ -44,7 +44,7 @@
     "calendario": "Horário de Brasília, início inclusivo e fim exclusivo, pausa de almoço e datas fechadas. Sobreposições, intervalos inválidos e calendário ativado sem intervalo são rejeitados.",
     "fora_expediente": "Menu fora do expediente usa mensagem cadastrada, conserva escolhas, assunto e fila; não aciona modelo para responder. Distribuição automática espera, mas a equipe pode continuar manualmente.",
     "aviso_atual": "Menu/aviso com verificação de expediente tem versão e situação registrados. Mudança antes de TakeFlowJob ou ReserveFlowMessage impede enviar aviso antigo; menu obsoleto retorna à fila humana.",
-    "duplicidade": "Entrada repetida não cria outro aviso. Se o aviso fora do expediente já está no menu enviado, pedido HUMANO não repete esse trecho. Mensagem com mais de 24h não recebe novo aviso fora do expediente.",
+    "duplicidade": "Entrada repetida não cria outro aviso. Pedido HUMANO não repete aviso fora do expediente enviado desde a última resposta humana ou conclusão, mesmo após submenus/encaminhamento. Nova participação humana permite nova confirmação. Mensagem com mais de 24h não recebe novo aviso fora do expediente.",
     "urgencia": "Mensagem existente de possível emergência não é substituída pelo aviso de expediente; preserva o encaminhamento e a instrução já existente.",
     "rascunho": "Atualização preserva rascunho de expediente e sua versão, ainda atualizando a situação observada. Guardas de recarga/saída e limpeza de sessão incluem o novo rascunho.",
     "limites": "Esta etapa mede carga aberta e configura expediente, não mede presença online, não redistribui automaticamente a fila antiga, não ajusta indicadores de tempo corrido ao expediente, nem homologa produção/equipe/entrega oficial."
@@ -52,12 +52,12 @@
   "answers": {
     "capacidade_atomica": {
       "type": "choice",
-      "choice": "atende",
-      "confidence": 0.29,
+      "choice": "falha",
+      "confidence": 0.35,
       "probabilities": {
-        "falha": 0.46,
         "incerto": 0.01,
-        "atende": 0.53
+        "falha": 0.5700000000000001,
+        "atende": 0.42
       }
     },
     "distribuicao": {
@@ -65,69 +65,69 @@
       "choice": "atende",
       "confidence": 0.94,
       "probabilities": {
-        "falha": 0.03,
         "incerto": 0.0,
-        "atende": 0.97
+        "falha": 0.04,
+        "atende": 0.96
       }
     },
     "manual": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.9,
+      "confidence": 0.93,
       "probabilities": {
-        "falha": 0.07,
         "incerto": 0.0,
-        "atende": 0.93
+        "falha": 0.05,
+        "atende": 0.95
       }
     },
     "continuidade": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.96,
+      "confidence": 0.94,
       "probabilities": {
-        "falha": 0.02,
         "incerto": 0.0,
-        "atende": 0.98
+        "falha": 0.04,
+        "atende": 0.96
       }
     },
     "liberacao": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.67,
+      "confidence": 0.68,
       "probabilities": {
-        "falha": 0.22,
         "incerto": 0.0,
-        "atende": 0.78
+        "falha": 0.21,
+        "atende": 0.79
       }
     },
     "acesso": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.89,
+      "confidence": 0.88,
       "probabilities": {
-        "falha": 0.07,
         "incerto": 0.0,
-        "atende": 0.93
+        "falha": 0.08,
+        "atende": 0.92
       }
     },
     "administradores": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.68,
+      "confidence": 0.6,
       "probabilities": {
-        "falha": 0.2,
         "incerto": 0.01,
-        "atende": 0.79
+        "falha": 0.26,
+        "atende": 0.73
       }
     },
     "sem_presumir": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.94,
+      "confidence": 0.95,
       "probabilities": {
-        "falha": 0.04,
         "incerto": 0.0,
-        "atende": 0.96
+        "falha": 0.03,
+        "atende": 0.97
       }
     },
     "calendario": {
@@ -135,8 +135,8 @@
       "choice": "atende",
       "confidence": 0.94,
       "probabilities": {
-        "falha": 0.04,
         "incerto": 0.0,
+        "falha": 0.04,
         "atende": 0.96
       }
     },
@@ -145,8 +145,8 @@
       "choice": "atende",
       "confidence": 0.98,
       "probabilities": {
-        "falha": 0.01,
         "incerto": 0.0,
+        "falha": 0.01,
         "atende": 0.99
       }
     },
@@ -155,29 +155,29 @@
       "choice": "atende",
       "confidence": 0.98,
       "probabilities": {
-        "falha": 0.01,
         "incerto": 0.0,
+        "falha": 0.01,
         "atende": 0.99
       }
     },
     "duplicidade": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.97,
+      "confidence": 0.96,
       "probabilities": {
-        "falha": 0.02,
         "incerto": 0.0,
-        "atende": 0.98
+        "falha": 0.03,
+        "atende": 0.97
       }
     },
     "urgencia": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.6,
+      "confidence": 0.72,
       "probabilities": {
-        "falha": 0.24,
         "incerto": 0.02,
-        "atende": 0.74
+        "falha": 0.17,
+        "atende": 0.81
       }
     },
     "rascunho": {
@@ -185,9 +185,9 @@
       "choice": "atende",
       "confidence": 0.96,
       "probabilities": {
-        "falha": 0.02,
         "incerto": 0.0,
-        "atende": 0.98
+        "falha": 0.03,
+        "atende": 0.97
       }
     },
     "limites": {
@@ -195,8 +195,8 @@
       "choice": "atende",
       "confidence": 0.81,
       "probabilities": {
-        "falha": 0.12,
         "incerto": 0.01,
+        "falha": 0.12,
         "atende": 0.87
       }
     }

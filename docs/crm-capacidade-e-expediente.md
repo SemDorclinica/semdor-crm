@@ -37,7 +37,9 @@ Avisos que dependem de horário registram versão e situação na fila de envio.
 Se a configuração ou a situação mudar antes da reserva, o aviso antigo não é
 enviado e um menu obsoleto passa para a fila humana. Não há reenvio automático
 de resultados incertos. O aviso de ausência já presente no menu não é repetido
-após HUMANO. A instrução existente de possível emergência conserva prioridade.
+após HUMANO, desde a última resposta humana ou conclusão. Uma nova intervenção
+humana permite outra confirmação de encaminhamento. A instrução existente de
+possível emergência conserva prioridade.
 
 Expediente possui versão/auditoria e fica separado da configuração do menu.
 Alterações em outra sessão não sobrescrevem rascunhos locais. Alterar o menu
@@ -46,12 +48,19 @@ etapa não recalcula tempos históricos nem desconta intervalos fora do horário
 
 ## Validação e limites
 
-33 testes .NET específicos cobrem capacidade, concorrência, permissões HTTP,
+34 testes .NET específicos cobrem capacidade, concorrência, permissões HTTP,
 continuidade, calendário, avisos e persistência. Sete testes de interface
 cobrem carga, formulário, Brasília e rascunhos; o teste existente de saída
 também cobre o novo rascunho. A revisão do Jev está em
 `docs/capacidade-expediente-jev.json`, com probabilidades/confiança preservadas.
 Ela não substitui a verificação do servidor nem a homologação da equipe.
+Na revisão atual, o Jev marcou `capacidade_atomica` como `falha`, com confiança
+0,35, sem fornecer justificativa textual. Essa divergência fica registrada.
+A conferência do código identifica `BeginTransaction(deferred: false)` antes
+da leitura de perfil/carga e a gravação na mesma conexão antes do commit.
+O teste com duas instâncias e conexões independentes confirma um vencedor e
+uma recusa 409 na disputa pela última vaga. A revisão isolada não é tratada
+como aprovação dessa propriedade.
 
 Não há redistribuição de fila antiga, escala individual de turnos, ajustes
 retroativos de SLA, prova de presença, feriados importados ou entrega oficial

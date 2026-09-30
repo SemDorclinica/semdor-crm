@@ -58,9 +58,13 @@ public sealed partial class Store
     void EnqueueHumanAcknowledgement(SqliteConnection db, Conversation c, string text, bool useHours = true) {
         var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "human-ack" };
         if (useHours) text = ReceptionGreeting(db,job,text);
-        var previous = c.Messages.Where(m => m.Direction == "out").OrderBy(m => m.At).LastOrDefault();
-        if (previous is { AgentId: "automation", Status: "accepted" or "delivered" or "seen" or "simulated" or "sending" or "uncertain" }
-            && DateTimeOffset.UtcNow - previous.At < TimeSpan.FromHours(24) && RepeatsReceptionAnswer(text,previous.Text)) {
+        var boundary = ServiceMetrics.LastClosure(c);
+        var lastHuman = c.Messages.Where(ServiceMetrics.HumanSent).Select(m => (DateTimeOffset?)m.At).Order().LastOrDefault();
+        if (lastHuman is not null && (boundary is null || lastHuman > boundary)) boundary = lastHuman;
+        if (c.Messages.Any(previous => previous.Direction == "out" && previous.AgentId == "automation"
+            && previous.Status is "accepted" or "delivered" or "seen" or "simulated" or "sending" or "uncertain"
+            && (boundary is null || previous.At > boundary) && DateTimeOffset.UtcNow - previous.At < TimeSpan.FromHours(24)
+            && RepeatsReceptionAnswer(text,previous.Text))) {
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Aviso de encaminhamento já enviado; repetição suprimida")); return;
         }
         job.Text = text; FlowPut(db,"flowjob",job.Id,job);
