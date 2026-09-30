@@ -14,6 +14,7 @@ public sealed record TeamCapacity(string Id, int Active, int Limit, int? Remaini
 
 public static class ReceptionSchedule {
     static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+    public static DateOnly LocalDate(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, Zone).DateTime);
     public static ReceptionHoursStatus Status(ReceptionHours hours, DateTimeOffset at) {
         if (!hours.Enabled) return new(false, true, null, Zone.Id);
         var local = TimeZoneInfo.ConvertTime(at, Zone); var day = DateOnly.FromDateTime(local.DateTime);
@@ -83,7 +84,7 @@ public sealed partial class Store {
         if (!ReceptionSchedule.Status(Hours(db), now).Open) return [];
         var connected = ReceptionSessions.ConnectedActors(db, now);
         var conversations = All(db);
-        return TeamProfiles(db).Where(p => p.Available && connected.Contains(p.Id) && p.Queues.Contains(c.Queue) && !Capacity(p, conversations, c.Id).Reached).ToArray();
+        return TeamProfiles(db).Where(p => p.Available && !p.DaysOff.Contains(ReceptionSchedule.LocalDate(now)) && connected.Contains(p.Id) && p.Queues.Contains(c.Queue) && !Capacity(p, conversations, c.Id).Reached).ToArray();
     }
     string ReceptionGreeting(SqliteConnection db, ClinicFlowJob job, string normal) {
         var hours = Hours(db); var status = ReceptionSchedule.Status(hours, DateTimeOffset.UtcNow);

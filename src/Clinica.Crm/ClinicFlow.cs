@@ -5,13 +5,14 @@ using System.Text.RegularExpressions;
 
 namespace Clinica.Crm;
 
-public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false, string? SubmenuId = null, string Description = "");
+public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false, string? SubmenuId = null, string Description = "", string[]? CoverAgentIds = null);
 public sealed record MenuPage(string Id, string Title, string Greeting, MenuOption[] Options);
 public sealed class ClinicFlowConfig : WorkspaceItem
 {
     public bool MenuEnabled { get; set; }
     public bool InteractiveMenuEnabled { get; set; } = true;
     public bool AlwaysUseList { get; set; }
+    public bool RouteBySpecialty { get; set; }
     public MenuPage[] Submenus { get; set; } = [];
     public string Greeting { get; set; } = "Olá! Bem-vindo(a) à Clínica SemDor. Como podemos ajudar? Responda com o número da opção.";
     public MenuOption[] Options { get; set; } = [new("1", "Agendar uma consulta", "Agendamento", null, ""), new("2", "Remarcar ou cancelar", "Agendamento", null, ""), new("3", "Falar com a recepção", "Recepção", null, "")];

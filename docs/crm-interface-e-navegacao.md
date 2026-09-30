@@ -23,6 +23,16 @@ Em telas a partir de 1400 px, a ficha aparece ao lado da conversa. Nas demais, a
 
 ## Base visual
 
+Os encaminhamentos usam especialidade, responsável preferencial opcional e
+atendentes de cobertura. Filtros e seletores de filas saem das telas de atendimento,
+transferência, equipe e relatórios. A lista mostra o responsável, e o cabeçalho
+da conversa mostra a especialidade ou serviço. O painel agrupa por especialidade.
+A gestão cadastra datas de folga e ausência no perfil, com status De folga.
+Sem preferência, a distribuição equilibra os responsáveis habilitados; com
+preferência, usa a cobertura quando necessário. Atendimento sem responsável
+é retomado automaticamente quando alguém habilitado fica disponível.
+O editor avisa quando faltam responsáveis ou cobertura.
+
 `wwwroot/workspace-ui.css`, carregado depois dos estilos dos módulos, define o cabeçalho, as alturas do espaço de trabalho, os pontos de adaptação e o tratamento compartilhado de superfícies, texto e ações. A mudança não exige bibliotecas, fontes remotas ou novas dependências.
 
 Há link para saltar ao conteúdo, foco de teclado, identificação da ficha com `aria-controls`/`aria-expanded` e respeito à preferência de redução de movimento. O atualizador de arquivos em Development inclui o novo CSS.
@@ -47,6 +57,10 @@ Ambiente local Development, `CRM_DEMO=true`, `CRM_SEND_ENABLED=false`, banco iso
 - 133 testes JavaScript aprovados e verificação de sintaxe do `app.js`. A revisão adiciona cobertura para horário relativo, deduplicação de etiquetas, escape de conteúdo e preservação de alertas operacionais.
 - 597 testes .NET aprovados: 577 do CRM e 20 da ponte.
 - 37 testes Python: execução aprovada, 1 teste ignorado.
+- Após o encaminhamento por especialidade com cobertura: 599 testes do CRM
+  e 134 testes JavaScript aprovados; telas de cobertura e folgas conferidas
+  no desktop e em 390 × 844, sem rolagem horizontal. Alterações não salvas
+  na aba original foram preservadas; a nova interface foi conferida em outra aba.
 - Verificação no navegador em 1440 × 950, 1280 × 900, 390 × 844 e 320 × 780: navegação, menus/Escape, filtros por especialidade e leitura, abertura, preservação do rascunho ao mudar de página e retorno à lista. A etapa anterior também verificou Canais, atribuição, envio simulado e ficha móvel.
 
 ![Atendimento no desktop](ui/atendimento-desktop.png)

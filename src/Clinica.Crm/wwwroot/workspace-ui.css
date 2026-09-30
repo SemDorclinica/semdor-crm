@@ -229,6 +229,17 @@ td, .recall-preview td { font-size: 13px; color: #54647b; }
 .planned-channel small { color: #66758b; font-size: 11px; }
 .connection-card p { color: #66758b; font-size: 12px; }
 .flow-clinic-note { margin: 12px 0; padding: 10px 12px; background: #edf2ff; border-radius: 7px; color: #45628d; font-size: 12px; line-height: 1.6; }
+.settings-body .specialty-option{display:grid;grid-template-columns:42px minmax(0,1fr) 32px;gap:12px;padding:16px 0;border-bottom:1px solid var(--line)}
+.specialty-option>button{align-self:start;margin-top:21px;padding:7px}
+.specialty-option .flow-description,.specialty-option .flow-step,.specialty-option .flow-dest,.specialty-option .flow-coverage{grid-column:1/-1}
+.settings-body .specialty-option .flow-dest{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.flow-coverage{min-width:0;margin:0;padding:12px;border:1px solid #dfe5ee;border-radius:8px;background:#f8faff}
+.flow-coverage legend{padding:0 5px;font-size:12px;font-weight:600;color:#3e567b}
+.flow-coverage p{font-size:12px;line-height:1.6;color:#62728b;margin:0 0 10px}
+.flow-coverage>div{display:flex;gap:12px;flex-wrap:wrap}
+.flow-coverage .inline-label{display:flex!important;flex-direction:row!important;align-items:center;gap:7px}
+.flow-coverage input[type=checkbox]{min-height:0!important;width:15px;height:15px;flex:none}
+@media(max-width:700px){.settings-body .specialty-option .flow-dest{grid-template-columns:1fr}}
 .booking-panel { top: calc(var(--workspace-header) + 8px); }
 body:has(#navigation[hidden]) { --workspace-header: 72px; }
 body:has(#navigation[hidden]) .app-header { grid-template-rows: 72px; }

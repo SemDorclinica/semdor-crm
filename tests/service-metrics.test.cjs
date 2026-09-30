@@ -7,7 +7,7 @@ const base={cycle:1,startedAt:'2026-09-29T12:00:00Z',closed:false,queue:'Recepç
 const conversation=(services=[base])=>({id:'fictional',name:'Pessoa fictícia',contact:'5511999990001',sender:'sender',queue:'Agendamento',agentId:'bia',stage:'Em conversa',priority:'Normal',closed:false,services});
 function harness(cs=[conversation()]){
  const elements=Object.fromEntries(['reportFrom','reportTo','reportAgent','reportQueue','reportCount','reportTiming','reportTimingHeader'].map(id=>[id,{value:'',options:[{}]}]));
- const rendered={};const context={WorkspaceTools,conversations:cs,session:{agents:[{id:'ana',name:'Ana'},{id:'bia',name:'Bia'}],queues:['Recepção','Agendamento'],stages:[]},data:{tasks:[]},Date,Intl,
+ const rendered={};const context={WorkspaceTools,specialtyName:code=>code||'',conversations:cs,session:{agents:[{id:'ana',name:'Ana'},{id:'bia',name:'Bia'}],queues:['Recepção','Agendamento'],stages:[]},data:{tasks:[]},Date,Intl,
   $:id=>elements[id],html:(id,value)=>rendered[id]=value,options:()=>{},renderServiceOutcomes:()=>{},name:c=>c.name,icon:()=>'',initials:()=>'',statuses:{accepted:'Aceita · entrega pendente'},esc:v=>String(v??'').replace(/[<>]/g,c=>c==='<'?'&lt;':'&gt;')};
  vm.createContext(context);vm.runInContext(part('function responseTime(', '\nfunction renderContacts')+'\n'+part('function reportList(',"['reportFrom'")+'\n'+part('function reportDate(',"on('exportReport'")+'\n'+code.split('\n').find(line=>line.startsWith('function csvCell(')),context);
  return {context,elements,rendered};
@@ -57,9 +57,9 @@ test('ciclos sem resposta não viram respostas iniciais da linha sem responsáve
 });
 test('CSV usa a mesma seleção e registra ciclo, remetente, autoria, entrega e ambos os tempos',()=>{
  const h=harness();h.elements.reportQueue.value='Recepção';const rows=h.context.reportCsvRows();
- assert.equal(rows.length,2);assert.equal(rows[0].length,19);assert.equal(rows[1].length,19);
- assert.equal(rows[1][3],1);assert.equal(rows[1][4],'Recepção');assert.equal(rows[1][5],'Bia');assert.equal(rows[1][14],'Ana');
- assert.equal(rows[1][15],'Aceita · entrega pendente');assert.equal(rows[1][16],90);assert.equal(rows[1][17],390);
+ assert.equal(rows.length,2);assert.equal(rows[0].length,18);assert.equal(rows[1].length,18);
+ assert.equal(rows[1][3],1);assert.ok(!rows[0].some(title=>title.includes('Fila')));assert.equal(rows[1][4],'Bia');assert.equal(rows[1][13],'Ana');
+ assert.equal(rows[1][14],'Aceita · entrega pendente');assert.equal(rows[1][15],90);assert.equal(rows[1][16],390);
  h.elements.reportQueue.value='Agendamento';assert.equal(h.context.reportCsvRows().length,1);
 });
 test('CSV mantém proteção contra fórmulas nos nomes e datas usam Brasília',()=>{
@@ -94,8 +94,8 @@ test('seleção de medição muda média e legenda, preservando responsável, au
 test('CSV mantém tempo total e corrido e acrescenta expediente sem apagar zero ou fabricar nulos',()=>{
  const h=harness([conversation([{...base,businessResponseSeconds:0},{...base,cycle:2,businessResponseSeconds:null}])]);
  h.elements.reportTiming.value='business';const rows=h.context.reportCsvRows();
- assert.equal(rows[0][18],'Tempo em expediente da recepção (s)');assert.equal(rows[1][16],90);assert.equal(rows[1][17],390);
- assert.equal(rows[1][18],0);assert.equal(rows[2][18],'');
+ assert.equal(rows[0][17],'Tempo em expediente da recepção (s)');assert.equal(rows[1][15],90);assert.equal(rows[1][16],390);
+ assert.equal(rows[1][17],0);assert.equal(rows[2][17],'');
 });
 
 test('amostra por atendente distingue todas as respostas das que entram na média escolhida',()=>{

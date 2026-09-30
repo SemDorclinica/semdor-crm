@@ -6,7 +6,8 @@ public sealed class AccessPolicy(WorkspaceStore workspace, Store store)
     public bool CanRead(string actor, Conversation conversation)
     {
         var profile = workspace.Team().FirstOrDefault(t => t.Id == actor);
-        return profile is not null && (profile.Role is "admin" or "supervisor" || profile.Queues.Contains(conversation.Queue));
+        return profile is not null && (profile.Role is "admin" or "supervisor"
+            || conversation.AgentId == actor && store.FlowConfig().RouteBySpecialty || profile.Queues.Contains(conversation.Queue));
     }
     public Conversation Require(string actor, string id)
     {
@@ -18,7 +19,9 @@ public sealed class AccessPolicy(WorkspaceStore workspace, Store store)
     {
         var profile = workspace.Team().FirstOrDefault(t => t.Id == actor);
         if (profile is null) return [];
-        return (snapshot ?? store.List()).Where(c => profile.Role is "admin" or "supervisor" || profile.Queues.Contains(c.Queue)).ToList();
+        var specialtyRouting = store.FlowConfig().RouteBySpecialty;
+        return (snapshot ?? store.List()).Where(c => profile.Role is "admin" or "supervisor"
+            || c.AgentId == actor && specialtyRouting || profile.Queues.Contains(c.Queue)).ToList();
     }
     public List<ContactCard> Contacts(string actor)
     {

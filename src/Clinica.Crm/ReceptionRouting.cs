@@ -8,6 +8,7 @@ public sealed partial class Store {
         workspace.RequireManager(actor); var config = FlowConfig();
         if (config.Version != version) throw new CrmException(409, "O fluxo mudou. Atualize a tela.");
         config.MenuEnabled = true; config.InteractiveMenuEnabled = true; config.AlwaysUseList = true;
+        config.RouteBySpecialty = true;
         var previous = config.Options.Concat(config.Submenus.SelectMany(page => page.Options))
             .Where(option => option.SubmenuId is null).ToArray();
         config.Greeting = "Olá! Seja bem-vindo(a) à Clínica SemDor! Para direcionar seu atendimento, escolha a especialidade ou serviço abaixo.";
@@ -27,7 +28,7 @@ public sealed partial class Store {
         MenuOption Option(string key, string label, string code) {
             var old = previous.FirstOrDefault(option => NormalizeReceptionText(option.Label) == NormalizeReceptionText(label));
             var specialty = Specialties().Any(s => s.Active && s.Code == code) ? code : "";
-            return new(key, label, old?.Queue ?? "Recepção", old?.AgentId, specialty);
+            return new(key, label, old?.Queue ?? "Recepção", old?.AgentId, specialty, CoverAgentIds: old?.CoverAgentIds);
         }
     }
     void ValidateReceptionMenu(ClinicFlowConfig config) {
@@ -44,6 +45,8 @@ public sealed partial class Store {
                 !Regex.IsMatch(o.Key ?? "", "^[1-9]$") || string.IsNullOrWhiteSpace(o.Label) || o.Label.Length > 80 ||
                 o.Description is null || o.Description.Length > 72 || !Settings.Queues.Contains(o.Queue) ||
                 o.AgentId is not null && !settings.Agents.Any(a => a.Id == o.AgentId) ||
+                o.CoverAgentIds is { } covers && (covers.Length > settings.Agents.Length || covers.Distinct().Count() != covers.Length
+                    || covers.Any(id => !settings.Agents.Any(a => a.Id == id)) || o.SubmenuId is not null && covers.Length > 0) ||
                 !string.IsNullOrEmpty(o.SpecialtyCode) && !Specialties().Any(s => s.Active && s.Code == o.SpecialtyCode) ||
                 o.SubmenuId is not null && (!pages.ContainsKey(o.SubmenuId) || o.Human || o.AgentId is not null || o.SpecialtyCode.Length > 0)))
                 throw new CrmException(400, "Confira opções, filas, especialidades e destinos dos submenus.");
@@ -108,10 +111,13 @@ public sealed partial class Store {
             c.Queue = option.Queue; c.AgentId = null; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label; c.Menu = null;
             c.AttendanceMode = "waiting-human"; c.HandoffReason = "Especialidade escolhida pelo paciente";
             StartHumanWait(db,c,DateTimeOffset.UtcNow,true);
-            if (option.AgentId is {} id && EligibleTeam(db,c).Any(p => p.Id == id)) {
+            if (config.RouteBySpecialty) AssignSpecialtyOwner(db, c, option);
+            else if (option.AgentId is {} id && EligibleTeam(db,c).Any(p => p.Id == id)) {
                 c.AgentId = id; MarkHumanTaken(db, c);
             }
-            c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", $"Escolheu {c.ServiceGroup} / {option.Label}; aguardando a equipe em {c.Queue}"));
+            c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", config.RouteBySpecialty
+                ? $"Escolheu {option.Label}; " + (c.AgentId is null ? "aguardando responsável disponível" : "encaminhado ao responsável")
+                : $"Escolheu {c.ServiceGroup} / {option.Label}; aguardando a equipe em {c.Queue}"));
             var ack = EnqueueText(db, c, "route", "Certo! A recepção vai continuar seu atendimento sobre " + option.Label + " por aqui.");
             ack.ConfigVersion = config.Version; ack.RoutingTopic = c.ReceptionTopic; ack.RoutingGroup = c.ServiceGroup; FlowPut(db, "flowjob", ack.Id, ack);
             return true;
