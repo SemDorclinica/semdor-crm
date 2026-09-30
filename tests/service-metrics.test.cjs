@@ -40,8 +40,8 @@ test('média exige relógio registrado e resposta humana válida, sem converter 
 });
 test('transferência não atribui a primeira resposta a quem recebeu a conversa',()=>{
  const h=harness();h.context.renderReports();
- assert.match(h.rendered.reportRows,/<td>Ana<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>1<\/td><td>1,5 min<\/td>/);
- assert.match(h.rendered.reportRows,/<td>Bia<\/td><td>1<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td>—<\/td>/);
+ assert.match(h.rendered.reportRows,/<td>Ana<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>1<\/td><td>1<\/td><td>1,5 min<\/td>/);
+ assert.match(h.rendered.reportRows,/<td>Bia<\/td><td>1<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>—<\/td>/);
  assert.match(h.rendered.reportMetrics,/1 respostas com início de espera registrado/);
 });
 test('responder em menos de um minuto é mostrado em segundos e histórico sem medição fica sem média',()=>{
@@ -53,7 +53,7 @@ test('autoria histórica fora do cadastro atual continua visível na tabela',()=
 });
 test('ciclos sem resposta não viram respostas iniciais da linha sem responsável',()=>{
  const h=harness([conversation([{...base,agentId:null,firstReplyAgentId:null,firstReplyAt:null,humanReadyAt:null,receptionResponseSeconds:null}])]);h.context.renderReports();
- assert.match(h.rendered.reportRows,/<td>Sem responsável<\/td><td>1<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td>—<\/td>/);
+ assert.match(h.rendered.reportRows,/<td>Sem responsável<\/td><td>1<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>—<\/td>/);
 });
 test('CSV usa a mesma seleção e registra ciclo, remetente, autoria, entrega e ambos os tempos',()=>{
  const h=harness();h.elements.reportQueue.value='Recepção';const rows=h.context.reportCsvRows();
@@ -85,8 +85,8 @@ test('seleção de medição muda média e legenda, preservando responsável, au
  const h=harness([conversation([{...base,businessResponseSeconds:30}])]);h.elements.reportTiming.value='business';
  h.context.renderReports();assert.match(h.rendered.reportMetrics,/30 s/);assert.match(h.rendered.reportMetrics,/1 respostas com histórico de expediente completo/);
  assert.equal(h.elements.reportTimingHeader.textContent,'Tempo médio em expediente');
- assert.match(h.rendered.reportRows,/<td>Ana<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>1<\/td><td>30 s<\/td>/);
- assert.match(h.rendered.reportRows,/<td>Bia<\/td><td>1<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td>—<\/td>/);
+ assert.match(h.rendered.reportRows,/<td>Ana<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>1<\/td><td>1<\/td><td>30 s<\/td>/);
+ assert.match(h.rendered.reportRows,/<td>Bia<\/td><td>1<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>—<\/td>/);
  h.elements.reportTiming.value='elapsed';h.context.renderReports();assert.match(h.rendered.reportMetrics,/1,5 min/);
  assert.equal(h.elements.reportTimingHeader.textContent,'Tempo médio corrido');
 });
@@ -96,4 +96,13 @@ test('CSV mantém tempo total e corrido e acrescenta expediente sem apagar zero 
  h.elements.reportTiming.value='business';const rows=h.context.reportCsvRows();
  assert.equal(rows[0][18],'Tempo em expediente da recepção (s)');assert.equal(rows[1][16],90);assert.equal(rows[1][17],390);
  assert.equal(rows[1][18],0);assert.equal(rows[2][18],'');
+});
+
+test('amostra por atendente distingue todas as respostas das que entram na média escolhida',()=>{
+ const h=harness([conversation([{...base,businessResponseSeconds:30},{...base,cycle:2,businessResponseSeconds:null},
+  {...base,cycle:3,humanReadyAt:null,receptionResponseSeconds:null,businessResponseSeconds:null}])]);
+ h.elements.reportTiming.value='business';h.context.renderReports();
+ assert.match(h.rendered.reportRows,/<td>Ana<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>3<\/td><td>1<\/td><td>30 s<\/td>/);
+ h.elements.reportTiming.value='elapsed';h.context.renderReports();
+ assert.match(h.rendered.reportRows,/<td>Ana<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>3<\/td><td>2<\/td><td>1,5 min<\/td>/);
 });

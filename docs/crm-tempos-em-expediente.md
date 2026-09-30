@@ -17,7 +17,8 @@ retroativo com os horários atuais. Histórico anterior à cobertura, espera
 sem início de fila conhecido, calendário desligado ou período cuja continuidade
 não pode ser provada produzem **medição desconhecida**, não zero. Zero é válido
 quando há cobertura completa e a resposta aconteceu inteiramente fora dos
-intervalos. A média mostra sua amostra e exclui medições desconhecidas.
+intervalos. A média mostra sua amostra e exclui medições desconhecidas. A tabela por
+atendente separa respostas iniciais da amostra efetivamente medida.
 
 Se uma versão antiga alterar horários sem registrar revisão, a retomada marca
 conservadoramente o último período sem limite como desconhecido e abre uma
