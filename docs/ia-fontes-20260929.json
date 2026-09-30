@@ -1,0 +1,398 @@
+{
+  "collected_at": "2026-09-30T01:21:19.993037+00:00",
+  "site_sources": [
+    {
+      "repository": "clinica-site",
+      "path": "README.md",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "46aa76b7371861d1423c8f0a02e82d266df77d90ddee32a7b21d13d19b852c83"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/404.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "d84e2b2065310c54fe32c22f70677696804feb4f6a4ccdbfcf4351c6cfbeee86"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/a-clinica.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "9a17c096b7850170b052f20c4c27d353f40b631d51a889ec513e9ca0b17aa4eb"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/acessibilidade.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "5043f0115979506d4b9511929aa3e4122504a3e7b3000cbeb8868a6b03d61b66"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/acupuntura-medica.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "ad559fc51113463cc928316e9aa54d7fb2ffea16c82f8d481e8e919a9137bbda"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/atendimento.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "08fd5db9a9249772ed870fd59f928016ce963a36339a730e10e73bd4778db813"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/bloqueio-simpatico-venoso.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "73c3ba92203d777c4d605f6a74f48d6db56d26d6341074e651932e53fd76f273"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/clinica-da-dor.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "8942a07f694dbda4dbecf9213394e5857a63f1f4511c816342eaecd181eaa40a"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/contato.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "b8efa50db538ce2ecbd56dfc8babd206ec2d087191d2bde6de5a69c29ce2bd18"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/convenios.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "47c9fc08bc28b7111424a023f93709e5365c538dd0244cdf06e4edddd1afa5e9"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/dr-gustavo-lacerda.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "3cf0b6426d2338f05e3bf449ca3f38ae7bf32f54cc234ee8c4a3c253ba0919a9"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/endocrinologia.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "c418a369bd731d4e500a069eb85e2ee6293d99d80aece988ac678911e3526c2d"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/especialidades.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "6ac2cb60f3d4f35b4d5f79bd3c361902913b36a4911a890b2c4bb8bc135db771"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/fibromialgia.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "01d2cb023c90817fe2be356f2805ee7210ee6d3d9c31485daf75f7d3beead7ae"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/geriatria.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "d0674f5e06c23bf0c685908039950b1597b1f6e5ff97a4756baad36f6f3af057"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/ginecologia.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "36b1bd84b951f9403e670251f2fa80b764822e4db7a768fdb700e6fd944c2d2f"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/inicio.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "700c1f7e80c45744223ef465dac346738a72594c492f8b2ad29fae85c32d2a89"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/mapa-do-site.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "54bb349624b4b223291426536bc7e9b84b5f04a9ad049524cec8f1aff48b9c40"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/para-pacientes.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "e3193f51c88582f751fdb91eb078b38be6f1f51c48894ad0564a7467b5810c9a"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/politica-de-privacidade.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "a75863546fd590e3326c0263bfe15ff64e93c8c7d8af841429b024e063f2aab5"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/primeira-consulta.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "079c1b4349125f71896428a9ba9251c0a30905b830369b6578d497b665fb2704"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "conteudo/psiquiatria.html",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "4f4c2a463d9848b0ac480a694af2263a123adc617cd0041b37dd089983b90fef"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "dados/clinica.py",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "2a8f5a4e17dff6565cfce5a827696b21655cbd16e554cbb1e87c1b8e71dc1fda"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "dados/validacoes.json",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "e72da6012e53a3d0cb0e59c66818b440f7123fcf6f08ff4a133435ff61c159e4"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "docs/integracao-gestao.md",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "e3ae36765e906bd63c187448292ab3ecdfe0283e04c7c64a6fe531a79ef6aaba"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "docs/modelo-a-e-acupuntura.md",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "24655819a5bbad3547737ebea616b04eec16cb34db07b013ca2610ef8af10a2a"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "docs/novos-pacientes-bsv.md",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "b1612876aa914eaf8c0a9adeb988b62c0a62cd19bfb0ed7ec518ad85456518ed"
+    },
+    {
+      "repository": "clinica-site",
+      "path": "docs/pendencias.md",
+      "commit": "bd49b7f243fea638568c7b3dadd6fbc9ce0533b7",
+      "sha256": "7c9fda4123f1089910aa4279ec9fe05d540b6757e90a3d83827111161723de0c"
+    }
+  ],
+  "clinic_sources": [
+    {
+      "repository": "Clinica",
+      "path": "README.md",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "6a814377d295d420a9062a7d6b432479991fddcad4541937dd4a71287ebaa432",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    },
+    {
+      "repository": "Clinica",
+      "path": "src/Clinica.Domain/Regras/CatalogoEspecialidades.cs",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "4a82078ba7136e719a908da969550099a0ec27fd89f13ddba76058dc675e6857",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    },
+    {
+      "repository": "Clinica",
+      "path": "src/Clinica.Domain/Regras/CatalogoModalidades.cs",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "ee78bf20b51fc972383237c857a295d5b86fc25a687986a76f4030b0b245a864",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    },
+    {
+      "repository": "Clinica",
+      "path": "src/Clinica.Domain/Regras/CatalogoConvenios.cs",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "f6ccd87386dff0d839771601a134d610699117f6671145ef4b9d2197136dad43",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    },
+    {
+      "repository": "Clinica",
+      "path": "src/Clinica.Domain/Regras/OpcoesDeConvenio.cs",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "80186bf2991ebd5382ca67516daeda7be14b8c586ba144eb1181d16c6148d4d0",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    },
+    {
+      "repository": "Clinica",
+      "path": "docs/manuais/manual-recepcao.html",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "68ef3e8feca665a7cf1f9f4026fcfeff055d806a3605e3e087e5d039a64e259f",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    },
+    {
+      "repository": "Clinica",
+      "path": "docs/guia-no-agendamento.md",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "968405f5b6dfa501989c6409f0d938cfc20df49a51b8f60307b8bd9440995978",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    },
+    {
+      "repository": "Clinica",
+      "path": "docs/conciliacao-da-agenda.md",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "db24b30e416aefa6d5840ad292189335a632e9db47361cd2aaf5457a6dbb9ae9",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    },
+    {
+      "repository": "Clinica",
+      "path": "docs/conformidade-lgpd.md",
+      "commit": "da4610caa69ece6533ea40e49e600f1f38f02a1d",
+      "sha256": "1cd5cec98b124caa17658a5698ac4dff06a7cb5419b30e6f8db6d4c1b3e87790",
+      "authority": "implementation; operational policy requires clinic confirmation"
+    }
+  ],
+  "errors": [],
+  "public_pages": [
+    {
+      "id": "inicio",
+      "url": "https://clinicasemdormacae.com.br/",
+      "title": "Clínica SemDor em Macaé | Clínica da Dor Macaé (CDM)",
+      "sha256": "5c386e24dbb1298e2c5e6714bcadbc3e0021bb0b66185db08ef932a782a9df2f",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "a-clinica",
+      "url": "https://clinicasemdormacae.com.br/a-clinica/",
+      "title": "Clínica SemDor e CDM Macaé | Conheça a clínica",
+      "sha256": "2586b23710f3424a73ac06b086ed84ccb8a4ab1ef56c09112422fd24f5c7028a",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "especialidades",
+      "url": "https://clinicasemdormacae.com.br/especialidades/",
+      "title": "Especialidades e serviços em Macaé | Clínica SemDor",
+      "sha256": "68b2f13112992031dadc43b62e54a5544855728a062f140f7e57509801cf0248",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "para-pacientes",
+      "url": "https://clinicasemdormacae.com.br/para-pacientes/",
+      "title": "Guia do paciente | Clínica SemDor em Macaé",
+      "sha256": "06835e71ba0009db7aab129a29e0fac7b9e73a7bfd3a60f5e8903cfbe2e0ac0c",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "convenios",
+      "url": "https://clinicasemdormacae.com.br/convenios/",
+      "title": "Convênios atendidos em Macaé | Clínica SemDor",
+      "sha256": "7382854afec135fd5c03786f7fbdf86f5f49ef1ae0a5e8ddca7a59bf1313a824",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "clinica-da-dor",
+      "url": "https://clinicasemdormacae.com.br/clinica-da-dor/",
+      "title": "Clínica da Dor em Macaé | Clínica SemDor",
+      "sha256": "eda8cbb66885976ab78886d7b596d83549ff4dfc7c99947c178cfb8bd6aa71f9",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "acupuntura",
+      "url": "https://clinicasemdormacae.com.br/acupuntura/",
+      "title": "Acupuntura médica em Macaé | Clínica SemDor",
+      "sha256": "b01a02a4504410120637a7914efb5eb92ba364bdfb04f32e1ac563bd7bf1a552",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "bloqueio-simpatico-venoso",
+      "url": "https://clinicasemdormacae.com.br/bloqueio-simpatico-venoso/",
+      "title": "Bloqueio simpático venoso (BSV) em Macaé | Clínica SemDor",
+      "sha256": "4a0161330fbf97ff52313e0af9a99a1a1131e9969b6d2168375f9804d0dacb6d",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "fibromialgia",
+      "url": "https://clinicasemdormacae.com.br/fibromialgia/",
+      "title": "Fibromialgia em Macaé | Clínica SemDor",
+      "sha256": "d0c1c9c7237b2ad165ec4646186c3fd751485432534d24f49e77ef63b65abfa2",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "psiquiatria",
+      "url": "https://clinicasemdormacae.com.br/psiquiatria/",
+      "title": "Psiquiatria em Macaé | Clínica SemDor",
+      "sha256": "585b08e73c7dfa294b8320b14bec0a16ee95833397ef9b3e5d1756fb802dc510",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "dr-gustavo-lacerda",
+      "url": "https://clinicasemdormacae.com.br/dr-gustavo-lacerda/",
+      "title": "Dr. Gustavo Lacerda em Macaé | Clínica SemDor",
+      "sha256": "9bb94c7ef086306fafb33459f0d504b5cdfa652b36cd44a10112d64510f9fc76",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "geriatria",
+      "url": "https://clinicasemdormacae.com.br/geriatria/",
+      "title": "Consulta de geriatria em Macaé | Clínica SemDor",
+      "sha256": "598883b95af68c42b4d285d323089a15de4519abecc466b76375e5e5a07a0ffe",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "atendimento",
+      "url": "https://clinicasemdormacae.com.br/atendimento/",
+      "title": "Agendar consulta em Macaé | Clínica SemDor",
+      "sha256": "e4225457a85972d161a86475412c9354dabcf8eac333db4d0ba6d98156d251ff",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "endocrinologia",
+      "url": "https://clinicasemdormacae.com.br/endocrinologia/",
+      "title": "Endocrinologia em Macaé | Clínica SemDor",
+      "sha256": "c97f782362a1736e13fcb2bb40ab5e132ae20d37a3677a04bb699678654d425d",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "ginecologia",
+      "url": "https://clinicasemdormacae.com.br/ginecologia/",
+      "title": "Ginecologia em Macaé | Clínica SemDor",
+      "sha256": "5e6185d65c49e789159bab9e0c68d8c6ffd8ae20387874671d0bf9b005294406",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "primeira-consulta",
+      "url": "https://clinicasemdormacae.com.br/primeira-consulta/",
+      "title": "Primeira consulta — o que levar | Clínica SemDor Macaé",
+      "sha256": "25ce0a0bbab64d85beeaeb055e3dbeb82805a99e1068edccf35fc786d0c51044",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "contato",
+      "url": "https://clinicasemdormacae.com.br/contato/",
+      "title": "Contato e como chegar | Clínica SemDor Macaé",
+      "sha256": "855dda8e782cdebe00e3bb79718c0da0df75752d127c9dcb4353b25d50d5b727",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "acessibilidade",
+      "url": "https://clinicasemdormacae.com.br/acessibilidade/",
+      "title": "Acessibilidade e apoio à visita | Clínica SemDor",
+      "sha256": "764a0fa8c324e84a9bfa4bf11dc1ab4659a99b8d564b26ac4cbf477051236669",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "politica-de-privacidade",
+      "url": "https://clinicasemdormacae.com.br/politica-de-privacidade/",
+      "title": "Política de Privacidade | Clínica SemDor Macaé",
+      "sha256": "87bad43fbd22a85ba1905abba0e039b19e857ce580baf1b741e46fd28f05d623",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    },
+    {
+      "id": "mapa-do-site",
+      "url": "https://clinicasemdormacae.com.br/mapa-do-site/",
+      "title": "Mapa do site | Clínica SemDor em Macaé",
+      "sha256": "60d43dc178da643b1d76506b7a61b222a057d45c629b3ba5c71c292a9aba648c",
+      "fetched_at": "2026-09-30T01:21:19.993037+00:00"
+    }
+  ],
+  "google": {
+    "profile": "https://www.google.com/maps?cid=14835260573369153359",
+    "observations": [
+      "Nome, endereço principal, telefone e site conferem com a unidade de Macaé.",
+      "Dias úteis 08:00–18:00 no Maps; sábado fechado na grade, enquanto site permite sábado sob agendamento.",
+      "Não foram encontradas avaliações públicas no perfil visitado.",
+      "Resumo por IA e snippet ainda usam sala 702; site atual e repositório corrigem para 703.",
+      "Perguntas relacionadas incluem localização da Clínica da Dor, funcionamento e SUS; perguntas genéricas de outras unidades não viram fatos."
+    ],
+    "rejected_as_facts": [
+      "sala 702",
+      "telefone secundário sem confirmação",
+      "CNES de diretório externo",
+      "marcas semelhantes",
+      "resumos gerados por IA"
+    ]
+  }
+}

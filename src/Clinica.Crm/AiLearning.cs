@@ -1,0 +1,117 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
+
+namespace Clinica.Crm;
+
+public sealed class AiLearningConfig : WorkspaceItem {
+    public bool Enabled { get; set; }
+}
+public sealed class AiLearningCandidate : WorkspaceItem {
+    public string ConversationId { get; set; } = "";
+    public string QuestionMessageId { get; set; } = "";
+    public string AnswerMessageId { get; set; } = "";
+    public string AgentId { get; set; } = "";
+    public string Status { get; set; } = "pending";
+    public string? KnowledgeId { get; set; }
+}
+public sealed record AiLearningPreview(string Id, int Version, DateTimeOffset UpdatedAt, string Status,
+    string Question, string Answer, string AgentId, string? KnowledgeId, bool Available);
+public sealed record AiLearningReview(int Version, AiKnowledge Knowledge, bool ConfirmedGeneral);
+
+public sealed partial class Store {
+    private AiLearningConfig LearningConfig(SqliteConnection db) => FlowRead<AiLearningConfig>(db, "ai-learning-config", "main") ?? new() { Id = "main" };
+    public AiLearningConfig SaveLearningConfig(AiLearningConfig input, string actor, WorkspaceStore workspace) {
+        workspace.RequireManager(actor);
+        return Write(db => {
+            var old = LearningConfig(db);
+            if (input.Version != old.Version) throw new CrmException(409, "A configuração de aprendizado mudou. Atualize a tela.");
+            input.Id = "main"; input.Version++; input.UpdatedAt = DateTimeOffset.UtcNow; input.Audit = old.Audit;
+            input.Audit.Add(new(input.UpdatedAt, actor, input.Enabled ? "Habilitou sugestões de aprendizado com respostas humanas" : "Pausou a coleta de aprendizado"));
+            FlowPut(db, "ai-learning-config", "main", input); return input;
+        });
+    }
+    private static bool LearningDelivered(Message m) => m.Status is "accepted" or "delivered" or "seen" or "simulated";
+    private static bool IndividualLearningTopic(string text) => Regex.IsMatch(NormalizeReceptionText(text),
+        @"\b(diagnostico|dose|dosagem|medicamento|remedio|prescricao|sintoma|sintomas|jejum|gravidez|prontuario|dor no peito|falta de ar)\b");
+    private void CaptureLearning(SqliteConnection db, Conversation c, Message answer) {
+        var config = LearningConfig(db);
+        if (!config.Enabled || answer.At < config.UpdatedAt || !LearningDelivered(answer) || answer.Type != "TEXT" || answer.AttachmentId is not null
+            || answer.Template is not null || answer.Interactive is not null || !settings.Agents.Any(a => a.Id == answer.AgentId)
+            || answer.Text.Trim().Length is < 10 or > 3000) return;
+        var position = c.Messages.IndexOf(answer);
+        var question = answer.ReplyToId is {} replyTo ? c.Messages.FirstOrDefault(m => m.Id == replyTo && m.Direction == "in")
+            : c.Messages.Take(position).LastOrDefault(m => m.Direction == "in");
+        if (question is null || question.Type != "TEXT" || question.Text.Trim().Length is < 5 or > 500
+            || IndividualLearningTopic(question.Text + " " + answer.Text) || RequestsHuman(question.Text)) return;
+        var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(c.Id + ":" + answer.Id)))[..32].ToLowerInvariant();
+        if (FlowRead<AiLearningCandidate>(db, "ai-learning", id) is not null
+            || AiItems<AiLearningCandidate>(db, "ai-learning").Count(x => x.Status == "pending") >= 200) return;
+        var candidate = new AiLearningCandidate { Id = id, Version = 1, UpdatedAt = DateTimeOffset.UtcNow, ConversationId = c.Id,
+            QuestionMessageId = question.Id, AnswerMessageId = answer.Id, AgentId = answer.AgentId! };
+        candidate.Audit.Add(new(candidate.UpdatedAt, candidate.AgentId, "Resposta humana selecionada para revisão; sem publicação automática"));
+        // Keep references to the original messages instead of copying the patient's text into the knowledge base.
+        FlowPut(db, "ai-learning", id, candidate);
+    }
+    internal static string LearningRedact(string text, Conversation c) {
+        if (c.Name.Length >= 3) text = Regex.Replace(text, @"\b" + Regex.Escape(c.Name) + @"\b", "[dado removido]", RegexOptions.IgnoreCase);
+        if (c.Contact.Length > 0) text = text.Replace(c.Contact, "[dado removido]", StringComparison.Ordinal);
+        text = Regex.Replace(text, @"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|\b\d{2}[/-]\d{2}[/-]\d{2,4}\b|\+?\d[\d ().-]{7,}\d", "[dado removido]");
+        return text;
+    }
+    private static (Message? Question, Message? Answer) LearningMessages(Conversation c, AiLearningCandidate item) =>
+        (c.Messages.FirstOrDefault(m => m.Id == item.QuestionMessageId && m.Direction == "in"),
+         c.Messages.FirstOrDefault(m => m.Id == item.AnswerMessageId && m.Direction == "out"));
+    public object LearningState(string actor, WorkspaceStore workspace) {
+        workspace.RequireManager(actor); using var db = Open(); var access = new AccessPolicy(workspace, this);
+        var previews = new List<AiLearningPreview>();
+        foreach (var item in AiItems<AiLearningCandidate>(db, "ai-learning").OrderBy(x => x.Status != "pending").ThenByDescending(x => x.UpdatedAt).Take(200)) {
+            var c = Read(db, item.ConversationId); if (!access.CanRead(actor, c)) continue;
+            var pair = LearningMessages(c, item); var available = pair.Question is not null && pair.Answer is not null && LearningDelivered(pair.Answer);
+            previews.Add(new(item.Id, item.Version, item.UpdatedAt, item.Status,
+                available ? LearningRedact(pair.Question!.Text, c) : "Resposta indisponível para aprendizado",
+                available ? LearningRedact(pair.Answer!.Text, c) : "Confira o estado de entrega no atendimento.", item.AgentId, item.KnowledgeId, available));
+        }
+        return new { config = LearningConfig(db), candidates = previews };
+    }
+    public AiKnowledge ReviewLearning(string id, AiLearningReview input, string actor, WorkspaceStore workspace) {
+        workspace.RequireManager(actor);
+        if (!input.ConfirmedGeneral || input.Knowledge is null || input.Knowledge.Status is not ("draft" or "published"))
+            throw new CrmException(400, "Confira uma orientação geral e remova dados pessoais ou instruções clínicas individuais.");
+        var k = input.Knowledge; k.Id = Guid.NewGuid().ToString("N"); k.Version = 0;
+        if ((k.Title + k.Category + k.Question + k.Answer).Contains("[dado removido]", StringComparison.OrdinalIgnoreCase) || IndividualLearningTopic(k.Question + " " + k.Answer))
+            throw new CrmException(400, "Reescreva o texto como informação administrativa geral, sem dados removidos ou orientação clínica individual.");
+        ValidateKnowledge(k);
+        return Write(db => {
+            var item = FlowRead<AiLearningCandidate>(db, "ai-learning", id) ?? throw new CrmException(404, "Sugestão não encontrada.");
+            if (item.Version != input.Version || item.Status != "pending") throw new CrmException(409, "Esta sugestão já foi revisada. Atualize a tela.");
+            var c = Read(db, item.ConversationId);
+            if (!new AccessPolicy(workspace, this).CanRead(actor, c)) throw new CrmException(403, "O atendimento está fora das suas filas.");
+            var pair = LearningMessages(c, item);
+            if (pair.Question is null || pair.Answer is null || !LearningDelivered(pair.Answer)) throw new CrmException(409, "A resposta deixou de estar disponível para aprendizado.");
+            if (LearningRedact(k.Title + " " + k.Category + " " + k.Question + " " + k.Answer, c).Contains("[dado removido]", StringComparison.OrdinalIgnoreCase))
+                throw new CrmException(400, "Remova os dados pessoais antes de salvar o aprendizado.");
+            var existing = AiItems<AiKnowledge>(db, "ai-knowledge").FirstOrDefault(x => x.Status == k.Status &&
+                NormalizeReceptionText(x.Question.Trim()) == NormalizeReceptionText(k.Question.Trim()) && NormalizeReceptionText(x.Answer.Trim()) == NormalizeReceptionText(k.Answer.Trim()));
+            if (existing is null) {
+                k.SourceNote = "Resposta humana transformada em orientação geral e revisada pela equipe em " + DateTimeOffset.UtcNow.ToString("yyyy-MM-dd") + ".";
+                SaveKnowledge(db, k, actor);
+            } else k = existing;
+            item.Status = "reviewed"; item.KnowledgeId = k.Id; item.Version++; item.UpdatedAt = DateTimeOffset.UtcNow;
+            item.Audit.Add(new(item.UpdatedAt, actor, "Revisou aprendizado e vinculou ao conhecimento " + k.Id));
+            FlowPut(db, "ai-learning", item.Id, item); return k;
+        });
+    }
+    public AiLearningCandidate DismissLearning(string id, AttendanceChange input, string actor, WorkspaceStore workspace) {
+        workspace.RequireManager(actor);
+        return Write(db => {
+            var item = FlowRead<AiLearningCandidate>(db, "ai-learning", id) ?? throw new CrmException(404, "Sugestão não encontrada.");
+            if (item.Version != input.Version || item.Status != "pending") throw new CrmException(409, "Esta sugestão já mudou. Atualize a tela.");
+            if (!new AccessPolicy(workspace, this).CanRead(actor, Read(db, item.ConversationId))) throw new CrmException(403, "O atendimento está fora das suas filas.");
+            item.Status = "dismissed"; item.Version++; item.UpdatedAt = DateTimeOffset.UtcNow;
+            item.Audit.Add(new(item.UpdatedAt, actor, "Descartou sugestão de aprendizado; mensagens originais preservadas"));
+            FlowPut(db, "ai-learning", id, item); return item;
+        });
+    }
+}

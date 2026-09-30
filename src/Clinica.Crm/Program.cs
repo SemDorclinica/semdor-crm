@@ -164,8 +164,11 @@ app.MapMethods("/media-delivery/{id}/{token}", ["GET", "HEAD"], (string id, stri
 api.MapGet("/conversations/{id}", (string id, Store store) => store.Get(id));
 api.MapGet("/ai", (HttpContext ctx, WorkspaceStore workspace, Store store, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    return new { config = store.AiConfiguration(), knowledge = store.Knowledge(), training = store.TrainingCases(), readiness = store.AiReadiness(), fingerprint = store.AiFingerprint(store.AiConfiguration()), runs = store.AiRuns(), configured = ai.Configured, demo = settings.Demo };
+    return new { config = store.AiConfiguration(), knowledge = store.Knowledge(), training = store.TrainingCases(), learning = store.LearningState(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace), readiness = store.AiReadiness(), fingerprint = store.AiFingerprint(store.AiConfiguration()), runs = store.AiRuns(), configured = ai.Configured, demo = settings.Demo };
 });
+api.MapPost("/ai/learning/config", (AiLearningConfig input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveLearningConfig(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
+api.MapPost("/ai/learning/{id}/review", (string id, AiLearningReview input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.ReviewLearning(id, input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
+api.MapPost("/ai/learning/{id}/dismiss", (string id, AttendanceChange input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.DismissLearning(id, input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/ai/config", (AiConfig input, HttpContext ctx, WorkspaceStore workspace, Store store, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     if (input.Enabled && !settings.Demo && !ai.Configured) throw new CrmException(409, "Configure o servidor de IA antes de habilitar sugestões.");

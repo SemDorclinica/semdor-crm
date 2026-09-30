@@ -215,6 +215,7 @@ public sealed partial class Store
     {
         var c = Read(db, id); var m = c.Messages.Single(m => m.Id == messageId && m.Direction == "out");
         if (m.Status is "sending" or "uncertain") { m.Status = result.Status; m.Error = result.Error; Save(db, c); }
+        CaptureLearning(db, c, m);
         return true;
     });
     public void Receipts(IReadOnlyList<Receipt> batch) => Write(db =>
@@ -227,6 +228,7 @@ public sealed partial class Store
             if (m.Status == "seen" || (m.Status == "delivered" && item.Status != "seen")) continue;
             if (item.Status is "delivered" or "seen" or "failed") {
                 m.Status = item.Status; m.Error = item.Status == "failed" ? "A Infobip informou falha na entrega." : null; Save(db,c);
+                CaptureLearning(db, c, m);
                 foreach(var job in FlowJobs(db).Where(j=>j.MessageId==item.Id&&j.Kind is "reminder" or "recall" or "menu" or "route" or "ack" or "human-ack" or "ai-reply")) {
                     job.State=item.Status;job.Description=item.Status=="seen"?"Leitura confirmada pela Infobip":item.Status=="delivered"?"Entrega confirmada pela Infobip":"A Infobip informou falha na entrega";FlowPut(db,"flowjob",job.Id,job);
                     if(job.Kind=="ai-reply"&&item.Status=="failed"){HandoffAi(db,c,"Falha na entrega da resposta automática",false);Save(db,c);}

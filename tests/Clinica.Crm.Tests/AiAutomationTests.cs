@@ -87,7 +87,9 @@ public sealed class AiAutomationTests : IDisposable
         await Configure(); store.Receive([Input("Áudio") with { Type = "AUDIO" }]); Assert.Equal("waiting-human", store.List().Single().AttendanceMode); Assert.Empty(store.AiJobs());
     }
     [Fact] public async Task MaxTurnsTransfersAndReturnToAiWaitsForNewMessage() {
-        await Configure(2); var c = Receive("Quais documentos levar?"); await Process(); await Send(); Receive("Quais documentos levar?"); await Process(); await Send();
+        await Configure(2); var c = Receive("Quais documentos levar?"); await Process(); await Send(); Receive("Quais documentos levar?");
+        var second = JsonSerializer.Serialize(new { message = new { content = JsonSerializer.Serialize(new { answer = "A recepção pode conferir a lista de documentos para a sua consulta.", sourceIds = new[] { knowledge.Id }, handoff = false }) } });
+        await Process(Service(new(second))); await Send();
         c = Receive("Quais documentos levar?"); Assert.Equal("waiting-human", c.AttendanceMode);
         c = store.TakeHuman(c.Id, "ana", c.Version); Assert.Throws<CrmException>(() => store.ReturnToAi(c.Id, "bia", c.Version, workspace));
         c = store.ReturnToAi(c.Id, "ana", c.Version, workspace); Assert.Equal("ai", c.AttendanceMode); Assert.Null(c.AgentId); Assert.Equal(0, c.AiTurnCount);
@@ -120,6 +122,44 @@ public sealed class AiAutomationTests : IDisposable
         var message = store.Get(c.Id).Messages.Single(m => m.Direction == "out");
         Assert.Contains("precisa ser avaliada pela equipe", message.Text);
         Assert.NotEqual(store.AiConfiguration().HandoffMessage, message.Text);
+    }
+    [Theory][InlineData("Estou com dor no peito e falta de ar")][InlineData("Estou com dor no peito e quero falar com humano")]
+    public async Task ExplicitEmergencyMentionDoesNotTellThePatientToWaitForReception(string text) {
+        await Configure(); var c = Receive(text);
+        if (store.AiJobs().Any(j => j.State == "queued")) await Process();
+        await Send();
+        var message = store.Get(c.Id).Messages.Single(m => m.Direction == "out");
+        Assert.Contains("SAMU 192", message.Text); Assert.Contains("Não aguarde", message.Text);
+        Assert.Equal("waiting-human", store.Get(c.Id).AttendanceMode);
+    }
+    [Fact] public async Task RepeatedAnswerAfterReturnTransfersInsteadOfResendingIt() {
+        await Configure(); var c = Receive("Quais documentos levar?"); await Process(); await Send();
+        c = store.Get(c.Id); c = store.ReturnToAi(c.Id, "ana", c.Version, workspace);
+        Receive("Me explique os documentos de novo"); await Process(); await Send();
+        c = store.Get(c.Id);
+        Assert.Equal("waiting-human", c.AttendanceMode);
+        Assert.Equal("Resposta automática repetiria a orientação anterior", c.HandoffReason);
+        Assert.Equal(2, c.Messages.Count(m => m.Direction == "out"));
+        Assert.Contains("Para avançarmos", c.Messages.Last(m => m.Direction == "out").Text);
+        Assert.Single(store.Jobs().Where(j => j.Kind == "ai-reply"));
+    }
+    [Fact] public async Task RepeatedHandoffAfterReturnDoesNotRepeatTheAcknowledgement() {
+        await Configure(); var c = Receive("HUMANO"); await Send();
+        c = store.Get(c.Id); c = store.ReturnToAi(c.Id, "ana", c.Version, workspace);
+        Receive("HUMANO"); await Send();
+        c = store.Get(c.Id);
+        Assert.Equal("waiting-human", c.AttendanceMode);
+        Assert.Single(c.Messages.Where(m => m.Direction == "out"));
+        Assert.Contains(c.Audit, a => a.Action.Contains("repetição suprimida"));
+    }
+    [Fact] public async Task AHumanReplyAllowsANewHandoffAcknowledgement() {
+        await Configure(); var c = Receive("HUMANO"); await Send();
+        c = store.Get(c.Id); c = store.TakeHuman(c.Id, "ana", c.Version);
+        var reply = new Reply(c.Version, Guid.NewGuid().ToString(), "Confira os documentos com a recepção.");
+        store.Reserve(c.Id, "ana", reply, new() { Text = reply.Text }); store.Complete(c.Id, reply.Id, new("simulated"));
+        c = store.Get(c.Id); store.ReturnToAi(c.Id, "ana", c.Version, workspace);
+        Receive("HUMANO"); await Send();
+        Assert.Equal(3, store.Get(c.Id).Messages.Count(m => m.Direction == "out"));
     }
     [Fact] public async Task PausingAutomaticModeHandsOffActiveConversations() {
         await Configure(); var c = Receive("Quais documentos levar?"); var config = store.AiConfiguration(); config.Enabled = false; store.SaveAiConfig(config, "ana", workspace);

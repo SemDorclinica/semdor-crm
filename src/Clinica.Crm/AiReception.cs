@@ -27,6 +27,8 @@ public sealed class AiKnowledge : WorkspaceItem
     public string Question { get; set; } = "";
     public string Answer { get; set; } = "";
     public string Status { get; set; } = "draft";
+    public string SourceUrl { get; set; } = "";
+    public string SourceNote { get; set; } = "";
 }
 public sealed class AiRun : WorkspaceItem
 {
@@ -98,19 +100,27 @@ public sealed partial class Store
     public AiKnowledge SaveKnowledge(AiKnowledge input, string actor, WorkspaceStore workspace)
     {
         workspace.RequireManager(actor);
+        ValidateKnowledge(input);
+        return Write(db => SaveKnowledge(db, input, actor));
+    }
+    private static void ValidateKnowledge(AiKnowledge input) {
         if (string.IsNullOrWhiteSpace(input.Id)) input.Id = Guid.NewGuid().ToString("N");
         if (!Guid.TryParseExact(input.Id, "N", out _) || input.Title is null || input.Title.Trim().Length is < 3 or > 120
             || input.Category is null || input.Category.Trim().Length is < 2 or > 60 || input.Question is null || input.Question.Trim().Length is < 5 or > 500
-            || input.Answer is null || input.Answer.Trim().Length is < 10 or > 3000 || input.Status is not ("draft" or "published" or "archived"))
+            || input.Answer is null || input.Answer.Trim().Length is < 10 or > 3000 || input.Status is not ("draft" or "published" or "archived")
+            || input.SourceNote is null || input.SourceNote.Length > 600 || input.SourceUrl is null || input.SourceUrl.Length > 700
+            || input.SourceUrl.Length > 0 && (!Uri.TryCreate(input.SourceUrl, UriKind.Absolute, out var sourceUri) || sourceUri.Scheme != "https" || sourceUri.UserInfo.Length > 0))
             throw new CrmException(400, "Preencha título, categoria, pergunta e orientação aprovada nos limites indicados.");
-        return Write(db => {
+        if (input.Status == "published" && input.Answer.Contains("PENDENTE DE CONFIRMAÇÃO DA CLÍNICA.", StringComparison.OrdinalIgnoreCase))
+            throw new CrmException(400, "Este conteúdo ainda é uma pendência. Substitua o marcador pela resposta confirmada da clínica antes de publicar.");
+    }
+    private static AiKnowledge SaveKnowledge(SqliteConnection db, AiKnowledge input, string actor) {
             var old = FlowRead<AiKnowledge>(db, "ai-knowledge", input.Id);
             if ((old?.Version ?? 0) != input.Version) throw new CrmException(409, "Este conteúdo mudou. Atualize antes de salvar.");
             input.Title = input.Title.Trim(); input.Question = input.Question.Trim(); input.Answer = input.Answer.Trim();
             input.Version++; input.UpdatedAt = DateTimeOffset.UtcNow; input.Audit = old?.Audit ?? [];
             input.Audit.Add(new(input.UpdatedAt, actor, input.Status == "published" ? "Aprovou e publicou conteúdo para a IA" : input.Status == "archived" ? "Arquivou conteúdo" : "Salvou rascunho; indisponível para a IA"));
             FlowPut(db, "ai-knowledge", input.Id, input); return input;
-        });
     }
     public AiRun SaveAiRun(AiRun run, AiConfig config, AiKnowledge[] sources, int? conversationVersion) => Write(db => {
         if (AiConfiguration(db).Version != config.Version) throw new CrmException(409, "As orientações mudaram durante a geração. Gere novamente.");
@@ -146,6 +156,8 @@ public sealed partial class Store
 
     public static string NormalizeReceptionText(string text) => new string(text.Normalize(NormalizationForm.FormD)
         .Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray()).ToLowerInvariant();
+    // This identifies explicit mentions for a fixed emergency contact message; it does not diagnose or triage.
+    internal static bool MentionsEmergency(string text) => Regex.IsMatch(NormalizeReceptionText(text), @"\b(dor no peito|nao consigo respirar|dificuldade para respirar|estou com falta de ar|estou tendo uma emergencia)\b");
     public static bool RequestsHuman(string text)
     {
         var value = Regex.Replace(NormalizeReceptionText(text), @"[^a-z0-9 ]", " ");
@@ -174,10 +186,10 @@ public sealed partial class Store
         c.HumanRequestedAt = DateTimeOffset.UtcNow;
         c.AttendanceMode = c.HumanTakenAt is null ? "waiting-human" : "human";
         if (c.AgentId is null) c.Queue = config.HumanQueue;
-        c.Menu = null; c.HandoffReason = "Paciente solicitou atendimento humano"; if(c.AiSessionStartedAt is not null)c.AiHandoffAt=DateTimeOffset.UtcNow; CancelReceptionAutomation(db, c); CancelAi(db, c);
+        c.Menu = null; c.HandoffReason = MentionsEmergency(input.Text) ? "Mensagem menciona possível emergência" : "Paciente solicitou atendimento humano"; if(c.AiSessionStartedAt is not null)c.AiHandoffAt=DateTimeOffset.UtcNow; CancelReceptionAutomation(db, c); CancelAi(db, c);
         AddAiHandoffContext(c, c.HandoffReason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Paciente", "Pediu atendimento humano; menu interrompido e respostas automáticas suspensas"));
-        EnqueueText(db, c, "human-ack", config.HandoffMessage); return true;
+        EnqueueHumanAcknowledgement(db, c, c.HandoffReason == "Mensagem menciona possível emergência" ? AutomaticHandoffMessage(c.HandoffReason) : config.HandoffMessage); return true;
     }
     private static void CancelReceptionAutomation(SqliteConnection db, Conversation c)
     {

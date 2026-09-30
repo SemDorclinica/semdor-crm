@@ -17,6 +17,7 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - Conclusão com resultado e resumo, histórico das conclusões e criação de tarefa para retornos pendentes.
 - Transferência com contexto interno e acompanhamento do tempo sem resposta humana.
 - IA e treinamento: base administrativa com publicação e versões, testes e avaliação de sugestões revisadas pela recepção, conector Ollama e escolha de atendimento humano por texto/menu/botão. [Operação e implantação](docs/crm-ia-e-atendimento-humano.md).
+- Aprendizado com a recepção: coleta opcional de novas respostas humanas, revisão de orientações gerais, proteção de dados reconhecidos e publicação supervisionada. [Base curada, fontes e operação do aprendizado](docs/ia-base-da-recepcao.md).
 
 ## Estado atual
 

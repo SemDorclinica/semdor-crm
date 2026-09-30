@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using System.Text.RegularExpressions;
 
 namespace Clinica.Crm;
 
@@ -32,6 +33,8 @@ public sealed partial class Store
     }
     // A transfer initiated by the CRM must not claim that the patient asked for a person.
     internal static string AutomaticHandoffMessage(string reason) => reason switch {
+        "Mensagem menciona possível emergência" => "Se você está com uma possível emergência, procure atendimento de urgência ou ligue para o SAMU 192. Não aguarde uma resposta da clínica para buscar ajuda. Vou também encaminhar a conversa à recepção.",
+        "Resposta automática repetiria a orientação anterior" => "Já passei essa orientação. Para avançarmos na sua dúvida, vou encaminhar à recepção.",
         "Sem informação administrativa suficiente" => "Ainda não tenho essa informação confirmada na base da clínica. Vou encaminhar sua dúvida à recepção para que a equipe confirme por aqui.",
         "Pergunta clínica requer atendimento humano" => "Essa dúvida precisa ser avaliada pela equipe. Vou encaminhar seu atendimento à recepção para dar continuidade por aqui.",
         "Servidor de IA indisponível ou resposta não validada" => "Não consegui preparar uma resposta agora. Vou encaminhar seu atendimento à recepção para que a equipe continue por aqui.",
@@ -44,7 +47,20 @@ public sealed partial class Store
         if (c.AgentId is null) c.Queue = AiConfiguration(db).HumanQueue;
         c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db, c); AddAiHandoffContext(c, reason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Assistente virtual", "Encaminhou para atendimento humano: " + reason));
-        if (notify) EnqueueText(db, c, "human-ack", AutomaticHandoffMessage(reason));
+        if (notify) EnqueueHumanAcknowledgement(db, c, AutomaticHandoffMessage(reason));
+    }
+    internal static string ReceptionAnswerKey(string answer) => Regex.Replace(NormalizeReceptionText(answer), @"[^a-z0-9]+", " ").Trim();
+    internal static bool RepeatsReceptionAnswer(string answer, string previous) {
+        var key = ReceptionAnswerKey(answer); var old = ReceptionAnswerKey(previous);
+        return key.Length >= 20 && (key == old || (" " + old + " ").Contains(" " + key + " ", StringComparison.Ordinal));
+    }
+    static void EnqueueHumanAcknowledgement(SqliteConnection db, Conversation c, string text) {
+        var previous = c.Messages.Where(m => m.Direction == "out").OrderBy(m => m.At).LastOrDefault();
+        if (previous is { AgentId: "automation", Status: "accepted" or "delivered" or "seen" or "simulated" or "sending" or "uncertain" }
+            && DateTimeOffset.UtcNow - previous.At < TimeSpan.FromHours(24) && ReceptionAnswerKey(previous.Text) == ReceptionAnswerKey(text)) {
+            c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Aviso de encaminhamento já enviado; repetição suprimida")); return;
+        }
+        EnqueueText(db, c, "human-ack", text);
     }
     bool ApplyAutomaticIncoming(SqliteConnection db, Conversation c, Incoming input) {
         var config = AiConfiguration(db);
@@ -85,6 +101,14 @@ public sealed partial class Store
         if (latest.State != "processing" || !CurrentAiInput(c, job, currentConfig)) return null;
         if (config.Version != currentConfig.Version || run.Fingerprint != AiFingerprint(db, config) || !AiReadiness(config).Ready) {
             HandoffAi(db, c, "O treinamento mudou durante o atendimento"); Save(db, c); return null;
+        }
+        // Compare with the last submitted reply even after a human-to-AI return resets model context.
+        var previous = c.Messages.Where(m => m.Direction == "out").OrderBy(m => m.At).LastOrDefault();
+        var previousJob = previous is null ? null : FlowJobs(db).FirstOrDefault(j => j.Kind == "ai-reply" && j.MessageId == previous.Id);
+        var previousRun = previousJob?.AiRunId is {} runId ? FlowRead<AiRun>(db, "ai-run", runId) : null;
+        if (!run.Handoff && previous is { AgentId: "automation", Status: "accepted" or "delivered" or "seen" or "simulated" }
+            && DateTimeOffset.UtcNow - previous.At < TimeSpan.FromHours(24) && previousRun is not null && RepeatsReceptionAnswer(run.Answer, previousRun.Answer)) {
+            run.Handoff = true; run.Reason = "Resposta automática repetiria a orientação anterior"; run.Answer = AutomaticHandoffMessage(run.Reason);
         }
         run.Id = Guid.NewGuid().ToString("N"); run.Version = 1; run.UpdatedAt = DateTimeOffset.UtcNow; run.ActorId = "automation";
         run.ConversationId = c.Id; run.Question = "Resposta automática no atendimento"; run.Automatic = true;

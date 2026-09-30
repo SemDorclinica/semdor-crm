@@ -100,11 +100,39 @@ public sealed class AiReceptionTests : IDisposable
         Assert.DoesNotContain(c.Contact, handler.Body); Assert.DoesNotContain(c.Name, handler.Body); Assert.DoesNotContain("\"tools\"", handler.Body);
         Assert.Single(store.Get(c.Id).Messages);
         Assert.Equal("https://ai.internal/api/chat", handler.Url);
+        using var payload = JsonDocument.Parse(handler.Body);
+        Assert.Equal(k.Id, payload.RootElement.GetProperty("format").GetProperty("properties").GetProperty("sourceIds").GetProperty("items").GetProperty("enum").EnumerateArray().Single().GetString());
     }
     [Fact] public async Task InvalidSourcesAreRejectedAndNotStored() {
         Knowledge(); var handler = new Handler("{\"message\":{\"content\":\"{\\\"answer\\\":\\\"Resposta inventada\\\",\\\"sourceIds\\\":[\\\"unknown\\\"],\\\"handoff\\\":false}\"}}");
         var e = await Assert.ThrowsAsync<CrmException>(() => Service(handler).Generate("ana", "documentos", null, null, default));
         Assert.Equal(502, e.Status); Assert.Empty(store.AiRuns());
+    }
+    [Fact] public async Task SimulatorTransfersWhenTheModelRepeatsItsLastAnswer() {
+        var k = Knowledge();
+        var handler = new Handler(JsonSerializer.Serialize(new { message = new { content = JsonSerializer.Serialize(new { answer = k.Answer, sourceIds = new[] { k.Id }, handoff = false }) } }));
+        var run = await Service(handler).Generate("ana", "E os documentos?", null, null, default, [new("assistant", k.Answer)]);
+        Assert.True(run.Handoff); Assert.Contains("Para avançarmos", run.Answer);
+    }
+    [Fact] public async Task UnrelatedTrainingExamplesDoNotReachTheModel() {
+        var k = Knowledge();
+        store.SaveTraining(new() { Title = "Exemplo sobre preços", Question = "Quanto custa particular?", ExampleAnswer = "A recepção informa os preços atuais para atendimento particular.", Status = "published" }, "ana", workspace);
+        var handler = new Handler(JsonSerializer.Serialize(new { message = new { content = JsonSerializer.Serialize(new { answer = k.Answer, sourceIds = new[] { k.Id }, handoff = false }) } }));
+        await Service(handler).Generate("ana", "Quais documentos devo levar?", null, null, default);
+        Assert.DoesNotContain("Quanto custa particular?", handler.Body);
+    }
+    [Theory][InlineData("javascript:alert(1)")][InlineData("https://user:password@example.test/")][InlineData("http://example.test/")]
+    public void UnsafeKnowledgeSourceLinksAreRejected(string url) {
+        var k = Knowledge(); k.SourceUrl = url;
+        Assert.Equal(400, Assert.Throws<CrmException>(() => store.SaveKnowledge(k, "ana", workspace)).Status);
+    }
+    [Fact] public void PendingKnowledgeMustBeFilledBeforePublication() {
+        var k = Knowledge("draft"); k.Answer = "PENDENTE DE CONFIRMAÇÃO DA CLÍNICA. Verificar a informação com a equipe.";
+        k = store.SaveKnowledge(k, "ana", workspace); k.Status = "published";
+        Assert.Equal(400, Assert.Throws<CrmException>(() => store.SaveKnowledge(k, "ana", workspace)).Status);
+        Assert.Empty(ReceptionAi.Retrieve("documentos", store.Knowledge()));
+        k.Answer = "Leve os documentos informados pela recepção ao confirmar a consulta.";
+        Assert.Equal("published", store.SaveKnowledge(k, "ana", workspace).Status);
     }
     [Fact] public async Task PatientRequestDuringGenerationInvalidatesTheSuggestion() {
         var k = Knowledge(); Enable(); var c = Conversation(); c = store.TakeHuman(c.Id, "ana", c.Version);
