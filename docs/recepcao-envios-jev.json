@@ -1,0 +1,133 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 13697,
+    "output_tokens": 405
+  },
+  "payloadSha256": "b27c6700e0eb45ec0712411df707e9db527430e4c9b491e55c83c2a41bec2b59",
+  "codeSha256": {
+    "src/Clinica.Crm/ReceptionFlowWorker.cs": "de94dc61073c26a29ea819ae24f955d23985edd1eac55087eb5f799a5641a464",
+    "src/Clinica.Crm/Infobip.cs": "819c3b512ec06c77a86c0a0a9b065b66f73566dcb7591de000083111837c1646",
+    "tests/Clinica.Crm.Tests/ReceptionDispatchTests.cs": "5a4c196a572638f9ade1921db3002009d4da3ac1e6da51c02e0980b1039b4e47",
+    "tests/Clinica.Crm.Tests/ReceptionFlowWorkerTests.cs": "f6eae879f0b4dd5e750f1244946378092e6d72387ce0f023dea4cf307315a29a",
+    "src/Clinica.Crm/Store.cs#private T Write<T>": "87d781f6c2e65e77027ac9b894752b5bd9c06f269d9e21f68506d9ac8f75078a",
+    "src/Clinica.Crm/Store.cs#public (Conversation Conversation, Message Message, bool Created) Reserve": "ac22de118ce0343c28f88cd4d246d828e0e275757d910a742e26102f5ead2dda",
+    "src/Clinica.Crm/ClinicFlow.cs#public ClinicFlowJob? TakeFlowJob": "09fe28b513d36bef6aa1b57036ac7761962f1938f9d92b3cd0d5ce703d23763b",
+    "src/Clinica.Crm/AiReception.cs#private static void MarkHumanTaken": "3b9474a8a7b0b0b16a45cdc1cbd94c9ca1fc9bb99426c985f8b192318d90ef7d",
+    "tests/Clinica.Crm.Tests/ProfessionalTests.cs#[Fact] public async Task ProviderCancellation": "c7fc9b3349690f2a5320a1f6047afb35fab4c9078cb65e9f9a7239e1ba0a0d89"
+  },
+  "criteria": {
+    "limite": "Uma instância de ReceptionFlowWorker mantém no máximo Concurrency tarefas de envio não concluídas em inFlight; host usa Tick(ct,false) sem aguardar uma chamada lenta antes de procurar outra conversa.",
+    "fila": "PendingReceptionJobs escolhe apenas o primeiro trabalho queued de cada conversa e exclui as conversas de inFlight, de modo que trabalhos repetidos de uma conversa não ocupam as 25 posições da consulta.",
+    "reserva": "TakeFlowJob e ReserveFlowMessage usam Store.Write; reserva exige job processing com mesmo MessageId e recusa mensagem sending ou outro trabalho de envio processing da conversa.",
+    "manual": "Store.Reserve também recusa outro trabalho de envio processing da conversa; isso evita reservar resposta manual durante o intervalo entre TakeFlowJob e ReserveFlowMessage.",
+    "humano": "TakeHuman continua permitido entre seleção e reserva de um menu se não há mensagem sending; MarkHumanTaken remove Menu, e a reserva subsequente do menu é recusada.",
+    "prazo": "Prazo excedido ou interrupção não recolocam o envio em queued: mensagem reservada e job passam a uncertain, menu falho é liberado para recepção e resultado tardio do sender não é aplicado pelo worker.",
+    "cancelamento": "InfobipSender repassa o CancellationToken a HttpClient.SendAsync e leitura do corpo, e cancelamento retorna uncertain; teste com HttpMessageHandler confirma que o token chega à requisição.",
+    "encerramento": "No encerramento do host, tarefas iniciadas compartilham o token de parada e são aguardadas para registrar o resultado; não há reenvio automático de trabalhos incertos neste worker.",
+    "configuracao": "Configuração de produção aceita concorrência 1 a 16 e prazo 5 a 30 segundos, com padrão 4 e 20; entradas inválidas impedem iniciar a configuração.",
+    "ensaio": "Há testes sintéticos com chamada lenta, 100 novas conversas, dois workers, prazo, parada e prioridade humana; testes de carga não usam números reais nem chamadas externas."
+  },
+  "answers": {
+    "limite": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "falha": 0.04,
+        "atende": 0.96,
+        "incerto": 0.0
+      }
+    },
+    "fila": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.98,
+        "incerto": 0.0
+      }
+    },
+    "reserva": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "atende": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "manual": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.82,
+      "probabilities": {
+        "falha": 0.11,
+        "atende": 0.88,
+        "incerto": 0.01
+      }
+    },
+    "humano": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.76,
+      "probabilities": {
+        "falha": 0.15,
+        "atende": 0.84,
+        "incerto": 0.01
+      }
+    },
+    "prazo": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.59,
+      "probabilities": {
+        "falha": 0.26,
+        "atende": 0.73,
+        "incerto": 0.01
+      }
+    },
+    "cancelamento": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "atende": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "encerramento": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "falha": 0.06,
+        "atende": 0.94,
+        "incerto": 0.0
+      }
+    },
+    "configuracao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.75,
+      "probabilities": {
+        "falha": 0.16,
+        "atende": 0.84,
+        "incerto": 0.0
+      }
+    },
+    "ensaio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "falha": 0.04,
+        "atende": 0.95,
+        "incerto": 0.01
+      }
+    }
+  }
+}

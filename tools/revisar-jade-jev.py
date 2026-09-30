@@ -10,8 +10,9 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--navigation', action='store_true', help='Revisar apenas navegação e cenários fictícios.')
 parser.add_argument('--learning', action='store_true', help='Revisar fila e agrupamento de aprendizado com cenários fictícios.')
+parser.add_argument('--dispatch', action='store_true', help='Revisar concorrência, cancelamento e prioridade humana com cenários fictícios.')
 args = parser.parse_args()
-if args.navigation and args.learning: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -85,6 +86,32 @@ if args.learning:
         'observacao': 'Em observer, SaveKnowledge impede publicação, e referências da fila não entram automaticamente em Retrieve ou nos pesos do modelo.'
     }
     report_path = 'docs/aprendizado-fila-jev.json'
+if args.dispatch:
+    files = ['src/Clinica.Crm/ReceptionFlowWorker.cs', 'src/Clinica.Crm/Infobip.cs', 'tests/Clinica.Crm.Tests/ReceptionDispatchTests.cs', 'tests/Clinica.Crm.Tests/ReceptionFlowWorkerTests.cs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    for path, start, end in [
+        ('src/Clinica.Crm/Store.cs', '    private T Write<T>', '    private'),
+        ('src/Clinica.Crm/Store.cs', '    public (Conversation Conversation, Message Message, bool Created) Reserve', '    public void Receipts'),
+        ('src/Clinica.Crm/ClinicFlow.cs', '    public ClinicFlowJob? TakeFlowJob', '    public void DecisionApplied'),
+        ('src/Clinica.Crm/AiReception.cs', '    private static void MarkHumanTaken', '// The model'),
+        ('tests/Clinica.Crm.Tests/ProfessionalTests.cs', '    [Fact] public async Task ProviderCancellation', '    sealed class CaptureHandler')
+    ]:
+        content = (root / path).read_text(encoding='utf-8')
+        i = content.index(start)
+        state[path + '#' + start.strip()] = content[i:content.index(end, i + len(start))]
+    statements = {
+        'limite': 'Uma instância de ReceptionFlowWorker mantém no máximo Concurrency tarefas de envio não concluídas em inFlight; host usa Tick(ct,false) sem aguardar uma chamada lenta antes de procurar outra conversa.',
+        'fila': 'PendingReceptionJobs escolhe apenas o primeiro trabalho queued de cada conversa e exclui as conversas de inFlight, de modo que trabalhos repetidos de uma conversa não ocupam as 25 posições da consulta.',
+        'reserva': 'TakeFlowJob e ReserveFlowMessage usam Store.Write; reserva exige job processing com mesmo MessageId e recusa mensagem sending ou outro trabalho de envio processing da conversa.',
+        'manual': 'Store.Reserve também recusa outro trabalho de envio processing da conversa; isso evita reservar resposta manual durante o intervalo entre TakeFlowJob e ReserveFlowMessage.',
+        'humano': 'TakeHuman continua permitido entre seleção e reserva de um menu se não há mensagem sending; MarkHumanTaken remove Menu, e a reserva subsequente do menu é recusada.',
+        'prazo': 'Prazo excedido ou interrupção não recolocam o envio em queued: mensagem reservada e job passam a uncertain, menu falho é liberado para recepção e resultado tardio do sender não é aplicado pelo worker.',
+        'cancelamento': 'InfobipSender repassa o CancellationToken a HttpClient.SendAsync e leitura do corpo, e cancelamento retorna uncertain; teste com HttpMessageHandler confirma que o token chega à requisição.',
+        'encerramento': 'No encerramento do host, tarefas iniciadas compartilham o token de parada e são aguardadas para registrar o resultado; não há reenvio automático de trabalhos incertos neste worker.',
+        'configuracao': 'Configuração de produção aceita concorrência 1 a 16 e prazo 5 a 30 segundos, com padrão 4 e 20; entradas inválidas impedem iniciar a configuração.',
+        'ensaio': 'Há testes sintéticos com chamada lenta, 100 novas conversas, dois workers, prazo, parada e prioridade humana; testes de carga não usam números reais nem chamadas externas.'
+    }
+    report_path = 'docs/recepcao-envios-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

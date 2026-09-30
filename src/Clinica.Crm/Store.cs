@@ -22,6 +22,7 @@ public sealed partial class Store
             CREATE TABLE IF NOT EXISTS outgoing(id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS workspace(kind TEXT NOT NULL,id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(kind,id));
             CREATE TABLE IF NOT EXISTS read_markers(actor TEXT NOT NULL,conversation_id TEXT NOT NULL,count INTEGER NOT NULL,PRIMARY KEY(actor,conversation_id));
+            CREATE INDEX IF NOT EXISTS crm_flow_state_at ON workspace(json_extract(data,'$.State'),json_extract(data,'$.At')) WHERE kind='flowjob';
             """;
         cmd.ExecuteNonQuery();
         // After a process interruption, never automatically resend an ambiguous submission.
@@ -202,7 +203,7 @@ public sealed partial class Store
             throw new CrmException(409,"Este contato pediu para não receber marketing e convites de retorno. Mensagens de atendimento continuam disponíveis.");
         if (prepared?.Template is null && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24))
             throw new CrmException(409, "A janela de 24 horas terminou. Use um modelo aprovado do WhatsApp.");
-        if (c.Messages.Any(m => m.Status == "sending")) throw new CrmException(409, "Aguarde o envio em andamento.");
+        if (c.Messages.Any(m => m.Status == "sending") || FlowMessageInFlight(db,c.Id,"")) throw new CrmException(409, "Aguarde o envio em andamento.");
         using var cmd = db.CreateCommand(); cmd.CommandText = "INSERT OR IGNORE INTO outgoing VALUES($id,$c)";
         cmd.Parameters.AddWithValue("$id", input.Id); cmd.Parameters.AddWithValue("$c", c.Id);
         if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador já utilizado em outra conversa.");

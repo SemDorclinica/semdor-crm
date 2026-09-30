@@ -107,6 +107,28 @@ public sealed class ProfessionalTests : IDisposable
         Assert.EndsWith("/template", handler.Path); using var template = JsonDocument.Parse(handler.Body!);
         Assert.Equal("Exemplo", template.RootElement.GetProperty("messages")[0].GetProperty("content").GetProperty("templateData").GetProperty("body").GetProperty("placeholders")[0].GetString());
     }
+    [Fact] public async Task ProviderCancellationReachesTheRequestAndKeepsAnAmbiguousOutcome()
+    {
+        var handler = new CancellationHandler(); using var client = new HttpClient(handler);
+        var sender = new InfobipSender(new Settings { SendEnabled = true, TestRecipient = "contact", BaseUrl = "https://example.api.infobip.com", ApiKey = "fake" }, client);
+        using var cancel = new CancellationTokenSource();
+        var pending = sender.Send(new Conversation { Sender = "sender", Contact = "contact" }, new Message { Id = "id", Text = "Mensagem fictícia" }, cancel.Token);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)); cancel.Cancel();
+        Assert.Equal("uncertain", (await pending.WaitAsync(TimeSpan.FromSeconds(5))).Status);
+        Assert.True(handler.ObservedCancellation); Assert.Equal(1, handler.Calls);
+    }
+    sealed class CancellationHandler : HttpMessageHandler
+    {
+        public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public bool ObservedCancellation; public int Calls;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Calls++; Started.TrySetResult();
+            try { await Task.Delay(Timeout.Infinite, ct); }
+            catch (OperationCanceledException) { ObservedCancellation = true; throw; }
+            throw new InvalidOperationException("Ensaio deveria ser cancelado");
+        }
+    }
     sealed class CaptureHandler : HttpMessageHandler
     {
         public string? Path, Body;

@@ -2,43 +2,89 @@ using Microsoft.Data.Sqlite;
 
 namespace Clinica.Crm;
 
-// Reception messages do not wait for clinic/recall synchronization or an Ollama inference.
-public sealed class ReceptionFlowWorker(Store store, IMessageSender sender, ILogger<ReceptionFlowWorker> logger) : BackgroundService {
+public sealed record ReceptionDispatchOptions(int Concurrency = 4, int DeadlineSeconds = 20) {
+    public static ReceptionDispatchOptions Read(IConfiguration config) {
+        static int Value(IConfiguration config, string key, int fallback, int min, int max) {
+            if (config[key] is not {Length: > 0} raw) return fallback;
+            if (!int.TryParse(raw, out var n) || n < min || n > max) throw new InvalidOperationException(key + " fora do limite permitido.");
+            return n;
+        }
+        return new(Value(config, "CRM_RECEPTION_CONCURRENCY", 4, 1, 16), Value(config, "CRM_RECEPTION_SEND_TIMEOUT_SECONDS", 20, 5, 30));
+    }
+}
+
+// Dispatches distinct conversations independently; each conversation keeps one send at a time.
+public sealed class ReceptionFlowWorker : BackgroundService {
+    readonly Store store;
+    readonly IMessageSender sender;
+    readonly ILogger<ReceptionFlowWorker> logger;
+    readonly ReceptionDispatchOptions options;
     readonly SemaphoreSlim gate = new(1, 1);
+    readonly Dictionary<string, Task> inFlight = new();
+    public ReceptionFlowWorker(Store store, IMessageSender sender, ILogger<ReceptionFlowWorker> logger, ReceptionDispatchOptions? options = null) {
+        this.store = store; this.sender = sender; this.logger = logger; this.options = options ?? new();
+        if (this.options.Concurrency is < 1 or > 16 || this.options.DeadlineSeconds is < 1 or > 30) throw new ArgumentOutOfRangeException(nameof(options));
+    }
     public static bool Handles(string kind) => kind is "menu" or "route" or "human-ack" or "ack" or "ai-reply";
     protected override async Task ExecuteAsync(CancellationToken ct) {
-        while (!ct.IsCancellationRequested) {
-            try { await Tick(ct); }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception) { logger.LogWarning("Processamento da recepção interrompido; dados de atendimento omitidos."); }
-            try { await Task.Delay(TimeSpan.FromMilliseconds(500), ct); } catch (OperationCanceledException) { break; }
+        try {
+            while (!ct.IsCancellationRequested) {
+                try { await Tick(ct, false); }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
+                catch (Exception) { logger.LogWarning("Processamento da recepção interrompido; dados de atendimento omitidos."); }
+                // A completed send frees a slot immediately. New input is also checked every 500 ms.
+                var tasks = await Flights();
+                await Task.WhenAny(tasks.Append(Task.Delay(TimeSpan.FromMilliseconds(500), ct)));
+            }
+        } finally {
+            // Each in-flight send has the shutdown token and a deadline; persist its uncertain outcome.
+            await Task.WhenAll(await Flights());
         }
     }
-    public async Task Tick(CancellationToken ct) {
+    async Task<Task[]> Flights() {
+        await gate.WaitAsync();
+        try { return inFlight.Values.ToArray(); } finally { gate.Release(); }
+    }
+    public async Task Tick(CancellationToken ct, bool waitForCompletion = true) {
         if (!await gate.WaitAsync(0, ct)) return;
+        Task[] waiting;
         try {
-            foreach (var pending in store.PendingReceptionJobs()) {
-                ct.ThrowIfCancellationRequested();
-                var job = store.TakeFlowJob(pending.Id); if (job is null) continue;
-                try {
-                    var message = new Message { Text = job.Text, Interactive = job.Interactive, Type = job.Interactive is null ? "TEXT" : "INTERACTIVE" };
-                    var reservation = store.ReserveFlowMessage(job, message);
-                    var result = await sender.Send(reservation.Conversation, reservation.Message);
-                    store.Complete(job.ConversationId, job.MessageId, result);
-                    store.FinishJob(job.Id, result.Status, result.Error ?? "Mensagem " + result.Status);
-                    if (result.Status is "failed" or "uncertain") store.ReceptionDeliveryFailed(job);
-                }
-                catch (CrmException ex) {
-                    store.FinishJob(job.Id, "blocked", ex.Message); store.ReceptionDeliveryFailed(job);
-                }
-                catch (Exception) {
-                    // A provider may have received the message. Never repeat this submission automatically.
-                    store.MarkInterruptedReceptionSend(job);
-                    store.FinishJob(job.Id, "uncertain", "Resultado não confirmado. Confira a Infobip antes de reenviar.");
-                    store.ReceptionDeliveryFailed(job);
-                }
+            foreach (var pair in inFlight.Where(p => p.Value.IsCompleted).ToArray()) {
+                try { await pair.Value; } catch { logger.LogWarning("Conclusão de envio da recepção requer conferência; dados omitidos."); }
+                inFlight.Remove(pair.Key);
             }
+            foreach (var pending in store.PendingReceptionJobs(inFlight.Keys.ToArray())) {
+                ct.ThrowIfCancellationRequested();
+                if (inFlight.Count >= options.Concurrency) break;
+                var job = store.TakeFlowJob(pending.Id); if (job is null) continue;
+                var task = SendJob(job, ct);
+                if (task.IsCompleted) await task;
+                else inFlight.Add(job.ConversationId, task);
+            }
+            waiting = inFlight.Values.ToArray();
         } finally { gate.Release(); }
+        if (waitForCompletion) await Task.WhenAll(waiting);
+    }
+    async Task SendJob(ClinicFlowJob job, CancellationToken ct) {
+        try {
+            var message = new Message { Text = job.Text, Interactive = job.Interactive, Type = job.Interactive is null ? "TEXT" : "INTERACTIVE" };
+            var reservation = store.ReserveFlowMessage(job, message);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            deadline.CancelAfter(TimeSpan.FromSeconds(options.DeadlineSeconds));
+            var result = await sender.Send(reservation.Conversation, reservation.Message, deadline.Token).WaitAsync(deadline.Token);
+            store.Complete(job.ConversationId, job.MessageId, result);
+            store.FinishJob(job.Id, result.Status, result.Error ?? "Mensagem " + result.Status);
+            if (result.Status is "failed" or "uncertain") store.ReceptionDeliveryFailed(job);
+        }
+        catch (CrmException ex) {
+            store.FinishJob(job.Id, "blocked", ex.Message); store.ReceptionDeliveryFailed(job);
+        }
+        catch (Exception) {
+            // A provider may have received the message. Never repeat this submission automatically.
+            store.MarkInterruptedReceptionSend(job);
+            store.FinishJob(job.Id, "uncertain", "Resultado não confirmado. Confira a Infobip antes de reenviar.");
+            store.ReceptionDeliveryFailed(job);
+        }
     }
 }
 public sealed partial class Store {
@@ -47,13 +93,23 @@ public sealed partial class Store {
         if (c.Messages.Any(m => m.Id == job.MessageId && m.Direction == "out" && m.Status == "sending"))
             Complete(job.ConversationId, job.MessageId, new("uncertain", "Envio interrompido; confira a Infobip antes de reenviar."));
     }
-    public List<ClinicFlowJob> PendingReceptionJobs() {
+    private bool FlowMessageInFlight(SqliteConnection db, string conversationId, string exceptId) {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM workspace WHERE kind='flowjob' AND id<>$id AND json_extract(data,'$.ConversationId')=$conversation AND json_extract(data,'$.State')='processing' AND json_extract(data,'$.Kind') IN ('menu','route','human-ack','ack','ai-reply','reminder','recall')";
+        cmd.Parameters.AddWithValue("$id", exceptId); cmd.Parameters.AddWithValue("$conversation", conversationId);
+        return (long)cmd.ExecuteScalar()! > 0;
+    }
+    public List<ClinicFlowJob> PendingReceptionJobs(string[]? excludedConversations = null) {
         using var db = Open(); using var cmd = db.CreateCommand();
+        var excluded = excludedConversations ?? [];
+        if (excluded.Length > 16) throw new ArgumentOutOfRangeException(nameof(excludedConversations));
+        var parameters = excluded.Select((id, i) => { var key = "$excluded" + i; cmd.Parameters.AddWithValue(key, id); return key; }).ToArray();
         cmd.CommandText = """
-            SELECT data FROM workspace WHERE kind='flowjob' AND json_extract(data,'$.State')='queued'
-            AND json_extract(data,'$.Kind') IN ('menu','route','human-ack','ack','ai-reply')
-            ORDER BY json_extract(data,'$.At') LIMIT 25
-            """;
+            SELECT data FROM (
+                SELECT data,ROW_NUMBER() OVER(PARTITION BY json_extract(data,'$.ConversationId') ORDER BY json_extract(data,'$.At'),id) AS position
+                FROM workspace WHERE kind='flowjob' AND json_extract(data,'$.State')='queued'
+                AND json_extract(data,'$.Kind') IN ('menu','route','human-ack','ack','ai-reply')
+            """ + (parameters.Length > 0 ? " AND json_extract(data,'$.ConversationId') NOT IN (" + string.Join(',', parameters) + ")" : "") + "\n) WHERE position=1 ORDER BY json_extract(data,'$.At') LIMIT 25";
         using var reader = cmd.ExecuteReader(); var jobs = new List<ClinicFlowJob>();
         while (reader.Read()) jobs.Add(System.Text.Json.JsonSerializer.Deserialize<ClinicFlowJob>(reader.GetString(0))!);
         return jobs;

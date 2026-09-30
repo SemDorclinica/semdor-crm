@@ -145,6 +145,8 @@ public sealed partial class Store
     {
         var job=FlowRead<ClinicFlowJob>(db,"flowjob",id);if(job?.State!="queued")return null;
         var config=FlowConfig(db);var c=Read(db,job.ConversationId);
+        if(job.Kind is not ("decision" or "notice" or "recall-notice" or "reschedule")
+            && (c.Messages.Any(m=>m.Status=="sending") || FlowMessageInFlight(db,c.Id,job.Id))) return null;
         if(job.Kind=="ai-reply") {
             try { ValidateAiSend(db,job,c,false); }
             catch(CrmException) {
@@ -175,6 +177,9 @@ public sealed partial class Store
     public (Conversation Conversation,Message Message) ReserveFlowMessage(ClinicFlowJob job,Message prepared) => Write(db=>
     {
         var c=Read(db,job.ConversationId);var config=FlowConfig(db);
+        var latest=FlowRead<ClinicFlowJob>(db,"flowjob",job.Id);
+        if(latest?.State!="processing" || latest.MessageId!=job.MessageId || c.Messages.Any(m=>m.Status=="sending") || FlowMessageInFlight(db,c.Id,job.Id))
+            throw new CrmException(409,"O envio mudou ou outro envio desta conversa está em andamento.");
         if(job.Kind=="ai-reply")ValidateAiSend(db,job,c);
         if(job.Kind=="recall")ValidateRecallSend(db,job);
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)||job.Kind=="reminder"&&!config.RemindersEnabled

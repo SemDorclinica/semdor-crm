@@ -30,6 +30,7 @@ builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout
 builder.Services.AddSingleton<ClinicFlowWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicFlowWorker>());
 builder.Services.AddSingleton<ReceptionFlowWorker>();
+builder.Services.AddSingleton(sp => ReceptionDispatchOptions.Read(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ReceptionFlowWorker>());
 builder.Services.AddSingleton<MediaStore>();
 builder.Services.AddHttpClient<RichMessaging>(c => c.Timeout = TimeSpan.FromSeconds(15))

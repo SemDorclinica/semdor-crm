@@ -1,6 +1,6 @@
 # Plano de evolução e homologação do CRM
 
-Estado em 29/09/2026: **meta aberta; não homologado para produção**.
+Estado em 30/09/2026: **meta aberta; não homologado para produção**.
 A identidade visual aprovada é preservada. O objetivo é servir à recepção
 em um único WhatsApp com contas individuais. Não inclui marketing.
 
@@ -25,7 +25,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Um número / atendentes | Um vencedor, autoria e transferência com contexto | Duas sessões demo testadas; equipe real pendente |
 | Filtros | Clínica, assunto, fila e responsável | Implementado; percurso no navegador em validação |
 | Navegação e rascunhos | Link direto, voltar/avançar e preservação do texto ao mudar de tela | Corrigido; testes de navegação concorrente e validação visual com resposta/nota separadas |
-| Velocidade | Menu independente do modelo e da agenda | 467–609 ms em um cenário local; carga pendente |
+| Velocidade | Menu independente do modelo e da agenda | 207–525 ms no último percurso local; entrega no WhatsApp pendente |
 | Duplicidade | Recebimento e reserva idempotentes; sem repetir envio incerto | Testes existentes e novos; sem garantia universal de igualdade semântica |
 | Provedor | Aceito/entregue/lido/falho/incerto coerentes | Testado; confirmação oficial no WhatsApp pendente |
 | Anexos / áudio | Permissões, arquivos, envio, leitura e gravação | Existente; percurso completo no navegador/piloto pendente |
@@ -36,7 +36,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Existente; ampliar validação dos indicadores |
 | Equipe | Contas individuais, disponibilidade, perfis e filas | API testada; equipe real e sessão contínua pendentes |
 | Retomada | Reinício sem repetir mensagens; incertezas visíveis | Testado; ampliar falhas durante envio e restauração |
-| Escala | Conversas simultâneas com diferentes atrasos do provedor | Carga e isolamento por conversa pendentes |
+| Escala | Conversas simultâneas com diferentes atrasos do provedor | Isolamento implementado; ensaio sintético com um envio retido e 100 conversas adicionais, limite de concorrência e envio único; carga da infraestrutura real pendente |
 | Operação contínua | Host permanente, HTTPS, webhook estável | Piloto local; infraestrutura permanente pendente |
 | Recuperação | Backup consistente e restauração de banco/anexos ensaiada | Implementação operacional e ensaio pendentes |
 | Observabilidade | Saúde sem dados privados, alertas e diagnóstico por identificador | Ampliar implementação e validar alertas |
@@ -49,8 +49,8 @@ apenas pela semelhança das telas ou por testes unitários.
    menu por clínica/especialidade, filtros e rotina rápida.
 2. Em andamento: navegação, rascunhos e conclusão com tarefa de retorno validados.
    Continuar com transferência, anexos, busca, respostas rápidas e indicadores.
-3. Robustez: fila de aprendizado ampliada e validada; continuar com concorrência
-   entre conversas, reconciliação de falhas, diagnóstico, backup e restauração.
+3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
+   Continuar com reconciliação de falhas, diagnóstico, backup e restauração.
 4. Instalação: pacote isolado e reversível, HTTPS/webhook permanente,
    isolamento do Ollama, equipe real e comprovação da entrega oficial.
 

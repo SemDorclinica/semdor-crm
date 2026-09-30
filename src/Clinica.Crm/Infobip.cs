@@ -55,10 +55,14 @@ public static class Webhooks
     }
 }
 
-public interface IMessageSender { Task<SendResult> Send(Conversation c, Message m); }
+public interface IMessageSender {
+    Task<SendResult> Send(Conversation c, Message m);
+    Task<SendResult> Send(Conversation c, Message m, CancellationToken ct) => Send(c, m);
+}
 public sealed class InfobipSender(Settings settings, HttpClient client) : IMessageSender
 {
-    public async Task<SendResult> Send(Conversation c, Message m)
+    public Task<SendResult> Send(Conversation c, Message m) => Send(c, m, default);
+    public async Task<SendResult> Send(Conversation c, Message m, CancellationToken ct)
     {
         if (settings.Demo) return new("simulated");
         if (!settings.SendEnabled) return new("failed", "Envio real desabilitado neste piloto.");
@@ -86,12 +90,12 @@ public sealed class InfobipSender(Settings settings, HttpClient client) : IMessa
         request.Content = m.Template is null ? JsonContent.Create(payload) : JsonContent.Create(new { messages = new[] { payload } });
         try
         {
-            using var response = await client.SendAsync(request);
+            using var response = await client.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
                 return (int)response.StatusCode >= 500 || response.StatusCode == System.Net.HttpStatusCode.RequestTimeout
                     ? new("uncertain", "Resposta inconclusiva da Infobip. Confira o identificador antes de reenviar.")
                     : new("failed", $"Infobip recusou o envio (HTTP {(int)response.StatusCode}).");
-            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             var result = body.RootElement;
             if (m.Template is not null) result = result.GetProperty("messages")[0];
             if (!result.TryGetProperty("messageId", out var mid) || mid.GetString() != m.Id)
@@ -100,7 +104,7 @@ public sealed class InfobipSender(Settings settings, HttpClient client) : IMessa
             return group switch { "REJECTED" or "UNDELIVERABLE" or "EXPIRED" => new("failed", "A Infobip recusou a mensagem."),
                 "DELIVERED" => new("delivered"), "PENDING" => new("accepted"), _ => new("uncertain", "Status ainda não confirmado.") };
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
         { return new("uncertain", "Não foi possível confirmar o envio. Confira na Infobip antes de tentar novamente."); }
     }
 }
