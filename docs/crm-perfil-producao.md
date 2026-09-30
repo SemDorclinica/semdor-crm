@@ -94,6 +94,12 @@ por certificado; no Windows sem PFX é usado DPAPI, vinculado à identidade do
 serviço. Para recuperar em outra máquina/identidade, prepare certificado,
 chaves e contas apropriados. O backup do banco não inclui esses segredos.
 
+O contrato ReceptionSessions.v1 também exige uma sessão válida no banco. A
+primeira atualização para esse contrato pede novo login; reinícios seguintes
+podem conservar a autenticação, mas limpam os sinais de conexão para exigir
+confirmação recente. Sair revoga aquele login. Restaurar pela ferramenta
+revoga todos os logins da cópia. [Sessões e distribuição](crm-presenca-e-sessoes.md).
+
 Conserve o certificado e as chaves usados; substituí-los sem preparar a
 decriptação invalida sessões e capacidades. A rotação de certificado e a
 recuperação externa ainda exigem procedimento e ensaio específicos.

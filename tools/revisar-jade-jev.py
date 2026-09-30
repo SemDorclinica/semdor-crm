@@ -9,6 +9,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--navigation', action='store_true', help='Revisar apenas navegação e cenários fictícios.')
+parser.add_argument('--presence', action='store_true', help='Revisar sessões conectadas, distribuição e revogação com dados fictícios.')
 parser.add_argument('--learning', action='store_true', help='Revisar fila e agrupamento de aprendizado com cenários fictícios.')
 parser.add_argument('--dispatch', action='store_true', help='Revisar concorrência, cancelamento e prioridade humana com cenários fictícios.')
 parser.add_argument('--recovery', action='store_true', help='Revisar backup e restauração isolada com arquivos e cenários fictícios.')
@@ -22,7 +23,7 @@ parser.add_argument('--reception-operations', action='store_true', help='Revisar
 parser.add_argument('--business-metrics', action='store_true', help='Revisar medição em expediente e histórico com cenários fictícios.')
 parser.add_argument('--patient-context', action='store_true', help='Revisar separação por paciente e projeção do contexto com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations, args.business_metrics, args.patient_context]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations, args.business_metrics, args.patient_context, args.presence]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -431,6 +432,49 @@ if args.patient_context:
         'limites':'Separação do painel é um controle de uso para recepção, não prova identidade civil, autorização do interlocutor, restrição por prontuário, entrega oficial WhatsApp, equipe real, VPS ou homologação de produção.'
     }
     report_path='docs/contexto-paciente-jev.json'
+if args.presence:
+    files=['src/Clinica.Crm/ReceptionSessions.cs','src/Clinica.Crm/ReceptionOperations.cs',
+           'src/Clinica.Crm/wwwroot/reception-presence.js','tests/Clinica.Crm.Tests/ReceptionPresenceTests.cs',
+           'tests/Clinica.Crm.Tests/ReceptionPresenceHttpTests.cs','tests/reception-presence.test.cjs',
+           'tests/reception-operations.test.cjs']
+    state={path:(root/path).read_text(encoding='utf-8') for path in files}
+    for path,start,end in [
+        ('src/Clinica.Crm/Store.cs','    public Store(', '    private T Write<T>'),
+        ('src/Clinica.Crm/Program.cs','var builder =', 'builder.Services.AddAuthentication'),
+        ('src/Clinica.Crm/Store.cs','    private T Write<T>','    private static List<Conversation> All'),
+        ('src/Clinica.Crm/Store.cs','    private void Route','    public Conversation Change'),
+        ('src/Clinica.Crm/Program.cs','builder.Services.AddAuthentication','builder.Services.AddAntiforgery'),
+        ('src/Clinica.Crm/Program.cs','using var installationLock','if (settings.Production) app.UseForwardedHeaders'),
+        ('src/Clinica.Crm/Program.cs','app.MapPost("/api/login"','api.MapGet("/conversations"'),
+        ('src/Clinica.Crm/wwwroot/app.js','async function api(','async function run('),
+        ('src/Clinica.Crm/wwwroot/app.js','async function boot(','function refresh('),
+        ('tests/Clinica.Crm.Tests/ProductionHttpTests.cs','    [Fact] public async Task ProductionLoginUsesSecureCookie', '    [Theory]'),
+        ('src/Clinica.Crm/wwwroot/app.js','function renderOperation()',"on('onlyUnread'"),
+        ('src/Clinica.Crm/wwwroot/app.js','function teamLoad(',"submit('teamForm'"),
+        ('tools/crm-backup.py','def quarantine(','def restore_backup('),
+        ('tests/test_crm_backup.py','    def test_restore_revokes_old_login','    def test_roundtrip')
+    ]:
+        content=(root/path).read_text(encoding='utf-8');i=content.index(start)
+        state[path+'#'+start]=content[i:content.index(end,i+len(start))]
+    state['src/Clinica.Crm/ReceptionRouting.cs']=(root/'src/Clinica.Crm/ReceptionRouting.cs').read_text(encoding='utf-8')
+    app=(root/'src/Clinica.Crm/wwwroot/app.js').read_text(encoding='utf-8')
+    state['app.js#logout'] = next(line for line in app.splitlines() if line.startswith("on('logout'"))
+    state['app.js#visibilitychange'] = next(line for line in app.splitlines() if line.startswith("document.addEventListener('visibilitychange'"))
+    statements={
+        'sessao':'Login inclui ID aleatório gerado pelo servidor em cookie protegido. Autenticação exige registro correspondente, ator e validade, além de agente configurado; cookie sem sessão válida é recusado.',
+        'sinal':'Login e GET não provam presença nem renovam SeenAt. POST autenticado e com antiforgery usa somente ID do cookie e hora do servidor; ConnectedActors exige validade e sinal no intervalo [agora-120 segundos exclusivo, agora inclusivo].',
+        'distribuicao':'Regras balanced/fixed e destinos do menu consultam EligibleTeam dentro da transação de escrita do Store. Precisam disponibilidade manual, sessão recente, fila, expediente e capacidade. Quem estiver offline fica fora de novas atribuições automáticas.',
+        'saida':'Logout remove somente a sessão autenticada. Touch relê a sessão dentro da transação imediata e não recria sessão ausente; portanto heartbeat concorrente/tardio não revive sessão encerrada.',
+        'multiplas':'Conexão do ator é a união dos sinais de suas sessões válidas. Sair de um login não encerra outro login independente da mesma conta; expirar um sinal não derruba outro sinal recente.',
+        'pausa':'Heartbeat não salva TeamProfile nem altera versões/disponibilidade manual. Conexão recuperada não desfaz pausa; capacidade e conversa já atribuída permanecem sob os controles existentes.',
+        'reinicio':'Depois do bloqueio exclusivo da instalação e antes de aceitar solicitações, ResetPresence limpa sinais anteriores e sessões expiradas. Autenticação válida pode sobreviver, mas novas atribuições precisam sinal recebido depois do reinício.',
+        'restauracao':'Quarantine remove reception-session da cópia restaurada na mesma transação de isolamento; não pode reviver cookie anterior ao logout. Referências de aprendizado são preservadas.',
+        'interface':'Tracker envia imediatamente ao iniciar e a cada 25 segundos, com intervalo independente de diálogos/upload e limite de rede de 10 segundos. Usa relógio monotônico local para expirar o indicador; rede/retorno à aba permitem nova confirmação.',
+        'sessao_interface':'Parar ou trocar sessão incrementa geração e aborta requisição. Confirmação atrasada de outra geração não muda a sessão atual. API 401 e logout param o tracker; pause manual permanece um controle separado.',
+        'projecao':'TeamConnections devolve somente ID conhecido e Connected; não expõe ID de autenticação, cookie, IP, horário de atividade ou dados de pacientes.',
+        'limites':'Fechar navegador é detectado por expiração em até 120 segundos e não instantaneamente. Não transfere automaticamente conversas já assumidas, não prova presença física/equipe real, agenda clínica, turnos individuais, WhatsApp ou homologação de produção.'
+    }
+    report_path='docs/presenca-recepcao-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

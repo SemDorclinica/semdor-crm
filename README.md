@@ -7,6 +7,7 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - Caixa de entrada com filas, responsáveis, transferência, histórico e notas internas.
 - Contatos, etiquetas de especialidade, funil, tarefas e respostas rápidas.
 - Perfis de administrador, supervisor e atendente.
+- Conexão recente da equipe para novas distribuições, pausa manual e revogação de login ao sair. [Sessões e disponibilidade](docs/crm-presenca-e-sessoes.md).
 - Auditoria humana de qualidade, com critérios, evidências das conversas e histórico das avaliações.
 - Menu de atendimento por opções numeradas e encaminhamento por fila, atendente e especialidade.
 - Consulta da agenda, lembrete de consulta e processamento de respostas explícitas de confirmação/cancelamento.

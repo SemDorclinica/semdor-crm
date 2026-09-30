@@ -11,7 +11,7 @@ public sealed class ClinicFlowTests : IDisposable
 {
     readonly string dir=Path.Combine(Path.GetTempPath(),"crm-flow-"+Guid.NewGuid());
     readonly Settings settings; readonly Store store; readonly WorkspaceStore workspace;
-    public ClinicFlowTests(){Directory.CreateDirectory(dir);settings=new(){Demo=true,Database=Path.Combine(dir,"test.db"),Agents=[new("ana","Ana"),new("bia","Bia")],Inboxes=[new("sender","WhatsApp")]};store=new(settings);workspace=new(settings);}
+    public ClinicFlowTests(){Directory.CreateDirectory(dir);settings=new(){Demo=true,Database=Path.Combine(dir,"test.db"),Agents=[new("ana","Ana"),new("bia","Bia")],Inboxes=[new("sender","WhatsApp")]};store=new(settings);workspace=new(settings);var sessions=new ReceptionSessions(settings);foreach(var actor in settings.Agents){var id=sessions.Start(actor.Id);sessions.Touch(id,actor.Id);}}
     ClinicFlowConfig Configure(bool menu=true,bool reminders=false){var config=store.FlowConfig();config.MenuEnabled=menu;config.RemindersEnabled=reminders;config.TemplateName="confirmacao_exemplo";config.Options=[new("1","Clínica da Dor","Agendamento","bia","ClinicaDaDor"),new("2","Recepção","Recepção",null,"")];return store.SaveFlow(config,"ana",workspace);}
     Incoming Input(string text,string? id=null)=>new(id??Guid.NewGuid().ToString(),"sender","5511999990001","Pessoa fictícia",text,"TEXT",DateTimeOffset.UtcNow);
     void SendJob(ClinicFlowJob job){Assert.NotNull(store.TakeFlowJob(job.Id));var r=store.ReserveFlowMessage(job,new(){Text=job.Text});store.Complete(r.Conversation.Id,r.Message.Id,new("simulated"));store.FinishJob(job.Id,"simulated","Teste");}

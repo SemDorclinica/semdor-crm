@@ -47,7 +47,7 @@ test('late API response including a 401 cannot clear or expose data in a replace
  for(const status of [200,401]){
   let finish;const calls=[];const current={agentId:'ana',csrf:'synthetic'};
   const c={session:current,FormData,fetch:async(url,options)=>{calls.push({url,options});return new Promise(r=>finish=r);},cancelMediaWork(){throw Error('Old session must not clear new state');}};
-  vm.createContext(c);vm.runInContext(portion('async function api(','\nasync function run('),c);
+  vm.createContext(c);vm.runInContext(portion('async function api(','\nconst presence='),c);
   const response=c.api('conversations/one');c.session={agentId:'bia',csrf:'new-token'};
   finish({ok:status===200,status,json:async()=>({id:'one',error:'Synthetic unauthorized'})});
   await assert.rejects(response,e=>e.staleSession===true);assert.equal(c.session.agentId,'bia');assert.equal(calls.length,1);
@@ -55,9 +55,19 @@ test('late API response including a 401 cannot clear or expose data in a replace
 });
 test('multipart API requests retain CSRF and let the browser create the boundary',async()=>{
  let request;const c={session:{agentId:'ana',csrf:'synthetic'},FormData,fetch:async(url,options)=>{request=options;return {ok:true,json:async()=>({id:'file'})};}};
- vm.createContext(c);vm.runInContext(portion('async function api(','\nasync function run('),c);const form=new FormData();form.append('file',new Blob(['synthetic']));
+ vm.createContext(c);vm.runInContext(portion('async function api(','\nconst presence='),c);const form=new FormData();form.append('file',new Blob(['synthetic']));
  assert.equal((await c.api('conversations/one/attachments',form)).id,'file');assert.equal(request.body,form);
  assert.equal(request.headers['X-CSRF-TOKEN'],'synthetic');assert.equal(request.headers['Content-Type'],undefined);
+});
+test('unauthorized current session stops presence before exposing the login screen',async()=>{
+ const elements=new Map(),cleared=[],tools={hidden:false};const c={session:{agentId:'ana',csrf:'synthetic'},FormData,
+  fetch:async url=>url==='/api/session'?{json:async()=>({agentId:null,csrf:'fresh'})}:{ok:false,status:401,json:async()=>({error:'Sessão encerrada'})},
+  presence:{stop:()=>cleared.push('presence')},cancelMediaWork:()=>cleared.push('media'),navigation:{cancel:()=>cleared.push('navigation')},
+  clearAi(){},clearQuality(){},clearClinic(){},current:{id:'synthetic'},drafts:new Map([['one','draft']]),pending:new Map(),richDrafts:new Map(),readCounts:new Map(),
+  notificationReady:true,recallData:{},operationsData:{},recallDirty:false,usageDirty:false,recallVersion:1,usageVersion:1,
+  $:id=>{if(!elements.has(id))elements.set(id,{hidden:false});return elements.get(id);},document:{querySelector:()=>tools,querySelectorAll:()=>[]}};
+ vm.createContext(c);vm.runInContext(portion('async function api(','\nconst presence='),c);await assert.rejects(c.api('conversations'),e=>e.status===401);
+ assert.equal(cleared[0],'presence');assert.equal(c.session.agentId,null);assert.equal(elements.get('workspace').hidden,true);assert.equal(elements.get('login').hidden,false);assert.equal(c.drafts.size,0);
 });
 test('leaving the page guards recordings, pending uploads and drafts without stale recorder references',()=>{
  for(const kind of ['idle','recording','upload','busy','draft','hours']){

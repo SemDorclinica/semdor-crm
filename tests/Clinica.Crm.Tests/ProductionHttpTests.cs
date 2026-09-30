@@ -47,6 +47,8 @@ public sealed class ProductionHttpTests : IDisposable {
             Assert.Contains("secure", auth); Assert.Contains("httponly", auth); Assert.Contains("samesite=strict", auth);
             cookie = auth.Split(';')[0];
             var session = await client.GetFromJsonAsync<JsonElement>("/api/session"); Assert.Equal("production", session.GetProperty("profile").GetString());
+            (await client.PostAsJsonAsync("/api/presence", new { })).EnsureSuccessStatusCode();
+            Assert.True(factory!.Services.GetRequiredService<Store>().TeamConnections().Single(p => p.Id == "ana").Connected);
         }
         var files = Directory.GetFiles(fixture.Values["CRM_KEYS_DIR"]!, "*.xml"); Assert.NotEmpty(files);
         Assert.All(files, file => Assert.Contains(XDocument.Load(file).Descendants(), e => e.Name.LocalName == "encryptedSecret"));
@@ -54,6 +56,10 @@ public sealed class ProductionHttpTests : IDisposable {
         using var restarted = Client(); restarted.DefaultRequestHeaders.Add("Cookie", cookie);
         var after = await restarted.GetFromJsonAsync<JsonElement>("/api/session"); Assert.Equal("ana", after.GetProperty("agentId").GetString());
         Assert.Equal(HttpStatusCode.OK, (await restarted.GetAsync("/api/conversations")).StatusCode);
+        Assert.False(factory!.Services.GetRequiredService<Store>().TeamConnections().Single(p => p.Id == "ana").Connected);
+        restarted.DefaultRequestHeaders.Remove("X-CSRF-TOKEN"); restarted.DefaultRequestHeaders.Add("X-CSRF-TOKEN", after.GetProperty("csrf").GetString());
+        (await restarted.PostAsJsonAsync("/api/presence", new { })).EnsureSuccessStatusCode();
+        Assert.True(factory.Services.GetRequiredService<Store>().TeamConnections().Single(p => p.Id == "ana").Connected);
     }
     [Theory][InlineData("127.0.0.1", true, 200)][InlineData("192.0.2.20", true, 400)][InlineData("127.0.0.1", false, 400)]
     public async Task HttpsForwardingRequiresKnownProxyAndPairedHeaders(string ip, bool forwarded, int status) {

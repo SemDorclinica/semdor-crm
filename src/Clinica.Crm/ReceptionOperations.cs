@@ -79,9 +79,11 @@ public sealed partial class Store {
             throw new CrmException(409, "Limite de atendimentos atingido. Conclua ou transfira um atendimento, ou encaminhe a nova conversa para a fila.");
     }
     TeamProfile[] EligibleTeam(SqliteConnection db, Conversation c) {
-        if (!ReceptionSchedule.Status(Hours(db), DateTimeOffset.UtcNow).Open) return [];
+        var now = presenceClock.GetUtcNow();
+        if (!ReceptionSchedule.Status(Hours(db), now).Open) return [];
+        var connected = ReceptionSessions.ConnectedActors(db, now);
         var conversations = All(db);
-        return TeamProfiles(db).Where(p => p.Available && p.Queues.Contains(c.Queue) && !Capacity(p, conversations, c.Id).Reached).ToArray();
+        return TeamProfiles(db).Where(p => p.Available && connected.Contains(p.Id) && p.Queues.Contains(c.Queue) && !Capacity(p, conversations, c.Id).Reached).ToArray();
     }
     string ReceptionGreeting(SqliteConnection db, ClinicFlowJob job, string normal) {
         var hours = Hours(db); var status = ReceptionSchedule.Status(hours, DateTimeOffset.UtcNow);

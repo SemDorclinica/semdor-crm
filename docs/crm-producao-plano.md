@@ -34,7 +34,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Agenda | Sincronizar, confirmar, remarcar, cancelar e reconciliar | Ponte e testes existentes; ambiente real pendente |
 | Contexto do paciente | Histórico com acesso permitido e sem diagnóstico automático | Separação por paciente em telefone compartilhado, leitura consistente, acesso por fila e projeções administrativas implementados; 20 regressões e revisão do Jev. Uso pela equipe e integração real pendentes |
 | Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Ciclos, espera registrada e autoria corrigidos; filtros em Brasília, amostra explícita e CSV consistente. Expediente configurável, avisos e capacidade testados com dados fictícios; medição em expediente com revisões e amostra conhecida implementada; cadastro real, metas/turnos e equipe real pendentes |
-| Equipe | Contas individuais, disponibilidade, perfis e filas | Limites transacionais e proteção do último administrador implementados; API e concorrência testadas. Equipe real, turnos e sessão contínua pendentes |
+| Equipe | Contas individuais, disponibilidade, perfis e filas | Limites transacionais, proteção do último administrador e sessão com conexão recente implementados. Logout revoga o login, pausa manual permanece e distribuição exige sinal de até 120 segundos; testes isolados e revisão do Jev. Equipe real e turnos individuais pendentes |
 | Retomada | Reinício sem repetir mensagens; incertezas visíveis | Testado; ampliar falhas durante envio e restauração |
 | Escala | Conversas simultâneas com diferentes atrasos do provedor | Isolamento implementado; ensaio sintético com um envio retido e 100 conversas adicionais, limite de concorrência e envio único; carga da infraestrutura real pendente |
 | Operação contínua | Host permanente, HTTPS, webhook estável | Piloto local; infraestrutura permanente pendente |
@@ -54,7 +54,9 @@ apenas pela semelhança das telas ou por testes unitários.
    Indicadores por ciclo e autoria, espera registrada e relatório/CSV corrigidos.
    Capacidade e expediente configurável implementados; continuar com cadastro real,
    medição em expediente entregue; contexto de telefone compartilhado separado por paciente,
-   com campos internos fora da resposta ao navegador. Continuar com metas reais, turnos/equipe,
+   com campos internos fora da resposta ao navegador. Sessões conectadas e revogação
+   ao sair implementadas; distribuição exige sinal recente sem desfazer pausa manual.
+   Continuar com metas reais, turnos/equipe,
    modelos/entrega oficial e dispositivos reais.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
    Backup e restauração isolada com anexos ensaiados; continuar com reconciliação

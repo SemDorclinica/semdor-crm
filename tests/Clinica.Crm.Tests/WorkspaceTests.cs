@@ -69,6 +69,7 @@ public sealed class WorkspaceTests : IDisposable
     }
     [Fact] public void BalancedRoutingUsesUpdatedWorkloadWithinTheSameBatch()
     {
+        var sessions = new ReceptionSessions(settings); foreach (var actor in settings.Agents) { var id = sessions.Start(actor.Id); sessions.Touch(id, actor.Id); }
         workspace.SaveRule(Rule("Distribuição",1,"Recepção","balanced"),"ana");
         store.Receive([Input("a","5511999990001"),Input("b","5511999990002")]);
         Assert.Equal(2,store.List().Select(c=>c.AgentId).Distinct().Count());

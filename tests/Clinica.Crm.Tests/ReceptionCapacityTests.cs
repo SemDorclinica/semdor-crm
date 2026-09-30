@@ -5,7 +5,7 @@ namespace Clinica.Crm.Tests;
 public sealed class ReceptionCapacityTests : IDisposable {
     readonly string dir=Path.Combine(Path.GetTempPath(),"crm-capacity-"+Guid.NewGuid());
     readonly Settings settings;readonly Store store;readonly WorkspaceStore workspace;
-    public ReceptionCapacityTests(){Directory.CreateDirectory(dir);settings=new(){Demo=true,Database=Path.Combine(dir,"crm.db"),Agents=[new("ana","Ana"),new("bia","Bia")],Inboxes=[new("sender","Teste")]};store=new(settings);workspace=new(settings);}
+    public ReceptionCapacityTests(){Directory.CreateDirectory(dir);settings=new(){Demo=true,Database=Path.Combine(dir,"crm.db"),Agents=[new("ana","Ana"),new("bia","Bia")],Inboxes=[new("sender","Teste")]};store=new(settings);workspace=new(settings);var sessions=new ReceptionSessions(settings);foreach(var actor in settings.Agents){var id=sessions.Start(actor.Id);sessions.Touch(id,actor.Id);}}
     Conversation Receive(int number){store.Receive([Input(number)]);return store.List().Single(c=>c.Contact==Phone(number));}
     static string Phone(int n)=>"551199999"+n.ToString("0000");
     static Incoming Input(int n)=>new("in-"+n,"sender",Phone(n),"Pessoa fictícia","Como consultar os canais oficiais?","TEXT",DateTimeOffset.UtcNow);

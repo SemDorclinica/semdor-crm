@@ -9,9 +9,11 @@ public sealed partial class Store
 {
     private readonly string connectionString;
     private readonly Settings settings;
-    public Store(Settings settings)
+    private readonly TimeProvider presenceClock;
+    public Store(Settings settings, TimeProvider? time = null)
     {
         this.settings = settings;
+        presenceClock = time ?? TimeProvider.System;
         connectionString = new SqliteConnectionStringBuilder { DataSource = settings.Database, DefaultTimeout = 10 }.ToString();
         using var db = Open();
         using var cmd = db.CreateCommand();

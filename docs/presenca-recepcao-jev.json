@@ -1,0 +1,170 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 24910,
+    "output_tokens": 487
+  },
+  "payloadSha256": "1988f4c79a51e780ee068e3eea7d61ed36f3be0fb9d9f1d4f3b756d912977c3b",
+  "codeSha256": {
+    "src/Clinica.Crm/ReceptionSessions.cs": "c7e61fb201caaa15b92bc65306e8950c8518bae9229be7e4f4372317f378629a",
+    "src/Clinica.Crm/ReceptionOperations.cs": "bc3cc13fc5c0906a01d8beb57d9ad84299b0e39b01c65af50a4effd587fb293a",
+    "src/Clinica.Crm/wwwroot/reception-presence.js": "b378235e430914fc2570ed917edebb9f4520b42f7f1979c9b2dcae96714d2dce",
+    "tests/Clinica.Crm.Tests/ReceptionPresenceTests.cs": "c83a33b8618062ad76267e684d1dffc8330a27b54dc08ce59a7dd5d11018dcc1",
+    "tests/Clinica.Crm.Tests/ReceptionPresenceHttpTests.cs": "5f5b168a77e29152fbb45919af4baa27d90ff2ad77a0f204f803c92827da4c98",
+    "tests/reception-presence.test.cjs": "061528feb4caa001384f0bdd69333d16e69fd3b6e53fdc900f2393f78073e815",
+    "tests/reception-operations.test.cjs": "8fe6d5042a2f05d20b3756f0d1f22a02004cf32de5dffd38220c35caad20c64a",
+    "src/Clinica.Crm/Store.cs#    public Store(": "72e6ed46852c9f78ec79df791b1b1aa2ed1f927dc2deaa05ae265c02e8557811",
+    "src/Clinica.Crm/Program.cs#var builder =": "03fc9dcc9c0a649bf630bedba8e88e705f8922368cc7a4d48d85615389040019",
+    "src/Clinica.Crm/Store.cs#    private T Write<T>": "87d781f6c2e65e77027ac9b894752b5bd9c06f269d9e21f68506d9ac8f75078a",
+    "src/Clinica.Crm/Store.cs#    private void Route": "a6b481424de3f87a005f4a1eded15b686d3a688f4433e31ad1ca7cc6be669b67",
+    "src/Clinica.Crm/Program.cs#builder.Services.AddAuthentication": "2b488dffc6652682754261950e5d52e9d58f825be73c48f0a4728f563d8857bd",
+    "src/Clinica.Crm/Program.cs#using var installationLock": "093034c91c0c685b1543fdd2deb5a8381243773dd0823a4aa19b0c55e9df5da9",
+    "src/Clinica.Crm/Program.cs#app.MapPost(\"/api/login\"": "bf3a1eb45f4cacb65ac71485b42b7ef43f0e41f4779e7fe1732c217448f19501",
+    "src/Clinica.Crm/wwwroot/app.js#async function api(": "ab440a97fd98c40a244ca72d53415ed2f2eb9d8211f6fe422f5a3cebcbcdb8f2",
+    "src/Clinica.Crm/wwwroot/app.js#async function boot(": "002d3a75f09438e5bd2fb919d1e8c80f8f579de4163e7a96456bf37912ab00ae",
+    "tests/Clinica.Crm.Tests/ProductionHttpTests.cs#    [Fact] public async Task ProductionLoginUsesSecureCookie": "4abb2f09036d524ae0bdd46e6bd566e7deb6a402a35f9ff9e3ecdc7ace9bb446",
+    "src/Clinica.Crm/wwwroot/app.js#function renderOperation()": "af7d4d98b5196a2c3db4c433365449ab8724da3d586ad044030403edca8a0585",
+    "src/Clinica.Crm/wwwroot/app.js#function teamLoad(": "f0f9be3627f40d1725e707a6fcb5b90d4e97c7bb6f9446e76ada0bfa0d32c77d",
+    "tools/crm-backup.py#def quarantine(": "878670acff1c94a1b3b8340047f39f054847e39c35e0ca4ea81c22730e3f43bb",
+    "tests/test_crm_backup.py#    def test_restore_revokes_old_login": "c661ac89ec5c79b82a122529b19e34d19bb7535b6d401795de246282cd518437",
+    "src/Clinica.Crm/ReceptionRouting.cs": "01e9337a0adf2c3f0bbc1556f246c4d7b5b88c9adc3505564affa8777b9f615a",
+    "app.js#logout": "8267fcff8a628339ecbfa28e4e2a4890b909cd7770a32140ce9f394d41544de0",
+    "app.js#visibilitychange": "7b4f86176a75270dd8c4887e9cda22db13be8e587108561c246acd6c8aaae517"
+  },
+  "criteria": {
+    "sessao": "Login inclui ID aleatório gerado pelo servidor em cookie protegido. Autenticação exige registro correspondente, ator e validade, além de agente configurado; cookie sem sessão válida é recusado.",
+    "sinal": "Login e GET não provam presença nem renovam SeenAt. POST autenticado e com antiforgery usa somente ID do cookie e hora do servidor; ConnectedActors exige validade e sinal no intervalo [agora-120 segundos exclusivo, agora inclusivo].",
+    "distribuicao": "Regras balanced/fixed e destinos do menu consultam EligibleTeam dentro da transação de escrita do Store. Precisam disponibilidade manual, sessão recente, fila, expediente e capacidade. Quem estiver offline fica fora de novas atribuições automáticas.",
+    "saida": "Logout remove somente a sessão autenticada. Touch relê a sessão dentro da transação imediata e não recria sessão ausente; portanto heartbeat concorrente/tardio não revive sessão encerrada.",
+    "multiplas": "Conexão do ator é a união dos sinais de suas sessões válidas. Sair de um login não encerra outro login independente da mesma conta; expirar um sinal não derruba outro sinal recente.",
+    "pausa": "Heartbeat não salva TeamProfile nem altera versões/disponibilidade manual. Conexão recuperada não desfaz pausa; capacidade e conversa já atribuída permanecem sob os controles existentes.",
+    "reinicio": "Depois do bloqueio exclusivo da instalação e antes de aceitar solicitações, ResetPresence limpa sinais anteriores e sessões expiradas. Autenticação válida pode sobreviver, mas novas atribuições precisam sinal recebido depois do reinício.",
+    "restauracao": "Quarantine remove reception-session da cópia restaurada na mesma transação de isolamento; não pode reviver cookie anterior ao logout. Referências de aprendizado são preservadas.",
+    "interface": "Tracker envia imediatamente ao iniciar e a cada 25 segundos, com intervalo independente de diálogos/upload e limite de rede de 10 segundos. Usa relógio monotônico local para expirar o indicador; rede/retorno à aba permitem nova confirmação.",
+    "sessao_interface": "Parar ou trocar sessão incrementa geração e aborta requisição. Confirmação atrasada de outra geração não muda a sessão atual. API 401 e logout param o tracker; pause manual permanece um controle separado.",
+    "projecao": "TeamConnections devolve somente ID conhecido e Connected; não expõe ID de autenticação, cookie, IP, horário de atividade ou dados de pacientes.",
+    "limites": "Fechar navegador é detectado por expiração em até 120 segundos e não instantaneamente. Não transfere automaticamente conversas já assumidas, não prova presença física/equipe real, agenda clínica, turnos individuais, WhatsApp ou homologação de produção."
+  },
+  "answers": {
+    "sessao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.69,
+      "probabilities": {
+        "atende": 0.8,
+        "falha": 0.19,
+        "incerto": 0.01
+      }
+    },
+    "sinal": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.51,
+      "probabilities": {
+        "atende": 0.67,
+        "falha": 0.32,
+        "incerto": 0.01
+      }
+    },
+    "distribuicao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.71,
+      "probabilities": {
+        "atende": 0.81,
+        "falha": 0.18,
+        "incerto": 0.01
+      }
+    },
+    "saida": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "atende": 0.98,
+        "falha": 0.02,
+        "incerto": 0.0
+      }
+    },
+    "multiplas": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.75,
+      "probabilities": {
+        "atende": 0.83,
+        "falha": 0.16,
+        "incerto": 0.01
+      }
+    },
+    "pausa": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 1.0,
+      "probabilities": {
+        "atende": 1.0,
+        "falha": 0.0,
+        "incerto": 0.0
+      }
+    },
+    "reinicio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "atende": 0.98,
+        "falha": 0.02,
+        "incerto": 0.0
+      }
+    },
+    "restauracao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "atende": 0.97,
+        "falha": 0.02,
+        "incerto": 0.01
+      }
+    },
+    "interface": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "atende": 0.9400000000000001,
+        "falha": 0.06,
+        "incerto": 0.0
+      }
+    },
+    "sessao_interface": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "projecao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.88,
+      "probabilities": {
+        "atende": 0.91,
+        "falha": 0.08,
+        "incerto": 0.01
+      }
+    }
+  }
+}

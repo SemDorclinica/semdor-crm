@@ -85,6 +85,12 @@ Não restaura banco antigo. Contrato crm-v1 exige compatibilidade; alteração d
 esquema/semântica requer migração/ensaio próprios. Versões/backups não são apagados
 automaticamente; prepare retenção privada.
 
+O contrato de cookies ReceptionSessions.v1 exige novo login na primeira atualização
+para essa versão. Reverter para versões anteriores elimina a validação/revogação
+por sessão; tal código não oferece a mesma garantia de conexão para distribuição.
+Restauração pelo procedimento de backup revoga as sessões da cópia. Confira
+[conexão e sessões](crm-presenca-e-sessoes.md) no ensaio de atualização/reversão.
+
 ## Supervisão e evidência
 
 Na VPS, supervisor deve chamar python3 crm-release.py run com installation,

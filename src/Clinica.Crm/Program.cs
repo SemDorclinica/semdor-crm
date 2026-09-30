@@ -23,6 +23,7 @@ builder.Services.AddSingleton<AccessPolicy>();
 builder.Services.AddSingleton<PatientContext>();
 builder.Services.AddSingleton<QualityAudit>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddSingleton<ReceptionSessions>();
 builder.Services.AddSingleton<OperationPulse>();
 builder.Services.AddSingleton<OperationalHealth>();
 builder.Services.AddSingleton<ReceptionAi>();
@@ -53,7 +54,9 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = 401; return Task.CompletedTask; };
     o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = 403; return Task.CompletedTask; };
     o.Events.OnValidatePrincipal = ctx => {
-        if (!settings.Agents.Any(a => a.Id == ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier))) ctx.RejectPrincipal();
+        var actor = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (actor is null || !ctx.HttpContext.RequestServices.GetRequiredService<ReceptionSessions>()
+            .Valid(ctx.Principal?.FindFirstValue(ReceptionSessions.ClaimType), actor)) ctx.RejectPrincipal();
         return Task.CompletedTask;
     };
 });
@@ -62,7 +65,7 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
     .Configure<Settings, IDataProtectionProvider>((o, s, protection) =>
     {
         o.Cookie.Name = s.Demo ? "clinica.crm.demo" : s.Production ? "clinica.crm.production" : "clinica.crm.piloto";
-        o.TicketDataFormat = new TicketDataFormat(protection.CreateProtector("Clinica.Crm", s.Demo ? "demo" : s.Production ? "production" : "piloto"));
+        o.TicketDataFormat = new TicketDataFormat(protection.CreateProtector("Clinica.Crm", s.Demo ? "demo" : s.Production ? "production" : "piloto", "ReceptionSessions.v1"));
     });
 builder.Services.AddAntiforgery(o => {
     o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SameSite = SameSiteMode.Strict;
@@ -78,6 +81,8 @@ RecoveryGuard.ValidateStartup(settings, app.Configuration);
 // from resetting an active submission while the first is still using the database.
 using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 DeploymentCheck.RequireExisting(settings, app.Configuration);
+app.Services.GetRequiredService<Store>();
+app.Services.GetRequiredService<ReceptionSessions>().ResetPresence();
 if (settings.Production) app.UseForwardedHeaders(ProductionSetup.ProxyOptions(app.Configuration));
 app.Use(async (ctx, next) =>
 {
@@ -120,7 +125,7 @@ app.MapGet("/health/ready", (OperationalHealth health) => health.Ready()
     ? Results.Ok(new { status = "ready" }) : Results.Json(new { status = "unavailable" }, statusCode: 503));
 // Static-file updates appear locally without compiling or deploying the app.
 if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
-    new { version = string.Join('-', new[] { "index.html", "style.css", "app.js" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
+    new { version = string.Join('-', new[] { "index.html", "style.css", "app.js", "reception-presence.js" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
 app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
 {
     demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled,
@@ -130,7 +135,7 @@ app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media
     stages = Store.Stages, priorities = Store.Priorities, development = app.Environment.IsDevelopment(),
     attachmentsEnabled = media.Available, recordingEnabled = media.RecordingAvailable
 }));
-app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf) =>
+app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions) =>
 {
     await csrf.ValidateRequestAsync(ctx);
     var agent = settings.Agents.FirstOrDefault(a => a.Id == input.AgentId);
@@ -139,7 +144,8 @@ app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf
         try { valid = new PasswordHasher<Agent>().VerifyHashedPassword(agent, agent.PasswordHash, input.Password ?? "") != PasswordVerificationResult.Failed; }
         catch (FormatException) { valid = false; }
     if (agent is null || !valid) return Results.Json(new { error = "Usuário ou senha inválidos." }, statusCode: 401);
-    var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, agent.Id), new Claim(ClaimTypes.Name, agent.Name)], CookieAuthenticationDefaults.AuthenticationScheme);
+    var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, agent.Id), new Claim(ClaimTypes.Name, agent.Name),
+        new Claim(ReceptionSessions.ClaimType, sessions.Start(agent.Id))], CookieAuthenticationDefaults.AuthenticationScheme);
     await ctx.SignInAsync(new ClaimsPrincipal(identity)); return Results.Ok();
 }).RequireRateLimiting("login");
 var api = app.MapGroup("/api").RequireAuthorization();
@@ -160,7 +166,12 @@ api.AddEndpointFilter(async (context, next) =>
         ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, conversationId);
     return await next(context);
 });
-api.MapPost("/logout", async (HttpContext ctx) => { await ctx.SignOutAsync(); return Results.Ok(); });
+api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
+    sessions.End(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    await ctx.SignOutAsync(); return Results.Ok();
+});
+api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
+    sessions.Touch(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
@@ -250,7 +261,7 @@ api.MapPost("/demo/human-request/{id}", (string id, HttpContext ctx, AccessPolic
 });
 api.MapPost("/conversations/{id}/details", (string id, ConversationDetails input, HttpContext ctx, Store store) => store.Details(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
 api.MapPost("/conversations/{id}/notes", (string id, InternalNote input, HttpContext ctx, Store store) => store.AddNote(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
-api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, Store store, HttpContext ctx) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;return new { contacts = access.Contacts(actor), tasks = access.Tasks(actor), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.Manager(actor)?workspace.List<RoutingRule>("rule"):[], team = workspace.Team(), teamCapacity=store.Capacities(actor), outcomes=Store.Outcomes };});
+api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, Store store, HttpContext ctx) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;return new { contacts = access.Contacts(actor), tasks = access.Tasks(actor), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.Manager(actor)?workspace.List<RoutingRule>("rule"):[], team = workspace.Team(), teamCapacity=store.Capacities(actor), teamConnections=store.TeamConnections(), outcomes=Store.Outcomes };});
 api.MapPost("/routing-rules", (RoutingRule input, HttpContext ctx, WorkspaceStore workspace) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; workspace.RequireManager(actor); return workspace.SaveRule(input, actor); });
 api.MapPost("/team", (TeamProfile input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveTeam(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/availability", (Availability input, HttpContext ctx, WorkspaceStore workspace) => workspace.SetAvailability(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Available));

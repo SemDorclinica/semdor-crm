@@ -73,6 +73,21 @@ class BackupTests(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(database)) as db:
             return {(kind, ident): json.loads(raw) for kind, ident, raw in db.execute('SELECT kind,id,data FROM workspace')}
 
+    def test_restore_revokes_old_login_sessions_without_discarding_learning(self):
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
+            db.execute("INSERT INTO workspace VALUES('reception-session',?,?)", ('c' * 32, json.dumps({
+                'Id': 'c' * 32, 'Actor': 'ana', 'ExpiresAt': '2099-01-01T00:00:00Z', 'SeenAt': '2098-12-31T23:59:59Z'})))
+            db.commit()
+        before = self.rows(self.db)
+        backup.create_backup(self.data, self.copy)
+        self.assertEqual(before, self.rows(self.copy / 'crm.db'))
+        result = backup.restore_backup(self.copy, self.restore)
+        self.assertEqual(1, result['sessionsRevoked'])
+        rows = self.rows(self.restore / 'crm.db')
+        self.assertFalse(any(kind == 'reception-session' for kind, ident in rows))
+        self.assertEqual(before[('ai-learning', 'candidate')], rows[('ai-learning', 'candidate')])
+        self.assertEqual(before[('ai-learning-capture', 'receipt')], rows[('ai-learning-capture', 'receipt')])
+
     def test_roundtrip_preserves_messages_learning_receipts_and_media_but_quarantines_automation(self):
         before = self.rows(self.db)
         result = backup.create_backup(self.data, self.copy)

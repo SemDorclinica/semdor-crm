@@ -290,11 +290,14 @@ def verify_backup(folder):
 
 
 def quarantine(database):
-    counts = {'messagesUncertain': 0, 'jobsBlocked': 0, 'aiJobsSkipped': 0}
+    counts = {'messagesUncertain': 0, 'jobsBlocked': 0, 'aiJobsSkipped': 0, 'sessionsRevoked': 0}
     now = dt.datetime.now(dt.timezone.utc).isoformat()
     with contextlib.closing(sqlite3.connect(database)) as db:
         db.execute('PRAGMA trusted_schema=OFF')
         with db:
+            # A backup predates subsequent logouts. Restoring it must not revive
+            # old authentication cookies or connected-browser leases.
+            counts['sessionsRevoked'] = db.execute("DELETE FROM workspace WHERE kind='reception-session'").rowcount
             for ident, raw in db.execute('SELECT id,data FROM conversations').fetchall():
                 value = json.loads(raw)
                 for message in value['Messages']:

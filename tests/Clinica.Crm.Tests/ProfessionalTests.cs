@@ -89,6 +89,7 @@ public sealed class ProfessionalTests : IDisposable
     }
     [Fact] public void AutomaticDistributionSkipsPausedAndOtherQueueAgents()
     {
+        var sessions = new ReceptionSessions(settings); foreach (var actor in settings.Agents) { var id = sessions.Start(actor.Id); sessions.Touch(id, actor.Id); }
         workspace.SetAvailability("ana", false);
         var bia = workspace.Team().Single(t => t.Id == "bia"); bia.Queues = ["Financeiro"]; workspace.SaveTeam(bia, "ana");
         workspace.SaveRule(new RoutingRule { Id = Guid.NewGuid().ToString(), Name = "Triagem", Enabled = true, Assignment = "balanced", Queue = "Agendamento" }, "ana");

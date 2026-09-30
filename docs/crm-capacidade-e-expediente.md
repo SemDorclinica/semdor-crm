@@ -6,7 +6,8 @@ Uma conversa aberta com responsável ocupa uma vaga, em qualquer fila.
 Concluir ou transferir para a fila/outra pessoa libera a vaga.
 
 Regras automáticas e destinos fixos do menu só atribuem uma nova conversa a
-quem está disponível, habilitado na fila e abaixo do limite. Se ninguém pode
+quem está disponível, com sessão e sinal recente, habilitado na fila e abaixo
+do limite, dentro do expediente. Se ninguém pode
 receber, o paciente permanece na fila escolhida. Atribuição manual, tomada
 humana, novo atendimento, reabertura e transferência para outra pessoa também
 verificam capacidade no servidor. Respostas nas conversas já assumidas
@@ -16,7 +17,9 @@ verificadas na mesma transação SQLite, inclusive entre conexões independentes
 Gestão recebe a carga global da equipe; atendentes recebem apenas a própria
 carga global. Nas demais contas, a tela distingue o volume de conversas que a
 sessão pode consultar. A disponibilidade é uma escolha da conta; ela não
-comprova presença online. Liberação de vagas não distribui automaticamente as
+comprova presença online. O controle de [conexão e sessões](crm-presenca-e-sessoes.md)
+exige sinal autenticado de até 120 segundos para novas atribuições automáticas.
+Liberação de vagas não distribui automaticamente as
 conversas antigas da fila; a recepção continua escolhendo seus atendimentos.
 
 ## Expediente
