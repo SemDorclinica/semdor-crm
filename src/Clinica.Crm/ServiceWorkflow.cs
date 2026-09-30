@@ -16,13 +16,16 @@ public sealed partial class Store
 
     public static DateTimeOffset? WaitingSince(Conversation c)
     {
-        if (c.Closed || c.AttendanceMode=="ai") return null;
-        DateTimeOffset? waiting = c.AiSessionStartedAt is not null ? c.AiHandoffAt ?? c.HumanRequestedAt : null;
+        if (c.Closed || c.AttendanceMode=="ai" || c.Menu is not null && c.AgentId is null) return null;
+        var lastClosure = ServiceMetrics.LastClosure(c);
+        DateTimeOffset? waiting = c.ServiceClock.Starts.Where(s => lastClosure is null || s.At > lastClosure)
+            .OrderBy(s => s.At).Select(s => (DateTimeOffset?)s.At).LastOrDefault();
+        if (waiting is null && c.AiSessionStartedAt is not null && (c.AiHandoffAt ?? c.HumanRequestedAt) is {} legacy
+            && (lastClosure is null || legacy > lastClosure)) waiting = legacy;
         var humanStart=waiting;
-        var lastClosure = c.Resolutions.LastOrDefault()?.At;
         foreach (var message in c.Messages.Where(m => (lastClosure is null || m.At > lastClosure) && (humanStart is null || m.At >= humanStart)).OrderBy(m => m.At))
             if (message.Direction == "in") waiting ??= message.At;
-            else if (message.Direction == "out" && message.AgentId is not (null or "automation") && message.Status is "accepted" or "delivered" or "seen" or "simulated") waiting = null;
+            else if (ServiceMetrics.HumanSent(message)) waiting = null;
         return waiting;
     }
 
@@ -52,6 +55,7 @@ public sealed partial class Store
             cmd.Parameters.AddWithValue("$id", taskId); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(task)); cmd.ExecuteNonQuery();
         }
         c.Resolutions.Add(new(input.Outcome!,summary,actor,now,taskId));
+        RecordServiceClosure(db,c,now);
         c.Closed = true; c.ClosedAt = now;
         c.Audit.Add(new(now,settings.Agents.Single(a=>a.Id==actor).Name,"Concluiu: "+Outcomes[input.Outcome!]+(taskId is null?"":" · retorno registrado")));
         Save(db,c); return c;

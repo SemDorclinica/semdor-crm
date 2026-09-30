@@ -43,7 +43,25 @@
     const reschedules = jobs.filter(j => j.kind === 'reschedule' && j.state === 'attention');
     return {pending,issues,reschedules};
   }
-  const api = {normalize,textMatches,dayKey,search,daySummary,nextUnassigned,clinicPending};
+  function serviceRows(conversations = []) {
+    return conversations.flatMap(c => (c.services || []).map(s => ({...c,...s})));
+  }
+  function reportSelection(services = [], {from='',to='',agentId='',queue=''} = {}) {
+    if (from && to && from > to) return [];
+    return services.filter(s => {
+      const day = dayKey(s.startedAt);
+      return day && (!from || day >= from) && (!to || day <= to)
+        && (!agentId || s.agentId === agentId) && (!queue || s.queue === queue);
+    });
+  }
+  function responseSummary(services = []) {
+    const measured = services.filter(s => s.firstReplyAgentId && s.firstReplyAgentId !== 'automation'
+      && s.humanReadyAt && s.firstReplyAt && Number.isFinite(Date.parse(s.humanReadyAt))
+      && Date.parse(s.firstReplyAt) >= Date.parse(s.humanReadyAt)
+      && Number.isFinite(s.receptionResponseSeconds) && s.receptionResponseSeconds >= 0);
+    return {count:measured.length,seconds:measured.length ? measured.reduce((sum,s)=>sum+s.receptionResponseSeconds,0)/measured.length : null};
+  }
+  const api = {normalize,textMatches,dayKey,search,daySummary,nextUnassigned,clinicPending,serviceRows,reportSelection,responseSummary};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.WorkspaceTools = Object.freeze(api);
 })(typeof globalThis === 'object' ? globalThis : this);

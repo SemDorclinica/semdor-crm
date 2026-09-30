@@ -189,8 +189,10 @@ public sealed partial class Store
         if (c.HumanRequestedAt is not null && c.AttendanceMode is "waiting-human" or "human") { c.Menu = null; return true; }
         var config = AiConfiguration(db);
         c.HumanRequestedAt = DateTimeOffset.UtcNow;
+        var wasAutomated = c.AttendanceMode == "ai" || c.Menu is not null;
         c.AttendanceMode = c.HumanTakenAt is null ? "waiting-human" : "human";
         if (c.AgentId is null) c.Queue = config.HumanQueue;
+        if (wasAutomated) StartHumanWait(db,c,c.HumanRequestedAt.Value,true);
         c.Menu = null; c.HandoffReason = MentionsEmergency(input.Text) ? "Mensagem menciona possível emergência" : "Paciente solicitou atendimento humano"; if(c.AiSessionStartedAt is not null)c.AiHandoffAt=DateTimeOffset.UtcNow; CancelReceptionAutomation(db, c); CancelAi(db, c);
         AddAiHandoffContext(c, c.HandoffReason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Paciente", "Pediu atendimento humano; menu interrompido e respostas automáticas suspensas"));
@@ -204,6 +206,7 @@ public sealed partial class Store
     }
     private static void MarkHumanTaken(SqliteConnection db, Conversation c)
     {
+        if (c.AttendanceMode == "ai" || c.Menu is not null) StartHumanWait(db,c,DateTimeOffset.UtcNow,true);
         if(c.AttendanceMode=="ai"){c.AiHandoffAt=DateTimeOffset.UtcNow;c.HandoffReason="Equipe assumiu o atendimento";AddAiHandoffContext(c,c.HandoffReason);}
         c.AttendanceMode = "human"; c.HumanTakenAt = DateTimeOffset.UtcNow; c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db, c);
     }

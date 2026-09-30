@@ -17,8 +17,9 @@ parser.add_argument('--production', action='store_true', help='Revisar perfil de
 parser.add_argument('--health', action='store_true', help='Revisar saúde, códigos de erro e alertas com cenários fictícios.')
 parser.add_argument('--deployment', action='store_true', help='Revisar pacote, atualização e reversão com cenários fictícios.')
 parser.add_argument('--selection', action='store_true', help='Revisar busca e avanço da fila com cenários fictícios.')
+parser.add_argument('--metrics', action='store_true', help='Revisar medição e relatórios de atendimento com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -282,6 +283,42 @@ if args.selection:
         'limites': 'Testes fornecidos são sintéticos; não comprovam equipe real, entrega oficial, segurança inteira da aplicação ou equivalência ampla ao Splitapp.'
     }
     report_path = 'docs/selecao-recepcao-jev.json'
+if args.metrics:
+    files = ['src/Clinica.Crm/ServiceMetrics.cs', 'src/Clinica.Crm/ServiceWorkflow.cs', 'src/Clinica.Crm/Models.cs',
+             'src/Clinica.Crm/wwwroot/workspace-tools.js', 'tests/Clinica.Crm.Tests/ServiceMetricsTests.cs',
+             'tests/Clinica.Crm.Tests/ServiceMetricsHttpTests.cs', 'tests/service-metrics.test.cjs']
+    state = {path: (root/path).read_text(encoding='utf-8') for path in files}
+    for path, start, end in [
+        ('src/Clinica.Crm/Store.cs', '    private static List<Conversation> All', '    public Dictionary<string,int> ReadMarkers'),
+        ('src/Clinica.Crm/Store.cs', '    public int Receive', '    public (Conversation Conversation, Message Message, bool Created) Reserve'),
+        ('src/Clinica.Crm/Store.cs', '    public void Complete', None),
+        ('src/Clinica.Crm/ClinicFlow.cs', '    static T? FlowRead', '    static List<ClinicFlowJob> FlowJobs'),
+        ('src/Clinica.Crm/Program.cs', 'api.MapGet("/conversations"', 'api.MapPost("/conversations",'),
+        ('src/Clinica.Crm/AiReception.cs', '    private bool ApplyHumanRequest', '// The model'),
+        ('src/Clinica.Crm/AiAutomation.cs', '    void HandoffAi', '    internal static string ReceptionAnswerKey'),
+        ('src/Clinica.Crm/ReceptionRouting.cs', '            c.Queue = option.Queue;', '            return true;'),
+        ('src/Clinica.Crm/wwwroot/app.js', 'function responseTime(', '\nfunction renderContacts'),
+        ('src/Clinica.Crm/wwwroot/app.js', 'function reportList(', '\nlet qualityData')
+    ]:
+        content = (root/path).read_text(encoding='utf-8'); i = content.index(start)
+        state[path+'#'+start] = content[i:content.index(end,i)] if end else content[i:]
+    statements = {
+        'autoria': 'Primeira resposta exige saída com AgentId não vazio e diferente de automation, em accepted/delivered/seen/simulated; null, failed, uncertain e sending não contam.',
+        'cronologia': 'Primeira resposta do ciclo é a primeira saída humana válida por At que não antecede a primeira entrada; mensagens iniciadas pela equipe antes da entrada não entram na medição.',
+        'ciclos': 'Conclusões modernas e legadas dividem o histórico; reabrir não reaproveita resposta do ciclo anterior, não elimina métricas anteriores e não duplica uma conclusão legada cujo audit foi escrito logo após ClosedAt.',
+        'fila_humana': 'Enquanto o menu está ativo e sem responsável, WaitingSince não mede espera humana. Escolha, pedido humano ou tomada durante automação registra início observado; assumir depois do encaminhamento não reinicia o relógio.',
+        'espera': 'Nova entrada enquanto já há espera não reinicia o relógio; resposta humana válida o libera. Um histórico legado sem relógio também não perde a espera anterior ao receber outra entrada.',
+        'incerteza': 'Histórico sem relógio registrado tem ReceptionResponseSeconds null e fica fora da média. PatientResponseSeconds pode continuar disponível, calculado desde a entrada, sem fabricar um encaminhamento antigo.',
+        'transferencia': 'Responsável do ciclo e FirstReplyAgentId são campos distintos; transferência não atribui a primeira resposta ao novo responsável. Tabela calcula médias pela autoria real da resposta.',
+        'fila_historica': 'Nova conclusão conserva fila e dono em snapshot; fechamento legado sem snapshot não toma a fila atual como a histórica. Filtro por fila exclui registros históricos sem fila conhecida.',
+        'recibos': 'Métricas são recalculadas a partir dos estados das mensagens; recibo tardio pode atualizar o ciclo original, sem transformar a saída em resposta do ciclo reaberto.',
+        'persistencia': 'Relógios e snapshots são workspace/service-clock, lidos em List/Get; Conversation os ignora no JSON. Reescrever só o JSON da conversa, como numa aplicação antiga, não apaga esses registros separados.',
+        'periodo': 'Relatórios filtram StartedAt de cada ciclo pela data de Brasília, independentemente do fuso do navegador; datas invertidas dão seleção vazia e aviso.',
+        'csv': 'CSV e tela usam reportList comum; exportação inclui ciclo, fila, responsável, autoria da resposta, estado do envio e os dois tempos. csvCell continua escapando campos potencialmente interpretados como fórmula.',
+        'painel': 'Maior espera usa waitingSince e não lastIncoming; menus/IA não são contados como sem responsável disponíveis à recepção no painel.',
+        'limites': 'Medição é tempo corrido e estado de envio; não desconta expediente nem comprova entrega final, resolução, produtividade individual ampla, produção homologada ou equivalência completa ao concorrente.'
+    }
+    report_path = 'docs/indicadores-recepcao-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

@@ -161,12 +161,11 @@ api.AddEndpointFilter(async (context, next) =>
     return await next(context);
 });
 api.MapPost("/logout", async (HttpContext ctx) => { await ctx.SignOutAsync(); return Results.Ok(); });
-api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var reads = store.ReadMarkers(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return access.Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c => new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
+api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var reads = store.ReadMarkers(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return access.Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c => { var services = store.Metrics(c); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
-    firstIncomingAt = c.Messages.Where(m => m.Direction == "in").OrderBy(m => m.At).FirstOrDefault()?.At,
-    firstReplyAt = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.AgentId != "automation" && m.Status is "accepted" or "delivered" or "seen" or "simulated")?.At,
+    firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
-    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.FileName ?? last.Type) : "Nova conversa" }); });
+    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.FileName ?? last.Type) : "Nova conversa" }; }); });
 api.MapPost("/conversations", (NewConversation input, HttpContext ctx, Store store) => store.Start(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
 api.MapPost("/conversations/{id}/read", (string id, ReadMarker input, HttpContext ctx, Store store) => { store.MarkRead(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.IncomingCount); return Results.Ok(); });
 api.MapGet("/templates/{sender}", (string sender, RichMessaging rich) => rich.Templates(sender));

@@ -104,6 +104,7 @@ public sealed partial class Store {
             }
             c.Queue = option.Queue; c.AgentId = null; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label; c.Menu = null;
             c.AttendanceMode = "waiting-human"; c.HandoffReason = "Especialidade escolhida pelo paciente";
+            StartHumanWait(db,c,DateTimeOffset.UtcNow,true);
             var profile = option.AgentId is null ? null : FlowRead<TeamProfile>(db, "team", option.AgentId);
             if (option.AgentId is {} id && settings.Agents.Any(a => a.Id == id) && (profile is null || profile.Available && profile.Queues.Contains(option.Queue))) {
                 c.AgentId = id; MarkHumanTaken(db, c);

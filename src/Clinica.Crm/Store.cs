@@ -41,14 +41,16 @@ public sealed partial class Store
     private static List<Conversation> All(SqliteConnection db)
     {
         using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT data FROM conversations";
-        using var rows = cmd.ExecuteReader(); var result = new List<Conversation>();
-        while (rows.Read()) result.Add(JsonSerializer.Deserialize<Conversation>(rows.GetString(0))!);
+        var result = new List<Conversation>();
+        using (var rows = cmd.ExecuteReader()) while (rows.Read()) result.Add(JsonSerializer.Deserialize<Conversation>(rows.GetString(0))!);
+        LoadServiceClocks(db, result);
         return result;
     }
     private static Conversation Read(SqliteConnection db, string id)
     {
         using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT data FROM conversations WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id);
-        return cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<Conversation>(json)! : throw new CrmException(404, "Conversa não encontrada.");
+        var c = cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<Conversation>(json)! : throw new CrmException(404, "Conversa não encontrada.");
+        c.ServiceClock = FlowRead<ServiceClock>(db, "service-clock", id) ?? new(); return c;
     }
     private static void Save(SqliteConnection db, Conversation c)
     {
@@ -58,8 +60,8 @@ public sealed partial class Store
         cmd.Parameters.AddWithValue("$id", c.Id); cmd.Parameters.AddWithValue("$sender", c.Sender);
         cmd.Parameters.AddWithValue("$contact", c.Contact); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(c)); cmd.ExecuteNonQuery();
     }
-    public List<Conversation> List() { using var db = Open(); return All(db).OrderByDescending(c => c.UpdatedAt).ToList(); }
-    public Conversation Get(string id) { using var db = Open(); return Read(db, id); }
+    public List<Conversation> List() { using var db = Open(); using var tx = db.BeginTransaction(deferred:true); return All(db).OrderByDescending(c => c.UpdatedAt).ToList(); }
+    public Conversation Get(string id) { using var db = Open(); using var tx = db.BeginTransaction(deferred:true); return Read(db, id); }
     public Dictionary<string,int> ReadMarkers(string actor)
     {
         using var db=Open();using var cmd=db.CreateCommand();cmd.CommandText="SELECT conversation_id,count FROM read_markers WHERE actor=$actor";cmd.Parameters.AddWithValue("$actor",actor);
@@ -121,11 +123,14 @@ public sealed partial class Store
             var existingId = lookup.ExecuteScalar() as string;
             var c = existingId is string id ? Read(db, id) : new Conversation { Sender = item.Sender, Contact = item.Contact, Name = item.Name };
             var route = existingId is null || c.Closed;
+            var boundary = ServiceMetrics.LastClosure(c);
+            var firstIncomingInCycle = c.Closed || !c.Messages.Any(m => m.Direction == "in" && (boundary is null || m.At > boundary));
             c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
             if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
             if (!ApplyHumanRequest(db, c, item) && !ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
+            if (firstIncomingInCycle && c.Menu is null && c.AttendanceMode != "ai") StartHumanWait(db, c, item.At);
             Save(db, c); added++;
         }
         return added;
@@ -179,13 +184,13 @@ public sealed partial class Store
                 c.AgentId = input.AgentId; c.Queue = input.Queue!;
                 c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db,c);
                 note = $"Transferiu de {previousQueue} / {settings.Agents.Single(a => a.Id == actor).Name} para {c.Queue} / {settings.Agents.FirstOrDefault(a => a.Id == c.AgentId)?.Name ?? "fila sem responsável"}"; break;
-            case "close": Owner(c, actor); c.Closed = true; c.ClosedAt = DateTimeOffset.UtcNow; CancelAi(db,c); note = "Encerrou o atendimento"; break;
+            case "close": Owner(c, actor); c.Closed = true; c.ClosedAt = DateTimeOffset.UtcNow; RecordServiceClosure(db,c,c.ClosedAt.Value); CancelAi(db,c); note = "Encerrou o atendimento"; break;
             case "reopen":
                 if (!c.Closed) throw new CrmException(409, "Esta conversa já está aberta.");
                 c.Closed = false; c.ClosedAt = null; c.AgentId = actor; MarkHumanTaken(db, c); note = "Reabriu e assumiu o atendimento humano"; break;
             default: throw new CrmException(400, "Ação inválida.");
         }
-        c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name, note)); Save(db, c); return c;
+        c.Audit.Add(new(action == "close" ? c.ClosedAt!.Value : DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name, note)); Save(db, c); return c;
     });
     public (Conversation Conversation, Message Message, bool Created) Reserve(string id, string actor, Reply input, Message? prepared = null) => Write(db =>
     {

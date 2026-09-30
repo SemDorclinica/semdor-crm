@@ -1,0 +1,185 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 22201,
+    "output_tokens": 574
+  },
+  "payloadSha256": "e7147e2d66271d1562bcfb4117a8463609f35d9c778d7d8451cc0e5c370a49d4",
+  "codeSha256": {
+    "src/Clinica.Crm/ServiceMetrics.cs": "8e9a3164cb35d92848324bd0cd84f41e66eddc0ed4748c22cf21936783dda12f",
+    "src/Clinica.Crm/ServiceWorkflow.cs": "abe238227fea02b0095cb11fc69d288dcfba175e2c8b05f832262ebeba5e2f9c",
+    "src/Clinica.Crm/Models.cs": "9c935cf13e2b8fdd46774222c15c3e3fbe88ec40cd186f004f144a3b7fa395d5",
+    "src/Clinica.Crm/wwwroot/workspace-tools.js": "0079b8e0108a01b089cc44b0ce7897536778711e7ed7e50cf0f9cf705be33602",
+    "tests/Clinica.Crm.Tests/ServiceMetricsTests.cs": "a4a3f8430e35fba4ac0d20b0c3d7024833f17fa675da75602f8031c37ffa2715",
+    "tests/Clinica.Crm.Tests/ServiceMetricsHttpTests.cs": "df44553b75ca40c57b49dc612f09190dc3afb4a1ec7f56b14b3bd7446a70adac",
+    "tests/service-metrics.test.cjs": "f939abf0741303e9291aeb65770fd500f028ae2003e0ffbcc2b6fc682fda6a24",
+    "src/Clinica.Crm/Store.cs#    private static List<Conversation> All": "f3172f313df9bd9949d28a4aa366146cbe167010a1865d4063c1ed0f7b7cec1e",
+    "src/Clinica.Crm/Store.cs#    public int Receive": "ab2048f9db251411bd84d3a577c2586ddea7430f3a92de1043189eca1f0cff98",
+    "src/Clinica.Crm/Store.cs#    public void Complete": "4b1cf6bc43971c22a376dd1ee1aba05997fd3fd7a2b47d5368b296b376efb61e",
+    "src/Clinica.Crm/ClinicFlow.cs#    static T? FlowRead": "a8244199b3662ca091ef014aac6eadc0394e62b27f206d95c38ef9be5b1f7c77",
+    "src/Clinica.Crm/Program.cs#api.MapGet(\"/conversations\"": "92c6a768adce7695423cad50eaf668aafef2d15024cdc1b715d3378fd31bb5ff",
+    "src/Clinica.Crm/AiReception.cs#    private bool ApplyHumanRequest": "a65ae10f1f726d6ad965452ee28d7b95f19f1a1d67ad9b900c37c962f110b5d2",
+    "src/Clinica.Crm/AiAutomation.cs#    void HandoffAi": "7cd34598ba200a4bdedd52aed0ccefa871e4775de9ec666cb58d4b51773b072d",
+    "src/Clinica.Crm/ReceptionRouting.cs#            c.Queue = option.Queue;": "97495f6611c7a4b6b675948a3a39774bffa9a7a8e995d1c136c319e6c6c5550d",
+    "src/Clinica.Crm/wwwroot/app.js#function responseTime(": "98430f8279fe5e04d2b2ce12e9acdee2f65e111b561edd058a16ce1c7ebe27d8",
+    "src/Clinica.Crm/wwwroot/app.js#function reportList(": "8f8a98f98e9695f18be77f25bba4b74e98ea808c1b8351b8c7413804386dd846"
+  },
+  "criteria": {
+    "autoria": "Primeira resposta exige saída com AgentId não vazio e diferente de automation, em accepted/delivered/seen/simulated; null, failed, uncertain e sending não contam.",
+    "cronologia": "Primeira resposta do ciclo é a primeira saída humana válida por At que não antecede a primeira entrada; mensagens iniciadas pela equipe antes da entrada não entram na medição.",
+    "ciclos": "Conclusões modernas e legadas dividem o histórico; reabrir não reaproveita resposta do ciclo anterior, não elimina métricas anteriores e não duplica uma conclusão legada cujo audit foi escrito logo após ClosedAt.",
+    "fila_humana": "Enquanto o menu está ativo e sem responsável, WaitingSince não mede espera humana. Escolha, pedido humano ou tomada durante automação registra início observado; assumir depois do encaminhamento não reinicia o relógio.",
+    "espera": "Nova entrada enquanto já há espera não reinicia o relógio; resposta humana válida o libera. Um histórico legado sem relógio também não perde a espera anterior ao receber outra entrada.",
+    "incerteza": "Histórico sem relógio registrado tem ReceptionResponseSeconds null e fica fora da média. PatientResponseSeconds pode continuar disponível, calculado desde a entrada, sem fabricar um encaminhamento antigo.",
+    "transferencia": "Responsável do ciclo e FirstReplyAgentId são campos distintos; transferência não atribui a primeira resposta ao novo responsável. Tabela calcula médias pela autoria real da resposta.",
+    "fila_historica": "Nova conclusão conserva fila e dono em snapshot; fechamento legado sem snapshot não toma a fila atual como a histórica. Filtro por fila exclui registros históricos sem fila conhecida.",
+    "recibos": "Métricas são recalculadas a partir dos estados das mensagens; recibo tardio pode atualizar o ciclo original, sem transformar a saída em resposta do ciclo reaberto.",
+    "persistencia": "Relógios e snapshots são workspace/service-clock, lidos em List/Get; Conversation os ignora no JSON. Reescrever só o JSON da conversa, como numa aplicação antiga, não apaga esses registros separados.",
+    "periodo": "Relatórios filtram StartedAt de cada ciclo pela data de Brasília, independentemente do fuso do navegador; datas invertidas dão seleção vazia e aviso.",
+    "csv": "CSV e tela usam reportList comum; exportação inclui ciclo, fila, responsável, autoria da resposta, estado do envio e os dois tempos. csvCell continua escapando campos potencialmente interpretados como fórmula.",
+    "painel": "Maior espera usa waitingSince e não lastIncoming; menus/IA não são contados como sem responsável disponíveis à recepção no painel.",
+    "limites": "Medição é tempo corrido e estado de envio; não desconta expediente nem comprova entrega final, resolução, produtividade individual ampla, produção homologada ou equivalência completa ao concorrente."
+  },
+  "answers": {
+    "autoria": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.98,
+        "incerto": 0.0
+      }
+    },
+    "cronologia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.92,
+      "probabilities": {
+        "falha": 0.05,
+        "atende": 0.95,
+        "incerto": 0.0
+      }
+    },
+    "ciclos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.88,
+      "probabilities": {
+        "falha": 0.07,
+        "atende": 0.93,
+        "incerto": 0.0
+      }
+    },
+    "fila_humana": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "falha": 0.03,
+        "atende": 0.97,
+        "incerto": 0.0
+      }
+    },
+    "espera": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.8,
+      "probabilities": {
+        "falha": 0.13,
+        "atende": 0.87,
+        "incerto": 0.0
+      }
+    },
+    "incerteza": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 1.0,
+      "probabilities": {
+        "falha": 0.0,
+        "atende": 1.0,
+        "incerto": 0.0
+      }
+    },
+    "transferencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.0,
+        "atende": 1.0,
+        "incerto": 0.0
+      }
+    },
+    "fila_historica": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "falha": 0.06,
+        "atende": 0.94,
+        "incerto": 0.0
+      }
+    },
+    "recibos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "atende": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "persistencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.98,
+        "incerto": 0.0
+      }
+    },
+    "periodo": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.91,
+      "probabilities": {
+        "falha": 0.05,
+        "atende": 0.94,
+        "incerto": 0.01
+      }
+    },
+    "csv": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.0,
+        "atende": 1.0,
+        "incerto": 0.0
+      }
+    },
+    "painel": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "falha": 0.05,
+        "atende": 0.95,
+        "incerto": 0.0
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.78,
+      "probabilities": {
+        "falha": 0.13,
+        "atende": 0.85,
+        "incerto": 0.02
+      }
+    }
+  }
+}

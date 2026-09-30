@@ -45,6 +45,7 @@ public sealed partial class Store
         c.AttendanceMode = "waiting-human"; c.HandoffReason = reason; c.HumanRequestedAt ??= DateTimeOffset.UtcNow;
         c.AiHandoffAt = DateTimeOffset.UtcNow;
         if (c.AgentId is null) c.Queue = AiConfiguration(db).HumanQueue;
+        StartHumanWait(db,c,c.AiHandoffAt.Value,true);
         c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db, c); AddAiHandoffContext(c, reason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Assistente virtual", "Encaminhou para atendimento humano: " + reason));
         if (notify) EnqueueHumanAcknowledgement(db, c, AutomaticHandoffMessage(reason));

@@ -37,7 +37,7 @@ public sealed class QualityAudit(Settings settings, WorkspaceStore workspace)
         new("resolution", "Encaminhamento e resolução", "O pedido foi resolvido ou encaminhado com responsável e próximo passo claros? Encerrar a conversa não comprova resolução."),
         new("followup", "Confirmação e continuidade", "Quando necessário, houve confirmação do entendimento, combinação do retorno e verificação de dúvidas restantes?")
     ];
-    public static bool Sent(Message m) => m.Direction == "out" && m.AgentId != "automation" && m.Status is "accepted" or "delivered" or "seen" or "simulated";
+    public static bool Sent(Message m) => ServiceMetrics.HumanSent(m);
     public static string[] Subjects(Conversation c) => c.Messages.Where(Sent).Select(m => m.AgentId).Append(c.AgentId).Where(a => !string.IsNullOrWhiteSpace(a)).Cast<string>().Distinct().ToArray();
     public static string Fingerprint(Conversation c) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new {
         c.Closed, c.Queue, c.AgentId, messages = c.Messages.Select(m => new { m.Id, m.Direction, m.Text, m.Type, m.AgentId, m.At, m.AttachmentId, m.MediaUrl, m.FileName, sent = Sent(m) })

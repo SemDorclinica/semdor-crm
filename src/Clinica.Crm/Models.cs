@@ -17,6 +17,8 @@ public sealed record InternalNote(int Version, string Id, string Text);
 public sealed record Note(string Id, string Text, string AgentId, DateTimeOffset At);
 public sealed class Conversation
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ServiceClock ServiceClock { get; set; } = new();
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Sender { get; set; } = "";
     public string Contact { get; set; } = "";

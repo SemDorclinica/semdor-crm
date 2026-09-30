@@ -33,7 +33,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Conclusão e retornos | Resultado obrigatório e próximo passo com prazo | Percurso visual concluído: retorno fictício criou tarefa com prazo, responsável e conversa; equipe real pendente |
 | Agenda | Sincronizar, confirmar, remarcar, cancelar e reconciliar | Ponte e testes existentes; ambiente real pendente |
 | Contexto do paciente | Histórico com acesso permitido e sem diagnóstico automático | Existente; revisão dos percursos e minimização pendentes |
-| Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Existente; ampliar validação dos indicadores |
+| Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Ciclos, espera registrada e autoria corrigidos; filtros em Brasília, amostra explícita e CSV consistente; testes fictícios e revisão do Jev. Expediente, capacidade e equipe real pendentes |
 | Equipe | Contas individuais, disponibilidade, perfis e filas | API testada; equipe real e sessão contínua pendentes |
 | Retomada | Reinício sem repetir mensagens; incertezas visíveis | Testado; ampliar falhas durante envio e restauração |
 | Escala | Conversas simultâneas com diferentes atrasos do provedor | Isolamento implementado; ensaio sintético com um envio retido e 100 conversas adicionais, limite de concorrência e envio único; carga da infraestrutura real pendente |
@@ -51,7 +51,8 @@ apenas pela semelhança das telas ou por testes unitários.
 2. Em andamento: navegação, rascunhos e conclusão com tarefa de retorno validados.
    Transferência com contexto e anexos/áudio validados em demonstração.
    Busca, filtros e inserção de resposta rápida validados; avanço da fila corrigido.
-   Continuar com indicadores, modelos/entrega oficial e dispositivos reais.
+   Indicadores por ciclo e autoria, espera registrada e relatório/CSV corrigidos.
+   Continuar com expediente/capacidade, equipe, modelos/entrega oficial e dispositivos reais.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
    Backup e restauração isolada com anexos ensaiados; continuar com reconciliação
    de falhas e operação externa das cópias. Diagnóstico local, alertas e códigos
