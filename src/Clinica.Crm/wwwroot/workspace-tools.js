@@ -63,7 +63,39 @@
       && Number.isFinite(s[field]) && s[field] >= 0 && s[field] <= s.receptionResponseSeconds);
     return {count:measured.length,seconds:measured.length ? measured.reduce((sum,s)=>sum+s[field],0)/measured.length : null};
   }
-  const api = {normalize,textMatches,dayKey,search,daySummary,nextUnassigned,clinicPending,serviceRows,reportSelection,responseSummary};
+  function relativeTime(value, now = Date.now()) {
+    const stamp = Date.parse(value), elapsed = now - stamp;
+    if (!Number.isFinite(stamp) || !Number.isFinite(elapsed)) return '—';
+    if (elapsed < 60000) return 'Agora';
+    const minutes = Math.floor(elapsed / 60000);
+    if (minutes < 60) return `há ${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `há ${hours} h`;
+    const days = Math.floor(hours / 24);
+    if (days < 7) return `há ${days} d`;
+    return new Date(stamp).toLocaleDateString('pt-BR', {day:'2-digit',month:'2-digit',timeZone:'America/Sao_Paulo'});
+  }
+  function conversationLabels(conversation = {}, contact = {}, specialty = '') {
+    const labels = [conversation.receptionTopic, specialty, ...(contact.tags || [])];
+    const seen = new Set();
+    return labels.filter(label => {
+      const key = normalize(label || '').trim();
+      if (!key || seen.has(key)) return false;
+      seen.add(key); return true;
+    }).map(label => String(label).trim());
+  }
+  function labelTone(label) {
+    const key = normalize(label || '');
+    if (key.includes('psiquiatr')) return 'plum';
+    if (key.includes('acupunt')) return 'olive';
+    if (key.includes('endocrin')) return 'teal';
+    if (key.includes('ginecol')) return 'rose';
+    if (key.includes('geriatr')) return 'sage';
+    if (key.includes('dor')) return 'amber';
+    if (key.includes('bloque')) return 'violet';
+    return 'blue';
+  }
+  const api = {normalize,textMatches,dayKey,search,daySummary,nextUnassigned,clinicPending,serviceRows,reportSelection,responseSummary,relativeTime,conversationLabels,labelTone};
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.WorkspaceTools = Object.freeze(api);
 })(typeof globalThis === 'object' ? globalThis : this);
