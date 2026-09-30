@@ -49,6 +49,18 @@ public sealed class JadeObserverTests : IDisposable {
         Assert.Equal(409, Assert.Throws<CrmException>(() => store.ReturnToAi(c.Id, "ana", store.Get(c.Id).Version, workspace)).Status);
     }
     sealed class NoHttp : IHttpClientFactory { public HttpClient CreateClient(string name) => throw new Xunit.Sdk.XunitException("Observer attempted an external model call."); }
+    [Fact] public void ObserverRejectsPublishedReviewEvenWhenAnEquivalentPublishedItemAlreadyExists() {
+        store.SaveKnowledge(Knowledge(), "ana", workspace);
+        var config = store.AiConfiguration(); config.Mode = "observer"; config.Enabled = true; store.SaveAiConfig(config, "ana", workspace);
+        store.SaveLearningConfig(new() { Enabled = true }, "ana", workspace);
+        store.Receive([new("incoming", "sender", "5511999990001", "Pessoa fictícia", "Como consultar horários?", "TEXT", DateTimeOffset.UtcNow)]);
+        var c = store.List().Single(); c = store.TakeHuman(c.Id, "ana", c.Version);
+        var reply = new Reply(c.Version, Guid.NewGuid().ToString(), "A recepção consulta os horários e confirma com você.");
+        store.Reserve(c.Id, "ana", reply); store.Complete(c.Id, reply.Id, new("simulated"));
+        var item = JsonSerializer.SerializeToElement(store.LearningState("ana", workspace)).GetProperty("candidates").Deserialize<AiLearningPreview[]>()!.Single();
+        Assert.Equal(409, Assert.Throws<CrmException>(() => store.ReviewLearning(item.Id, new(item.Version, Knowledge(), true), "ana", workspace)).Status);
+        Assert.Equal("pending", JsonSerializer.SerializeToElement(store.LearningState("ana", workspace)).GetProperty("candidates")[0].GetProperty("Status").GetString());
+    }
     [Fact] public void LearningSkipsMenuPayloadsAndKeepsThePatientsOriginalQuestion() {
         Observe(); store.ReceptionPreset(0, "ana", workspace);
         store.Receive([new("question", "sender", "5511999990001", "Pessoa fictícia", "Como consultar horários?", "TEXT", DateTimeOffset.UtcNow)]);

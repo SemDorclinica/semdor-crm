@@ -1,0 +1,141 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 12678,
+    "output_tokens": 465
+  },
+  "payloadSha256": "468f24b8828b7e5c2bb34ad686e0d0ce82f83de2534d5bea725668b624bd4cf3",
+  "codeSha256": {
+    "src/Clinica.Crm/AiLearning.cs": "1048b94c429fa4c0ce13163b7ae9d4a0f14c98c15f0072ac95a54d0a176ba14e",
+    "tests/Clinica.Crm.Tests/AiLearningTests.cs": "b893be3e5cdb6a062b9f8cbe834f4052bdd8bd59f45bcc3aba6724b69b60fcaa",
+    "tests/Clinica.Crm.Tests/JadeObserverTests.cs": "d860ce089f1a31bebf3d56d6cef5e7ff6f88d91bcc261febef65cf84e3f48146",
+    "Store.cs#private T Write<T>": "87d781f6c2e65e77027ac9b894752b5bd9c06f269d9e21f68506d9ac8f75078a",
+    "Store.cs#public void Complete": "4b1cf6bc43971c22a376dd1ee1aba05997fd3fd7a2b47d5368b296b376efb61e",
+    "AiReception.cs#save-knowledge": "3adc2e04c9086686239785548f4a3bb6a2c8827eca4fc7b443316b958859d76d"
+  },
+  "criteria": {
+    "sem_perda": "Ao ocupar 200 pending, respostas elegíveis novas são persistidas como queued com referências; revisar/descartar promove as mais antigas por AddedAt até preencher as vagas.",
+    "repeticoes": "Apenas perguntas/respostas de mesmo fingerprint ocultado e normalizado em pending/queued são agrupadas; textos distintos não são deliberadamente fundidos.",
+    "idempotencia": "Marcador por conversa/messageId impede Complete/receipts repetidos de aumentar ocorrências; candidato e marcador são escritos na transação de Store.Write.",
+    "versao_revisao": "ReviewLearning recusa HTTP 409 se Version diverge ou Status é diferente de pending antes de salvar conhecimento ou alterar a sugestão.",
+    "entrega_revisao": "ReviewLearning recusa HTTP 409 quando as mensagens referenciadas não existem ou LearningDelivered(Answer) é falso.",
+    "gestao_revisao": "ReviewLearning exige RequireManager e confere CanRead para a conversa referenciada antes de salvar o conhecimento.",
+    "rascunho_observer": "Dentro de Write, ReviewLearning recusa k.Status published em Mode observer antes de procurar um conhecimento equivalente; a equivalência não pode contornar a regra.",
+    "agrupamento": "CaptureLearning e PromoteLearning não chamam SaveKnowledge nem geram mensagens de IA; a revisão exige ConfirmedGeneral explícito.",
+    "referencias": "Candidato e marcadores mantêm identificadores para as mensagens originais; não armazenam cópia bruta do texto do paciente na nova base.",
+    "consulta": "VisibleLearning carrega no máximo 200 pendentes e 200 históricos, sem carregar textos de queued; counts mostra espera e totais mesmo com histórico limitado.",
+    "observacao": "Em observer, SaveKnowledge impede publicação, e referências da fila não entram automaticamente em Retrieve ou nos pesos do modelo."
+  },
+  "answers": {
+    "sem_perda": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "atende": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "repeticoes": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "falha": 0.03,
+        "atende": 0.97,
+        "incerto": 0.0
+      }
+    },
+    "idempotencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.42,
+      "probabilities": {
+        "falha": 0.37,
+        "atende": 0.61,
+        "incerto": 0.02
+      }
+    },
+    "versao_revisao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.01,
+        "atende": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "entrega_revisao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.0,
+        "atende": 1.0,
+        "incerto": 0.0
+      }
+    },
+    "gestao_revisao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.98,
+        "incerto": 0.0
+      }
+    },
+    "rascunho_observer": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.0,
+        "atende": 1.0,
+        "incerto": 0.0
+      }
+    },
+    "agrupamento": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.01,
+        "atende": 0.99,
+        "incerto": 0.0
+      }
+    },
+    "referencias": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.98,
+        "incerto": 0.0
+      }
+    },
+    "consulta": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.53,
+      "probabilities": {
+        "falha": 0.3,
+        "atende": 0.69,
+        "incerto": 0.01
+      }
+    },
+    "observacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.94,
+      "probabilities": {
+        "falha": 0.02,
+        "atende": 0.96,
+        "incerto": 0.02
+      }
+    }
+  }
+}

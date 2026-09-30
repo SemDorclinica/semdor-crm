@@ -53,6 +53,22 @@ dez itens por lista, título de item de 24 caracteres e descrição de 72.
 A configuração permite nove opções e reserva uma linha para voltar.
 Menus têm até quatro etapas, sem ciclos, e respeitam a janela de 24 horas.
 
+## Fila de aprendizado
+
+Respostas equivalentes para a mesma pergunta ficam agrupadas enquanto aguardam
+revisão. A contagem registra novas respostas humanas; repetir um recibo do mesmo
+envio não cria ocorrência adicional. As referências de cada origem ficam no CRM.
+Só o texto ocultado e normalizado participa da comparação; isso não substitui
+a conferência humana, nem avalia se duas respostas diferentes têm o mesmo sentido.
+
+A fila oferece até 200 orientações para revisão. As próximas ficam em espera
+persistente e são promovidas por ordem de chegada quando há uma revisão ou
+descarte. O painel mostra a quantidade em espera. O teste com 202 orientações
+distintas verificou a recuperação das duas excedentes sem publicação automática.
+As listas também mostram até 200 revisões/descartes recentes; os totais completos
+continuam disponíveis nos indicadores. Esta mudança não impõe uma política de
+retenção ou substitui backups do banco.
+
 ## Velocidade e evidência
 
 O processamento de menus e avisos foi separado da sincronização de agenda/recall.

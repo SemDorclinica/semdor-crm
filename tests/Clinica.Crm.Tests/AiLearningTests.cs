@@ -86,5 +86,42 @@ public sealed class AiLearningTests : IDisposable {
         store.Receipts([new(sent.MessageId, "failed")]); Assert.False(Assert.Single(Candidates()).Available);
         Assert.Equal(409, Assert.Throws<CrmException>(() => store.ReviewLearning(item.Id, new(item.Version, General(), true), "ana", workspace)).Status);
     }
+    [Fact] public void EquivalentPendingAnswersAreGroupedAndReceiptReplaysDoNotIncreaseOccurrences() {
+        Enable(); var first = Send(); var original = Assert.Single(Candidates()); var second = Send();
+        var grouped = Assert.Single(Candidates()); Assert.Equal(original.Id, grouped.Id); Assert.Equal(2, grouped.Occurrences);
+        Assert.True(grouped.Version > original.Version); Assert.Equal("pending", grouped.Status);
+        store.Complete(second.C.Id, second.MessageId, new("simulated"));
+        store.Receipts([new(first.MessageId, "delivered"), new(second.MessageId, "seen")]);
+        Assert.Equal(2, Assert.Single(Candidates()).Occurrences);
+        var restored = JsonSerializer.SerializeToElement(new Store(settings).LearningState("ana", workspace)).GetProperty("candidates").Deserialize<AiLearningPreview[]>()!;
+        Assert.Equal(2, Assert.Single(restored).Occurrences); Assert.Empty(store.Knowledge());
+        Assert.Equal(409, Assert.Throws<CrmException>(() => store.ReviewLearning(original.Id, new(original.Version, General("draft"), true), "ana", workspace)).Status);
+    }
+    [Fact] public void OnlyEquivalentQuestionsAndAnswersAreGrouped() {
+        Enable(); Send(); Send(answer: "O canal oficial pode ser consultado diretamente com a recepção.");
+        Send(question: "Como confirmar o endereço oficial?");
+        Assert.Equal(3, Candidates().Length); Assert.All(Candidates(), item => Assert.Equal(1, item.Occurrences));
+    }
+    [Fact] public void FullQueuePreservesReferencesAndPromotesWaitingItemsAfterReviewOrDismissal() {
+        Enable();
+        for (var i = 0; i < 202; i++) {
+            var suffix = "" + (char)('a' + i / 26) + (char)('a' + i % 26);
+            Send("Qual o site oficial para o setor " + suffix + "?", "O site oficial é https://clinicasemdormacae.com.br/" + suffix);
+        }
+        var state = JsonSerializer.SerializeToElement(store.LearningState("ana", workspace));
+        Assert.Equal(200, state.GetProperty("counts").GetProperty("Pending").GetInt32());
+        Assert.Equal(2, state.GetProperty("counts").GetProperty("Queued").GetInt32());
+        Assert.Equal(200, Candidates().Length);
+        var item = Candidates()[0]; store.DismissLearning(item.Id, new(item.Version), "ana", workspace);
+        Assert.Equal(200, Candidates().Count(x => x.Status == "pending"));
+        Assert.Contains(Candidates(), x => x.Question.EndsWith("setor hs?"));
+        item = Candidates().First(x => x.Status == "pending");
+        store.ReviewLearning(item.Id, new(item.Version, General("draft"), true), "ana", workspace);
+        state = JsonSerializer.SerializeToElement(new Store(settings).LearningState("ana", workspace));
+        Assert.Equal(200, state.GetProperty("counts").GetProperty("Pending").GetInt32());
+        Assert.Equal(0, state.GetProperty("counts").GetProperty("Queued").GetInt32());
+        Assert.Contains(Candidates(), x => x.Question.EndsWith("setor ht?"));
+        Assert.Empty(ReceptionAi.Retrieve("site", store.Knowledge()));
+    }
     public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
 }

@@ -15,9 +15,15 @@ public sealed class AiLearningCandidate : WorkspaceItem {
     public string AgentId { get; set; } = "";
     public string Status { get; set; } = "pending";
     public string? KnowledgeId { get; set; }
+    public string Fingerprint { get; set; } = "";
+    public int Occurrences { get; set; } = 1;
+    public DateTimeOffset? AddedAt { get; set; }
+    public DateTimeOffset? LastObservedAt { get; set; }
 }
+public sealed record AiLearningCapture(string CandidateId, string ConversationId, string QuestionMessageId, string AnswerMessageId);
+public sealed record AiLearningCounts(int Pending, int Queued, int Reviewed, int Dismissed, int Repeated);
 public sealed record AiLearningPreview(string Id, int Version, DateTimeOffset UpdatedAt, string Status,
-    string Question, string Answer, string AgentId, string? KnowledgeId, bool Available);
+    string Question, string Answer, string AgentId, string? KnowledgeId, bool Available, int Occurrences = 1);
 public sealed record AiLearningReview(int Version, AiKnowledge Knowledge, bool ConfirmedGeneral);
 
 public sealed partial class Store {
@@ -83,13 +89,67 @@ public sealed partial class Store {
         if (question is null || question.Type != "TEXT" || question.Text.Trim().Length is < 5 or > 500
             || LearningMenuChoice(question, c) || IndividualLearningTopic(question.Text + " " + answer.Text) || RequestsHuman(question.Text)) return;
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(c.Id + ":" + answer.Id)))[..32].ToLowerInvariant();
-        if (FlowRead<AiLearningCandidate>(db, "ai-learning", id) is not null
-            || AiItems<AiLearningCandidate>(db, "ai-learning").Count(x => x.Status == "pending") >= 200) return;
-        var candidate = new AiLearningCandidate { Id = id, Version = 1, UpdatedAt = DateTimeOffset.UtcNow, ConversationId = c.Id,
-            QuestionMessageId = question.Id, AnswerMessageId = answer.Id, AgentId = answer.AgentId! };
-        candidate.Audit.Add(new(candidate.UpdatedAt, candidate.AgentId, "Resposta humana selecionada para revisão; sem publicação automática"));
+        if (FlowRead<AiLearningCapture>(db, "ai-learning-capture", id) is not null) return;
+        // Existing databases already identify candidates by this message key.
+        if (FlowRead<AiLearningCandidate>(db, "ai-learning", id) is {} legacy) {
+            FlowPut(db, "ai-learning-capture", id, new AiLearningCapture(legacy.Id, c.Id, question.Id, answer.Id)); return;
+        }
+        var fingerprint = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
+            NormalizeReceptionText(LearningRedact(question.Text.Trim(), c)) + "\n" + NormalizeReceptionText(LearningRedact(answer.Text.Trim(), c)))));
+        var candidate = PendingLearningWithFingerprint(db, fingerprint);
+        var now = DateTimeOffset.UtcNow;
+        if (candidate is null) {
+            candidate = new AiLearningCandidate { Id = id, Version = 1, UpdatedAt = now, AddedAt = now, LastObservedAt = now,
+                ConversationId = c.Id, QuestionMessageId = question.Id, AnswerMessageId = answer.Id, AgentId = answer.AgentId!, Fingerprint = fingerprint,
+                Status = LearningCounts(db).Pending < 200 ? "pending" : "queued" };
+            candidate.Audit.Add(new(now, candidate.AgentId, candidate.Status == "queued"
+                ? "Guardou referências na espera de revisão; fila de 200 sugestões ocupada"
+                : "Resposta humana selecionada para revisão; sem publicação automática"));
+        } else {
+            candidate.Occurrences++; candidate.Version++; candidate.UpdatedAt = now; candidate.LastObservedAt = now;
+            candidate.ConversationId = c.Id; candidate.QuestionMessageId = question.Id; candidate.AnswerMessageId = answer.Id; candidate.AgentId = answer.AgentId!;
+            candidate.Audit.Add(new(now, candidate.AgentId, "Agrupou resposta equivalente; referência atual " + c.Id + "/" + answer.Id));
+        }
         // Keep references to the original messages instead of copying the patient's text into the knowledge base.
-        FlowPut(db, "ai-learning", id, candidate);
+        FlowPut(db, "ai-learning", candidate.Id, candidate);
+        FlowPut(db, "ai-learning-capture", id, new AiLearningCapture(candidate.Id, c.Id, question.Id, answer.Id));
+    }
+    private AiLearningCandidate? PendingLearningWithFingerprint(SqliteConnection db, string fingerprint) {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT data FROM workspace WHERE kind='ai-learning' AND json_extract(data,'$.Status') IN ('pending','queued') AND json_extract(data,'$.Fingerprint')=$fingerprint LIMIT 1";
+        cmd.Parameters.AddWithValue("$fingerprint", fingerprint);
+        return cmd.ExecuteScalar() is string data ? System.Text.Json.JsonSerializer.Deserialize<AiLearningCandidate>(data) : null;
+    }
+    private AiLearningCounts LearningCounts(SqliteConnection db) {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT json_extract(data,'$.Status'),COUNT(*),SUM(COALESCE(json_extract(data,'$.Occurrences'),1)-1) FROM workspace WHERE kind='ai-learning' GROUP BY json_extract(data,'$.Status')";
+        using var reader = cmd.ExecuteReader(); var counts = new Dictionary<string, int>(); var repeated = 0;
+        while (reader.Read()) { counts[reader.GetString(0)] = reader.GetInt32(1); repeated += reader.GetInt32(2); }
+        return new(counts.GetValueOrDefault("pending"), counts.GetValueOrDefault("queued"), counts.GetValueOrDefault("reviewed"), counts.GetValueOrDefault("dismissed"), repeated);
+    }
+    private void PromoteLearning(SqliteConnection db) {
+        var slots = 200 - LearningCounts(db).Pending; if (slots <= 0) return;
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT data FROM workspace WHERE kind='ai-learning' AND json_extract(data,'$.Status')='queued' ORDER BY COALESCE(json_extract(data,'$.AddedAt'),json_extract(data,'$.UpdatedAt')) LIMIT $slots";
+        cmd.Parameters.AddWithValue("$slots", slots);
+        var items = new List<AiLearningCandidate>();
+        using (var reader = cmd.ExecuteReader()) while (reader.Read()) items.Add(System.Text.Json.JsonSerializer.Deserialize<AiLearningCandidate>(reader.GetString(0))!);
+        foreach (var item in items) {
+            item.Status = "pending"; item.Version++; item.UpdatedAt = DateTimeOffset.UtcNow;
+            item.Audit.Add(new(item.UpdatedAt, "system", "Disponibilizou sugestão aguardando uma vaga para revisão"));
+            FlowPut(db, "ai-learning", item.Id, item);
+        }
+    }
+    private List<AiLearningCandidate> VisibleLearning(SqliteConnection db) {
+        var items = new List<AiLearningCandidate>();
+        foreach (var statuses in new[] { "('pending')", "('reviewed','dismissed')" }) {
+            using var cmd = db.CreateCommand();
+            // These status literals are internal constants, never user input.
+            cmd.CommandText = "SELECT data FROM workspace WHERE kind='ai-learning' AND json_extract(data,'$.Status') IN " + statuses + " ORDER BY json_extract(data,'$.UpdatedAt') DESC LIMIT 200";
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read()) items.Add(System.Text.Json.JsonSerializer.Deserialize<AiLearningCandidate>(reader.GetString(0))!);
+        }
+        return items;
     }
     internal static string LearningRedact(string text, Conversation c) {
         if (c.Name.Length >= 3) text = Regex.Replace(text, @"\b" + Regex.Escape(c.Name) + @"\b", "[dado removido]", RegexOptions.IgnoreCase);
@@ -103,14 +163,14 @@ public sealed partial class Store {
     public object LearningState(string actor, WorkspaceStore workspace) {
         workspace.RequireManager(actor); using var db = Open(); var access = new AccessPolicy(workspace, this);
         var previews = new List<AiLearningPreview>();
-        foreach (var item in AiItems<AiLearningCandidate>(db, "ai-learning").OrderBy(x => x.Status != "pending").ThenByDescending(x => x.UpdatedAt).Take(200)) {
+        foreach (var item in VisibleLearning(db)) {
             var c = Read(db, item.ConversationId); if (!access.CanRead(actor, c)) continue;
             var pair = LearningMessages(c, item); var available = pair.Question is not null && pair.Answer is not null && LearningDelivered(pair.Answer);
             previews.Add(new(item.Id, item.Version, item.UpdatedAt, item.Status,
                 available ? LearningRedact(pair.Question!.Text, c) : "Resposta indisponível para aprendizado",
-                available ? LearningRedact(pair.Answer!.Text, c) : "Confira o estado de entrega no atendimento.", item.AgentId, item.KnowledgeId, available));
+                available ? LearningRedact(pair.Answer!.Text, c) : "Confira o estado de entrega no atendimento.", item.AgentId, item.KnowledgeId, available, item.Occurrences));
         }
-        return new { config = LearningConfig(db), candidates = previews };
+        return new { config = LearningConfig(db), candidates = previews, counts = LearningCounts(db), historyLimit = 200 };
     }
     public AiKnowledge ReviewLearning(string id, AiLearningReview input, string actor, WorkspaceStore workspace) {
         workspace.RequireManager(actor);
@@ -123,6 +183,8 @@ public sealed partial class Store {
         return Write(db => {
             var item = FlowRead<AiLearningCandidate>(db, "ai-learning", id) ?? throw new CrmException(404, "Sugestão não encontrada.");
             if (item.Version != input.Version || item.Status != "pending") throw new CrmException(409, "Esta sugestão já foi revisada. Atualize a tela.");
+            if (k.Status == "published" && AiConfiguration(db).Mode == "observer")
+                throw new CrmException(409, "Jade está em observação. Salve o aprendizado como rascunho para revisão futura.");
             var c = Read(db, item.ConversationId);
             if (!new AccessPolicy(workspace, this).CanRead(actor, c)) throw new CrmException(403, "O atendimento está fora das suas filas.");
             var pair = LearningMessages(c, item);
@@ -137,7 +199,7 @@ public sealed partial class Store {
             } else k = existing;
             item.Status = "reviewed"; item.KnowledgeId = k.Id; item.Version++; item.UpdatedAt = DateTimeOffset.UtcNow;
             item.Audit.Add(new(item.UpdatedAt, actor, "Revisou aprendizado e vinculou ao conhecimento " + k.Id));
-            FlowPut(db, "ai-learning", item.Id, item); return k;
+            FlowPut(db, "ai-learning", item.Id, item); PromoteLearning(db); return k;
         });
     }
     public AiLearningCandidate DismissLearning(string id, AttendanceChange input, string actor, WorkspaceStore workspace) {
@@ -148,7 +210,7 @@ public sealed partial class Store {
             if (!new AccessPolicy(workspace, this).CanRead(actor, Read(db, item.ConversationId))) throw new CrmException(403, "O atendimento está fora das suas filas.");
             item.Status = "dismissed"; item.Version++; item.UpdatedAt = DateTimeOffset.UtcNow;
             item.Audit.Add(new(item.UpdatedAt, actor, "Descartou sugestão de aprendizado; mensagens originais preservadas"));
-            FlowPut(db, "ai-learning", id, item); return item;
+            FlowPut(db, "ai-learning", id, item); PromoteLearning(db); return item;
         });
     }
 }

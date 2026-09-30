@@ -9,7 +9,9 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--navigation', action='store_true', help='Revisar apenas navegação e cenários fictícios.')
+parser.add_argument('--learning', action='store_true', help='Revisar fila e agrupamento de aprendizado com cenários fictícios.')
 args = parser.parse_args()
+if args.navigation and args.learning: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -61,6 +63,28 @@ if args.navigation:
         'incerteza': 'sendConversation mantém ID e texto no erro de rede, impede alteração do conteúdo incerto e não trata atualização falha após envio aceito como falha da submissão.'
     }
     report_path = 'docs/navegacao-recepcao-jev.json'
+if args.learning:
+    files = ['src/Clinica.Crm/AiLearning.cs', 'tests/Clinica.Crm.Tests/AiLearningTests.cs', 'tests/Clinica.Crm.Tests/JadeObserverTests.cs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    code = (root / 'src/Clinica.Crm/Store.cs').read_text(encoding='utf-8')
+    for start, end in [('    private T Write<T>', '    private'), ('    public void Complete', None)]:
+        i = code.index(start)
+        state['Store.cs#' + start.strip()] = code[i:code.index(end, i + len(start))] if end else code[i:]
+    state['AiReception.cs#save-knowledge'] = (root / 'src/Clinica.Crm/AiReception.cs').read_text(encoding='utf-8').split('    private static AiKnowledge SaveKnowledge',1)[1].split('    public AiRun',1)[0]
+    statements = {
+        'sem_perda': 'Ao ocupar 200 pending, respostas elegíveis novas são persistidas como queued com referências; revisar/descartar promove as mais antigas por AddedAt até preencher as vagas.',
+        'repeticoes': 'Apenas perguntas/respostas de mesmo fingerprint ocultado e normalizado em pending/queued são agrupadas; textos distintos não são deliberadamente fundidos.',
+        'idempotencia': 'Marcador por conversa/messageId impede Complete/receipts repetidos de aumentar ocorrências; candidato e marcador são escritos na transação de Store.Write.',
+        'versao_revisao': 'ReviewLearning recusa HTTP 409 se Version diverge ou Status é diferente de pending antes de salvar conhecimento ou alterar a sugestão.',
+        'entrega_revisao': 'ReviewLearning recusa HTTP 409 quando as mensagens referenciadas não existem ou LearningDelivered(Answer) é falso.',
+        'gestao_revisao': 'ReviewLearning exige RequireManager e confere CanRead para a conversa referenciada antes de salvar o conhecimento.',
+        'rascunho_observer': 'Dentro de Write, ReviewLearning recusa k.Status published em Mode observer antes de procurar um conhecimento equivalente; a equivalência não pode contornar a regra.',
+        'agrupamento': 'CaptureLearning e PromoteLearning não chamam SaveKnowledge nem geram mensagens de IA; a revisão exige ConfirmedGeneral explícito.',
+        'referencias': 'Candidato e marcadores mantêm identificadores para as mensagens originais; não armazenam cópia bruta do texto do paciente na nova base.',
+        'consulta': 'VisibleLearning carrega no máximo 200 pendentes e 200 históricos, sem carregar textos de queued; counts mostra espera e totais mesmo com histórico limitado.',
+        'observacao': 'Em observer, SaveKnowledge impede publicação, e referências da fila não entram automaticamente em Retrieve ou nos pesos do modelo.'
+    }
+    report_path = 'docs/aprendizado-fila-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()
