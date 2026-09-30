@@ -404,14 +404,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 let patientContextData=null,patientContextRequest=0;
 const appointmentStatus=s=>({scheduled:'Agendado',cancelled:'Cancelado',canceled:'Cancelado',completed:'Realizado',absent:'Não compareceu'}[s]||s);
 const confirmationStatus=s=>({pending:'Aguardando confirmação',responded:'Resposta registrada',notified:'Lembrete registrado',dismissed:'Contato dispensado'}[s]||'Sem informação de confirmação');
-async function openPatientContext(){
+async function openPatientContext(patientId=null){
  if(!current)return;
  const id=current.id,request=++patientContextRequest;
  patientContextData=null;$('patientContextName').textContent=name(current);
  html('patientContextBody','<p class="muted" role="status">Consultando agenda e retornos…</p>');
  if(!$('patientContextDialog').open)$('patientContextDialog').showModal();
  try{
-  const result=await api('conversations/'+encodeURIComponent(id)+'/clinic-context');
+  const result=await api('conversations/'+encodeURIComponent(id)+'/clinic-context'+(patientId===null?'':'?patientId='+encodeURIComponent(patientId)));
   if(request!==patientContextRequest||current?.id!==id||!$('patientContextDialog').open)return;
   patientContextData=result;renderPatientContext();
  }catch(e){if(request===patientContextRequest)html('patientContextBody','<p class="context-warning" role="alert">'+esc(e.message)+'</p>');}
@@ -428,15 +428,17 @@ function renderPatientContext(){
  html('patientContextBody',
   `<div class="context-sync">${sync('Agenda',d.agendaSync,d.agendaStale)}${sync('Recall',d.recallSync,d.recallStale)}</div>`+
   (!d.configured?'<p class="context-warning">A conexão com a clínica não está disponível neste ambiente.</p>':'')+
-  (d.sharedPhone?'<p class="context-warning"><strong>Mais de um paciente usa este telefone.</strong> Confira o nome em cada registro antes de combinar um retorno.</p>':'<p class="muted">Registros encontrados pelo telefone da conversa. Confirme o nome do paciente.</p>')+
+  (d.sharedPhone?'<p class="context-warning"><strong>Mais de um paciente usa este telefone.</strong> Confirme com quem está falando e selecione o paciente para consultar seus registros.</p>':'<p class="muted">Registros encontrados pelo telefone da conversa. Confirme o nome do paciente.</p>')+
+  (d.patients.length?`<label>Paciente nesta consulta<select id="contextPatient" aria-label="Paciente nesta consulta"><option value="">Selecione o paciente</option>${d.patients.map(p=>`<option value="${p.id}"${p.id===d.selectedPatientId?' selected':''}>${esc(p.name)} · #${p.id}</option>`).join('')}</select></label><p class="muted">A seleção vale para este painel. Não comprova identidade nem altera o cadastro ou o atendimento.</p>`:'')+
   `<div class="context-automation">Lembrete de consulta: <strong>${d.remindersEnabled?'Ativo':'Pausado'}</strong><span>Recall automático: <strong>${d.recallEnabled?'Ativo':'Pausado'}</strong></span></div>`+
-  '<div class="patient-context-columns">'+section('Agenda da clínica',appointments||'<p class="muted">'+(d.agendaSync?'Nenhuma consulta encontrada para este telefone no período sincronizado (próximos 32 dias).':'A agenda ainda não foi sincronizada.')+'</p>')+
-  section('Retornos e modalidades',recalls||'<p class="muted">'+(d.recallSync?'Nenhum registro de recall encontrado para este telefone nesta sincronização.':'O recall ainda não foi sincronizado.')+'</p>')+'</div>'+
-  section('Tarefas em aberto',tasks||'<p class="muted">Nenhuma tarefa acessível vinculada a este atendimento.</p>')+
-  section('Histórico das integrações',activity||'<p class="muted">Nenhuma ação de agenda ou recall registrada nesta conversa.</p>'));
+  '<div class="patient-context-columns">'+section('Agenda do paciente',appointments||'<p class="muted">'+(d.selectionRequired?'Selecione o paciente para consultar suas consultas.':d.agendaSync?'Nenhuma consulta encontrada para o paciente no período sincronizado (próximos 32 dias).':'A agenda ainda não foi sincronizada.')+'</p>')+
+  section('Retornos e modalidades',recalls||'<p class="muted">'+(d.selectionRequired?'Selecione o paciente para consultar seus retornos.':d.recallSync?'Nenhum registro de recall encontrado para o paciente nesta sincronização.':'O recall ainda não foi sincronizado.')+'</p>')+'</div>'+
+  section('Tarefas do atendimento',tasks||'<p class="muted">Nenhuma tarefa acessível vinculada a este atendimento.</p>')+
+  section('Histórico do paciente nas integrações',activity||'<p class="muted">'+(d.selectionRequired?'Selecione o paciente para consultar suas ações registradas.':'Nenhuma ação atribuída ao paciente nos registros desta conversa.')+'</p>'));
 }
-on('openPatientContext','click',openPatientContext);
-on('refreshPatientContext','click',openPatientContext);
+on('openPatientContext','click',()=>openPatientContext());
+on('refreshPatientContext','click',()=>openPatientContext(patientContextData?.selectedPatientId??null));
+$('patientContextBody').addEventListener('change',e=>{if(e.target.id==='contextPatient')openPatientContext(e.target.value?Number(e.target.value):null);});
 $('patientContextDialog').addEventListener('close',()=>{patientContextData=null;patientContextRequest++;html('patientContextBody','');});
 $('patientContextBody').addEventListener('click',e=>{
  const b=e.target.closest('[data-context-task]'),d=patientContextData;

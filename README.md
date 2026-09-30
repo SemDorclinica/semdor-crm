@@ -93,7 +93,7 @@ Não versionar chaves, senhas, bancos, backups, anexos ou capturas que identifiq
 
 ### Mensagens da clínica
 
-Biblioteca com 27 respostas rápidas, 12 modelos em português e menu por botões ou lista. Administração em Configurações. [Uso e modelos preparados](docs/crm-biblioteca-mensagens.md). O piloto inicia pela compilação `ClinicContext`.
+Biblioteca com 27 respostas rápidas, 12 modelos em português e menu por botões ou lista. Administração em Configurações. [Uso e modelos preparados](docs/crm-biblioteca-mensagens.md).
 
 ### Evolução do atendimento
 
@@ -101,4 +101,4 @@ Biblioteca com 27 respostas rápidas, 12 modelos em português e menu por botõe
 
 ### Agenda e retornos na conversa
 
-[Consultas, confirmações, recall de BSV/acupuntura e preparação de acompanhamento](docs/crm-contexto-integrado.md) acessíveis dentro do atendimento. A suíte atual tem 111 testes .NET do CRM e 10 testes JavaScript.
+[Consultas, confirmações, recall de BSV/acupuntura e preparação de acompanhamento](docs/crm-contexto-integrado.md) acessíveis dentro do atendimento. O [contexto por paciente](docs/crm-contexto-por-paciente.md) separa pessoas que usam o mesmo telefone, conserva o acesso por fila e reduz os campos enviados ao navegador. Selecionar e consultar não alteram a agenda nem comprovam identidade. A validação atual de cada commit fica nas execuções do GitHub Actions; os números das entregas anteriores são evidência histórica.

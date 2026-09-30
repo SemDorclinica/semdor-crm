@@ -265,14 +265,14 @@ api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker wo
     var hours = manager ? store.Hours() : null;
     var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
     return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), assistantMode=store.AiConfiguration().Mode,
-        appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).ToArray(), config=manager?store.FlowConfig():null,
+        appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).Select(ReceptionAppointment.From).ToArray(), config=manager?store.FlowConfig():null,
         receptionHours=hours is null?null:new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)},
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/clinic/reception-preset", (AttendanceChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.ReceptionPreset(input.Version,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
-api.MapGet("/conversations/{id}/clinic-context", (string id,HttpContext ctx,PatientContext context) =>
-    context.Get(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,id,DateTimeOffset.UtcNow));
+api.MapGet("/conversations/{id}/clinic-context", (string id,int? patientId,HttpContext ctx,PatientContext context) =>
+    context.Get(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,id,DateTimeOffset.UtcNow,patientId));
 api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClinicConnector clinic,ClinicFlowWorker worker)=>{
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     return Results.Ok(new {configured=clinic.Configured,worker.RecallStatus,worker.LastRecallSync,config=store.RecallConfig(),preview=store.RecallPreview(DateTimeOffset.UtcNow),

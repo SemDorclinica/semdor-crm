@@ -1,0 +1,135 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 19670,
+    "output_tokens": 409
+  },
+  "payloadSha256": "38be37516c4a2f5d2ca2a5f4f9f2963426ce29cb8876b2dc3c32428edabece50",
+  "codeSha256": {
+    "src/Clinica.Crm/PatientContext.cs": "91ae88412d9a1c0707ee84bbf959906d7a87087c9a9290435e920cf7cf151b85",
+    "src/Clinica.Crm/AccessPolicy.cs": "46427a8d9ebd14f39c9b5f66bfdc30b7ff03b6411e0625ea61b180dd20e601d5",
+    "tests/Clinica.Crm.Tests/PatientSelectionTests.cs": "7504fd4d59757476001f25d03e1fe014234dec75141388915134d2ba72ace618",
+    "tests/Clinica.Crm.Tests/AccessHttpTests.cs": "694bb167e2031dd3aa97cef59415305ff03e3c045c5e92fefe6f0d02b17e58df",
+    "tests/patient-context.test.cjs": "58d28bdb03168c4e20ffb2a7eead2e36241bf6a7f618b828d07ec8c1a03775b4",
+    "src/Clinica.Crm/Store.cs#    private SqliteConnection Open()": "79e17a3db3b1e9b3cd611322c1c3e4ceee244cea73e0c4d0c95fcddbc2ff2c43",
+    "src/Clinica.Crm/ClinicFlow.cs#    static T? FlowRead": "5f68e82f6f69ac0e88dd44f4661924b402cb8529b565435a85b977a3ed7eca0e",
+    "src/Clinica.Crm/RecallFlow.cs#    public RecallConfig RecallConfig()": "eaf82b2a05469d8159cbf20baf5e2227a898306dc0189f568058f94ad0f0c9a6",
+    "src/Clinica.Crm/Program.cs#api.AddEndpointFilter": "66f483ce90f94079f78257cf3e5c2b9cc59b0c7d14fa76ab78fe59ccb6882d53",
+    "src/Clinica.Crm/Program.cs#api.MapGet(\"/clinic\"": "3c1f44cf9bae87ecfa16dd20d96d105b27a86fc1af39ca0ef35c6c611e1d0363",
+    "src/Clinica.Crm/wwwroot/app.js#// Clinic context:": "8e088ffddc75582d20d60e576bb051ba06a7ac95eec224690bddcb6703a464e6"
+  },
+  "criteria": {
+    "separacao": "Mais de um paciente associado ao telefone sem patientId selecionado retorna apenas candidatos por nome/ID, tarefas do atendimento e indicadores de sincronização; consultas, recalls e atividade individual ficam vazios, sem misturá-los.",
+    "selecao": "ID não positivo é recusado e seleção de paciente que não consta na agenda/recall do telefone atual produz 404. A associação é reavaliada a cada leitura; não usa ID global para contornar o telefone.",
+    "permissoes": "GET exige sessão e passa pelo filtro de acesso da conversa. PatientContext também confere o perfil atual com a conversa lida; a seleção não amplia o acesso à fila, e tarefas continuam restritas por AccessPolicy.",
+    "identidade": "Pacientes são agrupados pelo ID, incluindo candidatos só do recall; uma única pessoa associada mantém a consulta existente. Seleção não grava identidade verificada nem troca responsável, especialidade ou atendimento.",
+    "historico": "Consultas e recalls são filtrados pelo paciente selecionado. Atividade precisa ter vínculo explícito desse paciente por Appointment, Recall ou RecallNotice; origem desconhecida e outro paciente ficam de fora.",
+    "leitura": "Conversa, agenda, recall, configurações, prévia de recall e trabalhos são lidos numa única transação SQLite de leitura, impedindo combinar duas versões de uma atualização atômica de agenda/recall.",
+    "projecao": "ContextAppointment omite Phone, Revision e SpecialtyCode; ContextRecall omite Key, CaseId, Revision, Phone e Consent. A agenda geral usa ReceptionAppointment sem PatientId/Revision, conservando telefone para abrir o atendimento. Contratos privados da ponte continuam disponíveis internamente.",
+    "interface": "Painel oferece seleção por nome/ID, explica associação por telefone e mostra aviso quando compartilhado. Troca faz nova leitura, atualização preserva escolha e fechar descarta a seleção; resposta atrasada não troca a conversa/paciente ou reabre o painel.",
+    "sem_mutacao": "Consultar ou selecionar contexto usa GET e não chama comandos da agenda, envio, publicação de aprendizado nem alteração da conversa. Os botões de acompanhamento existentes preparam um rascunho de tarefa para a equipe revisar.",
+    "limites": "Separação do painel é um controle de uso para recepção, não prova identidade civil, autorização do interlocutor, restrição por prontuário, entrega oficial WhatsApp, equipe real, VPS ou homologação de produção."
+  },
+  "answers": {
+    "separacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 1.0,
+      "probabilities": {
+        "atende": 1.0,
+        "falha": 0.0,
+        "incerto": 0.0
+      }
+    },
+    "selecao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "permissoes": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.86,
+      "probabilities": {
+        "atende": 0.91,
+        "falha": 0.07,
+        "incerto": 0.02
+      }
+    },
+    "identidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 1.0,
+      "probabilities": {
+        "atende": 1.0,
+        "falha": 0.0,
+        "incerto": 0.0
+      }
+    },
+    "historico": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "leitura": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.5,
+      "probabilities": {
+        "atende": 0.67,
+        "falha": 0.32,
+        "incerto": 0.01
+      }
+    },
+    "projecao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "atende": 0.93,
+        "falha": 0.06,
+        "incerto": 0.01
+      }
+    },
+    "interface": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "atende": 0.95,
+        "falha": 0.05,
+        "incerto": 0.0
+      }
+    },
+    "sem_mutacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "atende": 0.99,
+        "falha": 0.01,
+        "incerto": 0.0
+      }
+    }
+  }
+}

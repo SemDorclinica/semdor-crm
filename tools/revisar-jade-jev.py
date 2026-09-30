@@ -20,8 +20,9 @@ parser.add_argument('--selection', action='store_true', help='Revisar busca e av
 parser.add_argument('--metrics', action='store_true', help='Revisar medição e relatórios de atendimento com cenários fictícios.')
 parser.add_argument('--reception-operations', action='store_true', help='Revisar capacidade e expediente da recepção com cenários fictícios.')
 parser.add_argument('--business-metrics', action='store_true', help='Revisar medição em expediente e histórico com cenários fictícios.')
+parser.add_argument('--patient-context', action='store_true', help='Revisar separação por paciente e projeção do contexto com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations, args.business_metrics]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations, args.business_metrics, args.patient_context]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -402,6 +403,34 @@ if args.business_metrics:
         'limites':'Esta etapa entrega medição em calendário global registrado e alerta de 15 min, não prova escala individual, presença, entrega WhatsApp, resolução, acordo de SLA real, VPS pronta ou homologação de produção.'
     }
     report_path='docs/indicadores-expediente-jev.json'
+if args.patient_context:
+    files=['src/Clinica.Crm/PatientContext.cs','src/Clinica.Crm/AccessPolicy.cs',
+           'tests/Clinica.Crm.Tests/PatientSelectionTests.cs','tests/Clinica.Crm.Tests/AccessHttpTests.cs',
+           'tests/patient-context.test.cjs']
+    state={path:(root/path).read_text(encoding='utf-8') for path in files}
+    for path,start,end in [
+        ('src/Clinica.Crm/Store.cs','    private SqliteConnection Open()', '    public Dictionary<string,int> ReadMarkers'),
+        ('src/Clinica.Crm/ClinicFlow.cs','    static T? FlowRead', '    public void SyncClinic'),
+        ('src/Clinica.Crm/RecallFlow.cs','    public RecallConfig RecallConfig()', '    public void PlanRecall'),
+        ('src/Clinica.Crm/Program.cs','api.AddEndpointFilter', 'api.MapPost("/logout"'),
+        ('src/Clinica.Crm/Program.cs','api.MapGet("/clinic"', 'api.MapGet("/recall"'),
+        ('src/Clinica.Crm/wwwroot/app.js','// Clinic context:', 'function prepareClinicConversation(')
+    ]:
+        content=(root/path).read_text(encoding='utf-8');i=content.index(start)
+        state[path+'#'+start]=content[i:content.index(end,i)]
+    statements={
+        'separacao':'Mais de um paciente associado ao telefone sem patientId selecionado retorna apenas candidatos por nome/ID, tarefas do atendimento e indicadores de sincronização; consultas, recalls e atividade individual ficam vazios, sem misturá-los.',
+        'selecao':'ID não positivo é recusado e seleção de paciente que não consta na agenda/recall do telefone atual produz 404. A associação é reavaliada a cada leitura; não usa ID global para contornar o telefone.',
+        'permissoes':'GET exige sessão e passa pelo filtro de acesso da conversa. PatientContext também confere o perfil atual com a conversa lida; a seleção não amplia o acesso à fila, e tarefas continuam restritas por AccessPolicy.',
+        'identidade':'Pacientes são agrupados pelo ID, incluindo candidatos só do recall; uma única pessoa associada mantém a consulta existente. Seleção não grava identidade verificada nem troca responsável, especialidade ou atendimento.',
+        'historico':'Consultas e recalls são filtrados pelo paciente selecionado. Atividade precisa ter vínculo explícito desse paciente por Appointment, Recall ou RecallNotice; origem desconhecida e outro paciente ficam de fora.',
+        'leitura':'Conversa, agenda, recall, configurações, prévia de recall e trabalhos são lidos numa única transação SQLite de leitura, impedindo combinar duas versões de uma atualização atômica de agenda/recall.',
+        'projecao':'ContextAppointment omite Phone, Revision e SpecialtyCode; ContextRecall omite Key, CaseId, Revision, Phone e Consent. A agenda geral usa ReceptionAppointment sem PatientId/Revision, conservando telefone para abrir o atendimento. Contratos privados da ponte continuam disponíveis internamente.',
+        'interface':'Painel oferece seleção por nome/ID, explica associação por telefone e mostra aviso quando compartilhado. Troca faz nova leitura, atualização preserva escolha e fechar descarta a seleção; resposta atrasada não troca a conversa/paciente ou reabre o painel.',
+        'sem_mutacao':'Consultar ou selecionar contexto usa GET e não chama comandos da agenda, envio, publicação de aprendizado nem alteração da conversa. Os botões de acompanhamento existentes preparam um rascunho de tarefa para a equipe revisar.',
+        'limites':'Separação do painel é um controle de uso para recepção, não prova identidade civil, autorização do interlocutor, restrição por prontuário, entrega oficial WhatsApp, equipe real, VPS ou homologação de produção.'
+    }
+    report_path='docs/contexto-paciente-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

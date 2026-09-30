@@ -2,6 +2,11 @@
 
 Entrega de 29/09/2026, sobre a revisão do atendimento.
 
+Este documento registra a entrega original e sua validação histórica.
+A separação atual de registros quando há telefone compartilhado está descrita em
+[Contexto por paciente](crm-contexto-por-paciente.md); a tela aguarda a seleção
+antes de mostrar registros individuais de mais de uma pessoa.
+
 ## Como usar
 
 Na conversa, clique em **Agenda e retornos**, ao lado da fila e da atendente. A tela reúne:
@@ -32,4 +37,5 @@ O endpoint `/api/conversations/{id}/clinic-context` verifica o acesso à convers
 - No piloto real, a tela foi consultada com sucesso. Os registros de recall do telefone de teste apareceram. Nenhuma tarefa real, consulta ou mensagem foi criada por essa validação.
 - O Jev avaliou sete critérios e marcou atendimento em todos. Relatório: `crm-improvement-patient-context-after-jev.json`. A revisão é auxiliar, sem substituir os testes.
 
-O piloto usa agora a compilação `ClinicContext`, em `http://127.0.0.1:5187`. As condições de produção e os canais ainda pendentes permanecem descritos no README.
+O percurso original foi validado na compilação `ClinicContext`, em `http://127.0.0.1:5187`.
+O [plano atual](crm-producao-plano.md) registra as condições de produção e os critérios ainda pendentes.

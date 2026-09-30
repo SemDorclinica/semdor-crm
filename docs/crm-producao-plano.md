@@ -32,7 +32,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Respostas rápidas / modelos | Editor, aprovação do provedor e janela de 24h | Busca/inserção de resposta rápida com texto preservado validadas na demonstração; modelos testados; homologação real pendente |
 | Conclusão e retornos | Resultado obrigatório e próximo passo com prazo | Percurso visual concluído: retorno fictício criou tarefa com prazo, responsável e conversa; equipe real pendente |
 | Agenda | Sincronizar, confirmar, remarcar, cancelar e reconciliar | Ponte e testes existentes; ambiente real pendente |
-| Contexto do paciente | Histórico com acesso permitido e sem diagnóstico automático | Existente; revisão dos percursos e minimização pendentes |
+| Contexto do paciente | Histórico com acesso permitido e sem diagnóstico automático | Separação por paciente em telefone compartilhado, leitura consistente, acesso por fila e projeções administrativas implementados; 20 regressões e revisão do Jev. Uso pela equipe e integração real pendentes |
 | Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Ciclos, espera registrada e autoria corrigidos; filtros em Brasília, amostra explícita e CSV consistente. Expediente configurável, avisos e capacidade testados com dados fictícios; medição em expediente com revisões e amostra conhecida implementada; cadastro real, metas/turnos e equipe real pendentes |
 | Equipe | Contas individuais, disponibilidade, perfis e filas | Limites transacionais e proteção do último administrador implementados; API e concorrência testadas. Equipe real, turnos e sessão contínua pendentes |
 | Retomada | Reinício sem repetir mensagens; incertezas visíveis | Testado; ampliar falhas durante envio e restauração |
@@ -53,7 +53,8 @@ apenas pela semelhança das telas ou por testes unitários.
    Busca, filtros e inserção de resposta rápida validados; avanço da fila corrigido.
    Indicadores por ciclo e autoria, espera registrada e relatório/CSV corrigidos.
    Capacidade e expediente configurável implementados; continuar com cadastro real,
-   medição em expediente entregue; continuar com metas reais, turnos/equipe,
+   medição em expediente entregue; contexto de telefone compartilhado separado por paciente,
+   com campos internos fora da resposta ao navegador. Continuar com metas reais, turnos/equipe,
    modelos/entrega oficial e dispositivos reais.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
    Backup e restauração isolada com anexos ensaiados; continuar com reconciliação

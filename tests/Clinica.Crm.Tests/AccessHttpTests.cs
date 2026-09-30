@@ -93,6 +93,7 @@ public sealed class AccessHttpTests : IDisposable
         using var a=await Client("attendant");var clinic=await a.GetFromJsonAsync<JsonElement>("/api/clinic");
         var row=Assert.Single(clinic.GetProperty("appointments").EnumerateArray());Assert.Equal(2,row.GetProperty("id").GetInt32());
         Assert.DoesNotContain(hidden.Contact,clinic.GetRawText());
+        Assert.False(row.TryGetProperty("revision",out _));Assert.False(row.TryGetProperty("patientId",out _));
     }
     [Fact] public async Task PatientContextCombinesOnlyMatchingPhoneAndPreservesPatientIdentity()
     {
@@ -106,8 +107,17 @@ public sealed class AccessHttpTests : IDisposable
         using var client=await Client("attendant");var version=store.Get(visible.Id).Version;var jobs=store.Jobs().Count;
         var view=await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{visible.Id}/clinic-context");
         Assert.True(view.GetProperty("sharedPhone").GetBoolean());Assert.Equal(2,view.GetProperty("patients").GetArrayLength());
-        Assert.Equal(2,view.GetProperty("appointments").GetArrayLength());Assert.Single(view.GetProperty("recalls").EnumerateArray());
+        Assert.True(view.GetProperty("selectionRequired").GetBoolean());
+        Assert.Equal(JsonValueKind.Null,view.GetProperty("selectedPatientId").ValueKind);
+        Assert.Empty(view.GetProperty("appointments").EnumerateArray());Assert.Empty(view.GetProperty("recalls").EnumerateArray());
         Assert.DoesNotContain("Segredo",view.GetRawText());Assert.DoesNotContain(hidden.Contact,view.GetRawText());
+        var selected=await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{visible.Id}/clinic-context?patientId=10");
+        Assert.False(selected.GetProperty("selectionRequired").GetBoolean());
+        var appointment=Assert.Single(selected.GetProperty("appointments").EnumerateArray());
+        Assert.Equal(10,appointment.GetProperty("patientId").GetInt32());
+        Assert.Equal(10,Assert.Single(selected.GetProperty("recalls").EnumerateArray()).GetProperty("patientId").GetInt32());
+        Assert.False(appointment.TryGetProperty("revision",out _));Assert.False(appointment.TryGetProperty("phone",out _));
+        Assert.False(Assert.Single(selected.GetProperty("recalls").EnumerateArray()).TryGetProperty("key",out _));
         Assert.Equal(version,store.Get(visible.Id).Version);Assert.Equal(jobs,store.Jobs().Count);
     }
     [Fact] public async Task PatientContextReportsUnavailableAndOldSnapshotsWithoutPretendingThereAreNoPatients()
