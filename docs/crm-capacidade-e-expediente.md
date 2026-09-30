@@ -43,8 +43,9 @@ possível emergência conserva prioridade.
 
 Expediente possui versão/auditoria e fica separado da configuração do menu.
 Alterações em outra sessão não sobrescrevem rascunhos locais. Alterar o menu
-não remove o calendário. Os indicadores continuam em **tempo corrido**; esta
-etapa não recalcula tempos históricos nem desconta intervalos fora do horário.
+não remove o calendário. Os indicadores conservam **tempo corrido**. A etapa
+seguinte acrescenta [medição em expediente](crm-tempos-em-expediente.md), com
+histórico prospectivo e amostra explícita, sem presumir horários antigos.
 
 ## Validação e limites
 
@@ -52,7 +53,9 @@ etapa não recalcula tempos históricos nem desconta intervalos fora do horário
 continuidade, calendário, avisos e persistência. Sete testes de interface
 cobrem carga, formulário, Brasília e rascunhos; o teste existente de saída
 também cobre o novo rascunho. A revisão do Jev está em
-`docs/capacidade-expediente-jev.json`, com probabilidades/confiança preservadas.
+`docs/capacidade-expediente-jev.json`, referente à etapa publicada em
+`72c7b70`, com probabilidades/confiança preservadas. As mudanças posteriores
+de medição têm revisão em `docs/indicadores-expediente-jev.json`.
 Ela não substitui a verificação do servidor nem a homologação da equipe.
 Na revisão atual, o Jev marcou `capacidade_atomica` como `falha`, com confiança
 0,35, sem fornecer justificativa textual. Essa divergência fica registrada.

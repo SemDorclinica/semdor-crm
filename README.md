@@ -24,6 +24,7 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - Áudio com formatos do navegador, conversão para Opus/OGG, proteção de sessão e download com acesso por fila. [Anexos e gravação](docs/crm-anexos-e-audio.md).
 - Perfil explícito de produção para um remetente, Jade observadora, HTTPS e chaves de sessão persistentes. [Configuração e limites](docs/crm-perfil-producao.md).
 - Saúde da operação, disponibilidade do banco/rotina de recepção, alertas e códigos seguros de diagnóstico. [Operação e limites](docs/crm-diagnostico-operacional.md).
+- Tempos corrido e em expediente, com calendário prospectivo e amostra explícita. [Medição da recepção](docs/crm-tempos-em-expediente.md).
 - Pacote verificado e reversão de código preservando atendimentos/aprendizado. [Instalação e reversão](docs/crm-implantacao-e-reversao.md).
 - Busca por palavras/telefone formatado e próximo atendimento respeitando a seleção da recepção. [Busca e fila](docs/crm-busca-e-fila.md).
 - Indicadores por ciclo, espera da recepção e autoria da resposta, com filtros de período e exportação CSV. [Medição e limites](docs/crm-indicadores-recepcao.md).

@@ -55,9 +55,10 @@ public sealed partial class Store {
         return Write(db => {
             if (!TeamProfiles(db).Any(p => p.Id == actor && p.Role is "admin" or "supervisor")) throw new CrmException(403,"Somente a gestão pode alterar o expediente.");
             var old = Hours(db); if (input.Version != old.Version) throw new CrmException(409, "O expediente mudou. Atualize antes de salvar.");
+            EnsureCalendar(db);
             input.Id = "main"; input.Version++; input.UpdatedAt = DateTimeOffset.UtcNow; input.Audit = old.Audit;
             input.Audit.Add(new(input.UpdatedAt, settings.Agents.Single(a => a.Id == actor).Name, "Atualizou expediente da recepção"));
-            FlowPut(db, "reception-hours", "main", input); return input;
+            FlowPut(db, "reception-hours", "main", input); AppendCalendar(db, input, input.UpdatedAt); return input;
         });
     }
     List<TeamProfile> TeamProfiles(SqliteConnection db) => settings.Agents.Select((a, i) =>

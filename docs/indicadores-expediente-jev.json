@@ -1,0 +1,150 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 22466,
+    "output_tokens": 446
+  },
+  "payloadSha256": "cc7d1e74f9bf46e2b78e43cb77d85f3381482cec6c0f87cff8622d0e92ba8b4c",
+  "codeSha256": {
+    "src/Clinica.Crm/ReceptionCalendar.cs": "20725ecdec0b9c4f83d1b72c56124584a5b08c346963f13a3ab15750f50b4d9c",
+    "src/Clinica.Crm/ServiceMetrics.cs": "cce1e5e60d86e92e9224dc23aca48be7c8c79f41ab6ea1f11cb9ec2dd6086bfa",
+    "src/Clinica.Crm/AccessPolicy.cs": "46427a8d9ebd14f39c9b5f66bfdc30b7ff03b6411e0625ea61b180dd20e601d5",
+    "src/Clinica.Crm/ReceptionOperations.cs": "9dc352c075bb0c188a3fc553ad75c749f19eb7c759eb09e114dcd67b3d168ab0",
+    "src/Clinica.Crm/wwwroot/workspace-tools.js": "5b98ef41807bf0b6eb833a4176149df287f5afedbf8f5043b30645721788f8ad",
+    "tests/Clinica.Crm.Tests/ReceptionCalendarTests.cs": "0d1ee6cb6471cee5ed8ff69bf177d1877a414934d264799d38cf5e5233125f2e",
+    "tests/Clinica.Crm.Tests/ServiceMetricsHttpTests.cs": "2c767f0cbba3b5156280261b8cf7412468d8d9622bf11384bdce4ac5ccee8ced",
+    "tests/service-metrics.test.cjs": "49fe53d86ae906f4279d536bbaec90a7983b4a79eb049ccf3db911846dbb3354",
+    "tests/business-wait.test.cjs": "936dfc96fdf6bd8aec4fbfd38ef482e8c80c2126572f166e1f93593f4482bd47",
+    "src/Clinica.Crm/Store.cs#    public Store(": "c7825e7c80a381d93ae5a8f012325755e72965c1e5c51152c037c89b4a92f42e",
+    "src/Clinica.Crm/ServiceWorkflow.cs#    public static DateTimeOffset? WaitingSince": "ede8b9c4c79b80deefed84e9069bbff7561ec7b67b865426e2b24284be48e48e",
+    "src/Clinica.Crm/Program.cs#api.MapGet(\"/conversations\"": "97b1b24dda796b857288239cdc394ea9b54aa50eca988e4771149af29df67c8d",
+    "src/Clinica.Crm/wwwroot/app.js#function reportList(": "6a4544c42ddbd4b4c94fb7588bb977eef3f26788083d30646732177e35654869",
+    "src/Clinica.Crm/wwwroot/app.js#function serviceResponseMatches(": "91afe217e2e2f8afe90bedf2e6b8c6c762156747271146cfa4faf55578375cc7",
+    "src/Clinica.Crm/wwwroot/index.html#<section id=\"page-reports\"": "930fb9ba6a8e9d4d3811dc95a49eb6ec39c353304cfe9946d190dff8d790e4db"
+  },
+  "criteria": {
+    "historico": "Inicialização registra uma linha de base a partir de agora. Saves válidos preservam revisões e registram a nova versão no mesmo banco, sem dados de pacientes; não presumem o calendário anterior à observação.",
+    "calendario": "Interseção em Brasília desconta noite, fim de semana, almoço e datas fechadas; preserva segundos parciais e fim 1440. O caminho semanal rápido só é usado sem regras de mudança de horário sobrepostas ao período.",
+    "mudancas": "Cada revisão vale a partir de From, com desempate por versão. Espera atravessando mudança soma trechos de cada calendário; novo save não aplica os novos intervalos a períodos anteriores.",
+    "incerteza": "Sem cobertura inicial, com período Known=false ou calendário desligado em qualquer trecho, a medição em expediente é null. Não mostra medição parcial como completa nem transforma ausência em zero.",
+    "reversao": "Mudança de configuração por código antigo sem revisão correspondente invalida conservadoramente o último período não limitado. Reinício marca essa incerteza e começa nova cobertura observada; não inventa a data da mudança perdida.",
+    "transacao": "Validação de versão de expediente, configuração e sua revisão são escritas na mesma transação imediata. Save recusado não adiciona revisão; duas edições com a mesma versão deixam um sucesso e uma recusa.",
+    "resposta": "Medição por ciclo mantém autoria, tempo corrido e tempo desde a entrada; expediente só é medido com início de fila conhecido e primeira saída humana válida. Não atribui primeira resposta a quem recebeu transferência.",
+    "espera": "Menu/IA sem espera humana e histórico sem relógio de fila não ganham espera em expediente. A API lê calendário/configuração/conversas na mesma transação de leitura e retorna contagem/instante de medição sem armazenamento de revisões; a seleção continua filtrada pelo perfil autorizado, lido uma vez para o lote.",
+    "interface": "Escolher medição muda médias/legendas, conserva filtros, volumes e autoria; amostra desconhecida fica fora da média, mas zero validamente medido entra. Filtro de 15 min em expediente usa a contagem retornada pelo servidor.",
+    "csv": "CSV usa seleção comum e conserva tempos corrido/desde entrada; acrescenta expediente, diferenciando zero de null e preservando escape de fórmulas. Não altera o conteúdo conforme a escolha de média.",
+    "limites": "Esta etapa entrega medição em calendário global registrado e alerta de 15 min, não prova escala individual, presença, entrega WhatsApp, resolução, acordo de SLA real, VPS pronta ou homologação de produção."
+  },
+  "answers": {
+    "historico": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.94,
+      "probabilities": {
+        "falha": 0.04,
+        "incerto": 0.0,
+        "atende": 0.96
+      }
+    },
+    "calendario": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.92,
+      "probabilities": {
+        "falha": 0.05,
+        "incerto": 0.0,
+        "atende": 0.95
+      }
+    },
+    "mudancas": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "falha": 0.03,
+        "incerto": 0.0,
+        "atende": 0.97
+      }
+    },
+    "incerteza": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "falha": 0.06,
+        "incerto": 0.0,
+        "atende": 0.9400000000000001
+      }
+    },
+    "reversao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.0,
+        "incerto": 0.0,
+        "atende": 1.0
+      }
+    },
+    "transacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.81,
+      "probabilities": {
+        "falha": 0.12,
+        "incerto": 0.0,
+        "atende": 0.88
+      }
+    },
+    "resposta": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
+      }
+    },
+    "espera": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.88,
+      "probabilities": {
+        "falha": 0.07,
+        "incerto": 0.0,
+        "atende": 0.93
+      }
+    },
+    "interface": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.97,
+      "probabilities": {
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
+      }
+    },
+    "csv": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.98,
+      "probabilities": {
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.86,
+      "probabilities": {
+        "falha": 0.05,
+        "incerto": 0.05,
+        "atende": 0.9
+      }
+    }
+  }
+}

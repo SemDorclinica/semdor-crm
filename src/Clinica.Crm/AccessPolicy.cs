@@ -14,11 +14,11 @@ public sealed class AccessPolicy(WorkspaceStore workspace, Store store)
         if (!CanRead(actor, conversation)) throw new CrmException(403, "Este atendimento pertence a uma fila fora do seu acesso.");
         return conversation;
     }
-    public List<Conversation> Conversations(string actor)
+    public List<Conversation> Conversations(string actor, IEnumerable<Conversation>? snapshot = null)
     {
         var profile = workspace.Team().FirstOrDefault(t => t.Id == actor);
         if (profile is null) return [];
-        return store.List().Where(c => profile.Role is "admin" or "supervisor" || profile.Queues.Contains(c.Queue)).ToList();
+        return (snapshot ?? store.List()).Where(c => profile.Role is "admin" or "supervisor" || profile.Queues.Contains(c.Queue)).ToList();
     }
     public List<ContactCard> Contacts(string actor)
     {

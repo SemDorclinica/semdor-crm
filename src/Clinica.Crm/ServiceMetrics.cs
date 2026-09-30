@@ -12,7 +12,8 @@ public sealed class ServiceClock {
 public sealed record ServiceMetric(int Cycle, DateTimeOffset StartedAt, bool Closed, DateTimeOffset? ClosedAt,
     string? Queue, string? AgentId, DateTimeOffset? FirstIncomingAt, DateTimeOffset? HumanReadyAt,
     DateTimeOffset? FirstReplyAt, string? FirstReplyAgentId, string? FirstReplyStatus,
-    double? ReceptionResponseSeconds, double? PatientResponseSeconds, ServiceResolution? Resolution);
+    double? ReceptionResponseSeconds, double? PatientResponseSeconds, ServiceResolution? Resolution,
+    double? BusinessResponseSeconds = null);
 
 public static class ServiceMetrics {
     public static bool HumanSent(Message m) => m.Direction == "out" && !string.IsNullOrWhiteSpace(m.AgentId)
@@ -27,7 +28,7 @@ public static class ServiceMetrics {
         return times.Distinct().Order().ToArray();
     }
     public static DateTimeOffset? LastClosure(Conversation c) => ClosureTimes(c).Select(at => (DateTimeOffset?)at).LastOrDefault();
-    public static ServiceMetric[] Calculate(Conversation c, IEnumerable<Agent> agents) {
+    public static ServiceMetric[] Calculate(Conversation c, IEnumerable<Agent> agents, IEnumerable<ReceptionCalendarRevision>? calendar = null) {
         var result = new List<ServiceMetric>(); DateTimeOffset? previous = null;
         var boundaries = ClosureTimes(c).Select(at => (DateTimeOffset?)at).ToList();
         if (!c.Closed || boundaries.Count == 0) boundaries.Add(null);
@@ -50,7 +51,8 @@ public static class ServiceMetrics {
                 result.Add(new(result.Count + 1, incoming?.At ?? messages.FirstOrDefault()?.At ?? audits.FirstOrDefault()?.At ?? c.UpdatedAt,
                     closed, end, queue, owner, incoming?.At, readyAt, reply?.At, reply?.AgentId, reply?.Status,
                     readyAt is null || reply is null ? null : (reply.At - readyAt.Value).TotalSeconds,
-                    incoming is null || reply is null ? null : (reply.At - incoming.At).TotalSeconds, resolution));
+                    incoming is null || reply is null ? null : (reply.At - incoming.At).TotalSeconds, resolution,
+                    readyAt is null || reply is null || calendar is null ? null : ReceptionCalendar.Seconds(calendar,readyAt.Value,reply.At)));
             previous = end;
         }
         return result.ToArray();
@@ -75,5 +77,5 @@ public sealed partial class Store {
     static void RecordServiceClosure(SqliteConnection db, Conversation c, DateTimeOffset at) {
         c.ServiceClock.Closures.Add(new(at, c.Queue, c.AgentId)); FlowPut(db, "service-clock", c.Id, c.ServiceClock);
     }
-    public ServiceMetric[] Metrics(Conversation c) => ServiceMetrics.Calculate(c, settings.Agents);
+    public ServiceMetric[] Metrics(Conversation c, ReceptionCalendarRevision[]? calendar = null) => ServiceMetrics.Calculate(c, settings.Agents, calendar ?? CalendarHistory());
 }

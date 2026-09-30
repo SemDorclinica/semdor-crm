@@ -54,12 +54,14 @@
         && (!agentId || s.agentId === agentId) && (!queue || s.queue === queue);
     });
   }
-  function responseSummary(services = []) {
+  function responseSummary(services = [], basis = 'elapsed') {
+    const field = basis === 'business' ? 'businessResponseSeconds' : 'receptionResponseSeconds';
     const measured = services.filter(s => s.firstReplyAgentId && s.firstReplyAgentId !== 'automation'
       && s.humanReadyAt && s.firstReplyAt && Number.isFinite(Date.parse(s.humanReadyAt))
       && Date.parse(s.firstReplyAt) >= Date.parse(s.humanReadyAt)
-      && Number.isFinite(s.receptionResponseSeconds) && s.receptionResponseSeconds >= 0);
-    return {count:measured.length,seconds:measured.length ? measured.reduce((sum,s)=>sum+s.receptionResponseSeconds,0)/measured.length : null};
+      && Number.isFinite(s.receptionResponseSeconds) && s.receptionResponseSeconds >= 0
+      && Number.isFinite(s[field]) && s[field] >= 0 && s[field] <= s.receptionResponseSeconds);
+    return {count:measured.length,seconds:measured.length ? measured.reduce((sum,s)=>sum+s[field],0)/measured.length : null};
   }
   const api = {normalize,textMatches,dayKey,search,daySummary,nextUnassigned,clinicPending,serviceRows,reportSelection,responseSummary};
   if (typeof module === 'object' && module.exports) module.exports = api;

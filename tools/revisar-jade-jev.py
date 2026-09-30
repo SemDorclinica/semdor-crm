@@ -19,8 +19,9 @@ parser.add_argument('--deployment', action='store_true', help='Revisar pacote, a
 parser.add_argument('--selection', action='store_true', help='Revisar busca e avanço da fila com cenários fictícios.')
 parser.add_argument('--metrics', action='store_true', help='Revisar medição e relatórios de atendimento com cenários fictícios.')
 parser.add_argument('--reception-operations', action='store_true', help='Revisar capacidade e expediente da recepção com cenários fictícios.')
+parser.add_argument('--business-metrics', action='store_true', help='Revisar medição em expediente e histórico com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations, args.business_metrics]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -371,6 +372,36 @@ if args.reception_operations:
         'limites':'Esta etapa mede carga aberta e configura expediente, não mede presença online, não redistribui automaticamente a fila antiga, não ajusta indicadores de tempo corrido ao expediente, nem homologa produção/equipe/entrega oficial.'
     }
     report_path='docs/capacidade-expediente-jev.json'
+if args.business_metrics:
+    files = ['src/Clinica.Crm/ReceptionCalendar.cs','src/Clinica.Crm/ServiceMetrics.cs','src/Clinica.Crm/AccessPolicy.cs',
+             'src/Clinica.Crm/ReceptionOperations.cs','src/Clinica.Crm/wwwroot/workspace-tools.js',
+             'tests/Clinica.Crm.Tests/ReceptionCalendarTests.cs','tests/Clinica.Crm.Tests/ServiceMetricsHttpTests.cs',
+             'tests/service-metrics.test.cjs','tests/business-wait.test.cjs']
+    state = {path: (root/path).read_text(encoding='utf-8') for path in files}
+    for path,start,end in [
+        ('src/Clinica.Crm/Store.cs','    public Store(','    private static List<Conversation> All'),
+        ('src/Clinica.Crm/ServiceWorkflow.cs','    public static DateTimeOffset? WaitingSince','    public Conversation CloseService'),
+        ('src/Clinica.Crm/Program.cs','api.MapGet("/conversations"','api.MapPost("/conversations",'),
+        ('src/Clinica.Crm/wwwroot/app.js','function reportList(','document.addEventListener(\'visibilitychange\''),
+        ('src/Clinica.Crm/wwwroot/app.js','function serviceResponseMatches(','function renderServiceQueue('),
+        ('src/Clinica.Crm/wwwroot/index.html','<section id="page-reports"','</section>')
+    ]:
+        content=(root/path).read_text(encoding='utf-8');i=content.index(start)
+        state[path+'#'+start]=content[i:content.index(end,i)]
+    statements = {
+        'historico':'Inicialização registra uma linha de base a partir de agora. Saves válidos preservam revisões e registram a nova versão no mesmo banco, sem dados de pacientes; não presumem o calendário anterior à observação.',
+        'calendario':'Interseção em Brasília desconta noite, fim de semana, almoço e datas fechadas; preserva segundos parciais e fim 1440. O caminho semanal rápido só é usado sem regras de mudança de horário sobrepostas ao período.',
+        'mudancas':'Cada revisão vale a partir de From, com desempate por versão. Espera atravessando mudança soma trechos de cada calendário; novo save não aplica os novos intervalos a períodos anteriores.',
+        'incerteza':'Sem cobertura inicial, com período Known=false ou calendário desligado em qualquer trecho, a medição em expediente é null. Não mostra medição parcial como completa nem transforma ausência em zero.',
+        'reversao':'Mudança de configuração por código antigo sem revisão correspondente invalida conservadoramente o último período não limitado. Reinício marca essa incerteza e começa nova cobertura observada; não inventa a data da mudança perdida.',
+        'transacao':'Validação de versão de expediente, configuração e sua revisão são escritas na mesma transação imediata. Save recusado não adiciona revisão; duas edições com a mesma versão deixam um sucesso e uma recusa.',
+        'resposta':'Medição por ciclo mantém autoria, tempo corrido e tempo desde a entrada; expediente só é medido com início de fila conhecido e primeira saída humana válida. Não atribui primeira resposta a quem recebeu transferência.',
+        'espera':'Menu/IA sem espera humana e histórico sem relógio de fila não ganham espera em expediente. A API lê calendário/configuração/conversas na mesma transação de leitura e retorna contagem/instante de medição sem armazenamento de revisões; a seleção continua filtrada pelo perfil autorizado, lido uma vez para o lote.',
+        'interface':'Escolher medição muda médias/legendas, conserva filtros, volumes e autoria; amostra desconhecida fica fora da média, mas zero validamente medido entra. Filtro de 15 min em expediente usa a contagem retornada pelo servidor.',
+        'csv':'CSV usa seleção comum e conserva tempos corrido/desde entrada; acrescenta expediente, diferenciando zero de null e preservando escape de fórmulas. Não altera o conteúdo conforme a escolha de média.',
+        'limites':'Esta etapa entrega medição em calendário global registrado e alerta de 15 min, não prova escala individual, presença, entrega WhatsApp, resolução, acordo de SLA real, VPS pronta ou homologação de produção.'
+    }
+    report_path='docs/indicadores-expediente-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

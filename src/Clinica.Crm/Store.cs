@@ -25,6 +25,7 @@ public sealed partial class Store
             CREATE INDEX IF NOT EXISTS crm_flow_state_at ON workspace(json_extract(data,'$.State'),json_extract(data,'$.At')) WHERE kind='flowjob';
             """;
         cmd.ExecuteNonQuery();
+        Write(db => { EnsureCalendar(db); return true; });
         if (settings.Production) InitializeProductionObserver();
         // After a process interruption, never automatically resend an ambiguous submission.
         Write(db => { foreach (var c in All(db)) { var changed = false;

@@ -6,7 +6,7 @@ const part=(start,end)=>code.slice(code.indexOf(start),code.indexOf(end,code.ind
 const base={cycle:1,startedAt:'2026-09-29T12:00:00Z',closed:false,queue:'Recepção',agentId:'bia',firstIncomingAt:'2026-09-29T12:00:00Z',humanReadyAt:'2026-09-29T12:05:00Z',firstReplyAt:'2026-09-29T12:06:30Z',firstReplyAgentId:'ana',firstReplyStatus:'accepted',receptionResponseSeconds:90,patientResponseSeconds:390};
 const conversation=(services=[base])=>({id:'fictional',name:'Pessoa fictícia',contact:'5511999990001',sender:'sender',queue:'Agendamento',agentId:'bia',stage:'Em conversa',priority:'Normal',closed:false,services});
 function harness(cs=[conversation()]){
- const elements=Object.fromEntries(['reportFrom','reportTo','reportAgent','reportQueue','reportCount'].map(id=>[id,{value:'',options:[{}]}]));
+ const elements=Object.fromEntries(['reportFrom','reportTo','reportAgent','reportQueue','reportCount','reportTiming','reportTimingHeader'].map(id=>[id,{value:'',options:[{}]}]));
  const rendered={};const context={WorkspaceTools,conversations:cs,session:{agents:[{id:'ana',name:'Ana'},{id:'bia',name:'Bia'}],queues:['Recepção','Agendamento'],stages:[]},data:{tasks:[]},Date,Intl,
   $:id=>elements[id],html:(id,value)=>rendered[id]=value,options:()=>{},renderServiceOutcomes:()=>{},name:c=>c.name,icon:()=>'',initials:()=>'',statuses:{accepted:'Aceita · entrega pendente'},esc:v=>String(v??'').replace(/[<>]/g,c=>c==='<'?'&lt;':'&gt;')};
  vm.createContext(context);vm.runInContext(part('function responseTime(', '\nfunction renderContacts')+'\n'+part('function reportList(',"['reportFrom'")+'\n'+part('function reportDate(',"on('exportReport'")+'\n'+code.split('\n').find(line=>line.startsWith('function csvCell(')),context);
@@ -57,7 +57,7 @@ test('ciclos sem resposta não viram respostas iniciais da linha sem responsáve
 });
 test('CSV usa a mesma seleção e registra ciclo, remetente, autoria, entrega e ambos os tempos',()=>{
  const h=harness();h.elements.reportQueue.value='Recepção';const rows=h.context.reportCsvRows();
- assert.equal(rows.length,2);assert.equal(rows[0].length,18);assert.equal(rows[1].length,18);
+ assert.equal(rows.length,2);assert.equal(rows[0].length,19);assert.equal(rows[1].length,19);
  assert.equal(rows[1][3],1);assert.equal(rows[1][4],'Recepção');assert.equal(rows[1][5],'Bia');assert.equal(rows[1][14],'Ana');
  assert.equal(rows[1][15],'Aceita · entrega pendente');assert.equal(rows[1][16],90);assert.equal(rows[1][17],390);
  h.elements.reportQueue.value='Agendamento';assert.equal(h.context.reportCsvRows().length,1);
@@ -71,4 +71,29 @@ test('painel usa o primeiro início de espera pendente em vez da última entrada
  const h=harness([c,{...c,id:'menu',awaitingMenu:true,waitingSince:null},{...c,id:'ai',attendanceMode:'ai',waitingSince:null}]);h.context.renderDashboard();
  assert.match(h.rendered.attention,/1 atendimento\(s\) aguardando resposta humana.*Maior espera: 20 min/);
  assert.match(h.rendered.metrics,/<strong>1<\/strong><small>Na recepção, sem responsável/);
+});
+
+test('média em expediente distingue zero medido de calendário desconhecido e exige amostra válida',()=>{
+ const rows=[{...base,businessResponseSeconds:0},{...base,businessResponseSeconds:30},
+  {...base,businessResponseSeconds:null},{...base,businessResponseSeconds:91},
+  {...base,humanReadyAt:null,businessResponseSeconds:0},{...base,firstReplyAgentId:'automation',businessResponseSeconds:0}];
+ assert.deepEqual(WorkspaceTools.responseSummary(rows,'business'),{count:2,seconds:15});
+ assert.deepEqual(WorkspaceTools.responseSummary(rows.slice(2),'business'),{count:0,seconds:null});
+});
+
+test('seleção de medição muda média e legenda, preservando responsável, autoria e volume',()=>{
+ const h=harness([conversation([{...base,businessResponseSeconds:30}])]);h.elements.reportTiming.value='business';
+ h.context.renderReports();assert.match(h.rendered.reportMetrics,/30 s/);assert.match(h.rendered.reportMetrics,/1 respostas com histórico de expediente completo/);
+ assert.equal(h.elements.reportTimingHeader.textContent,'Tempo médio em expediente');
+ assert.match(h.rendered.reportRows,/<td>Ana<\/td><td>0<\/td><td>0<\/td><td>0<\/td><td>1<\/td><td>30 s<\/td>/);
+ assert.match(h.rendered.reportRows,/<td>Bia<\/td><td>1<\/td><td>1<\/td><td>0<\/td><td>0<\/td><td>—<\/td>/);
+ h.elements.reportTiming.value='elapsed';h.context.renderReports();assert.match(h.rendered.reportMetrics,/1,5 min/);
+ assert.equal(h.elements.reportTimingHeader.textContent,'Tempo médio corrido');
+});
+
+test('CSV mantém tempo total e corrido e acrescenta expediente sem apagar zero ou fabricar nulos',()=>{
+ const h=harness([conversation([{...base,businessResponseSeconds:0},{...base,cycle:2,businessResponseSeconds:null}])]);
+ h.elements.reportTiming.value='business';const rows=h.context.reportCsvRows();
+ assert.equal(rows[0][18],'Tempo em expediente da recepção (s)');assert.equal(rows[1][16],90);assert.equal(rows[1][17],390);
+ assert.equal(rows[1][18],0);assert.equal(rows[2][18],'');
 });

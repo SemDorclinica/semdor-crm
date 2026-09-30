@@ -33,7 +33,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Conclusão e retornos | Resultado obrigatório e próximo passo com prazo | Percurso visual concluído: retorno fictício criou tarefa com prazo, responsável e conversa; equipe real pendente |
 | Agenda | Sincronizar, confirmar, remarcar, cancelar e reconciliar | Ponte e testes existentes; ambiente real pendente |
 | Contexto do paciente | Histórico com acesso permitido e sem diagnóstico automático | Existente; revisão dos percursos e minimização pendentes |
-| Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Ciclos, espera registrada e autoria corrigidos; filtros em Brasília, amostra explícita e CSV consistente. Expediente configurável, avisos e capacidade testados com dados fictícios; cadastro real, SLA de expediente e equipe real pendentes |
+| Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Ciclos, espera registrada e autoria corrigidos; filtros em Brasília, amostra explícita e CSV consistente. Expediente configurável, avisos e capacidade testados com dados fictícios; medição em expediente com revisões e amostra conhecida implementada; cadastro real, metas/turnos e equipe real pendentes |
 | Equipe | Contas individuais, disponibilidade, perfis e filas | Limites transacionais e proteção do último administrador implementados; API e concorrência testadas. Equipe real, turnos e sessão contínua pendentes |
 | Retomada | Reinício sem repetir mensagens; incertezas visíveis | Testado; ampliar falhas durante envio e restauração |
 | Escala | Conversas simultâneas com diferentes atrasos do provedor | Isolamento implementado; ensaio sintético com um envio retido e 100 conversas adicionais, limite de concorrência e envio único; carga da infraestrutura real pendente |
@@ -53,7 +53,8 @@ apenas pela semelhança das telas ou por testes unitários.
    Busca, filtros e inserção de resposta rápida validados; avanço da fila corrigido.
    Indicadores por ciclo e autoria, espera registrada e relatório/CSV corrigidos.
    Capacidade e expediente configurável implementados; continuar com cadastro real,
-   SLA em expediente, turnos/equipe, modelos/entrega oficial e dispositivos reais.
+   medição em expediente entregue; continuar com metas reais, turnos/equipe,
+   modelos/entrega oficial e dispositivos reais.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
    Backup e restauração isolada com anexos ensaiados; continuar com reconciliação
    de falhas e operação externa das cópias. Diagnóstico local, alertas e códigos
