@@ -14,3 +14,13 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - run: dotnet test SemDor.Crm.sln -c Debug --logger "trx;LogFileName=tests.trx"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Testar interação e navegação da recepção
+        shell: pwsh
+        run: |
+          node --check src/Clinica.Crm/wwwroot/app.js
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $jsTests = Get-ChildItem tests -Filter '*.test.cjs' | ForEach-Object { $_.FullName }
+          node --test @jsTests

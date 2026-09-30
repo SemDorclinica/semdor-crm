@@ -1,0 +1,100 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 6524,
+    "output_tokens": 287
+  },
+  "payloadSha256": "d1defa7df582f9db9435785233e1d1c7da7d8cb38a4affa7e3c0b2c10c5fd60c",
+  "codeSha256": {
+    "src/Clinica.Crm/wwwroot/workspace-navigation.js": "d1c01bc29ba379e78c37d15dd280395687d68391ea0b8e808573a836b7c88d90",
+    "tests/workspace-navigation.test.cjs": "9967f6e9b996f6e0ed1ecf5a6c582c88c7097000a29c6eb5a8e8fba871cb8375",
+    "tests/conversation-navigation.test.cjs": "7f832448752a4a227c3cb85a679465d0516cfe0ddf8dbbf0be86fb724a31a114",
+    "tests/service-composer.test.cjs": "ac5278b5e5362b6395359714d2bf4c0ccd64cb81d45ef5f08564c7f2ef01531d",
+    "app.js#async function run(": "b2d7b2f2edd12961c3f5900bbc70e2e903ddd791b3a24575c3b366e3de5f33ad",
+    "app.js#async function open(": "987432f1e5e04282110d2b087ee99ac0d12d807394691fb643d23e70d100f5cb",
+    "app.js#async function sendConversation(": "666810acb7423455fa3ba34ad42dd07e7cebb273195400180d111bdba134c3ca",
+    "app.js#events": "0926c747417bd0d788013fff2f6c932ab4c1582e389a1e7ccf0566befec302c0",
+    "app.js#route-state": "a884bca5f57f6a415290eee3471ce335c059b3e9d9db563c4dda404e65a7df35"
+  },
+  "criteria": {
+    "destinos": "parse recusa nomes herdados, aceita aliases existentes e não deixa percent-encoding inválido lançar exceção.",
+    "sequencia": "A fila aplica um destino por vez, invalida o resultado de leitura anterior ao receber um destino novo e coalesce popstate/hashchange iguais em andamento.",
+    "envio": "ready adia mudanças de URL durante run/refresh; finalmente chama flush sem descartar o último destino solicitado.",
+    "rascunhos": "open guarda o texto da conversa anterior novamente depois da leitura assíncrona e antes de trocar current; restaura o rascunho de resposta da nova conversa sem misturar a nota.",
+    "sessao": "open verifica token e sessão depois da API e antes de alterar current; cancel na saída/401 invalida leitura antiga.",
+    "historico": "Navegação pelos botões usa pushState apenas se mudou o destino; aplicar o histórico utiliza replaceState, sem criar um ciclo de novas entradas.",
+    "incerteza": "sendConversation mantém ID e texto no erro de rede, impede alteração do conteúdo incerto e não trata atualização falha após envio aceito como falha da submissão."
+  },
+  "answers": {
+    "destinos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.82,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.88,
+        "falha": 0.11
+      }
+    },
+    "sequencia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.93,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.95,
+        "falha": 0.05
+      }
+    },
+    "envio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.85,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.9,
+        "falha": 0.09
+      }
+    },
+    "rascunhos": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.57,
+      "probabilities": {
+        "incerto": 0.02,
+        "atende": 0.71,
+        "falha": 0.27
+      }
+    },
+    "sessao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.55,
+      "probabilities": {
+        "incerto": 0.01,
+        "atende": 0.7,
+        "falha": 0.29
+      }
+    },
+    "historico": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.55,
+      "probabilities": {
+        "incerto": 0.05,
+        "atende": 0.7,
+        "falha": 0.25
+      }
+    },
+    "incerteza": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.82,
+      "probabilities": {
+        "incerto": 0.0,
+        "atende": 0.89,
+        "falha": 0.11
+      }
+    }
+  }
+}

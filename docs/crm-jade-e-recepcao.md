@@ -20,6 +20,17 @@ e o histórico permanecem durante a transferência.
 Em Configurações / Atendimento e agenda, o editor permite alterar as mensagens e destinos dos submenus.
 Salvar a etapa inicial não apaga as etapas seguintes.
 
+Links diretos e os botões voltar/avançar acompanham a tela selecionada.
+Rascunhos de resposta e nota ficam separados por conversa, apenas na memória
+da sessão. Uma leitura atrasada não pode abrir outra conversa depois de uma
+nova escolha ou saída da conta. Atualizar ou fechar a página pede cuidado com
+rascunhos; os textos não são guardados no armazenamento permanente do navegador.
+
+Na demonstração visual, concluir com “Retorno necessário” criou uma tarefa
+com responsável, prazo e atendimento vinculado. A conclusão não envia uma
+mensagem ao paciente. Esse percurso ainda precisa ser homologado com a equipe
+real e sua rotina de retornos.
+
 ## Recuperação e controle humano
 
 O menu aceita cliques oficiais ou a opção digitada. Tokens de outra conversa

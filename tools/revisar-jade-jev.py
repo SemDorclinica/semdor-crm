@@ -1,11 +1,15 @@
 """Jev reviews code and synthetic acceptance criteria; never CRM records or keys."""
 import hashlib
+import argparse
 import json
 import os
 import urllib.request
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
+parser = argparse.ArgumentParser()
+parser.add_argument('--navigation', action='store_true', help='Revisar apenas navegação e cenários fictícios.')
+args = parser.parse_args()
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -37,6 +41,26 @@ statements = {
     'limite_lista': 'Cada página aceita entre 1 e 9 opções; somente submenu acrescenta a opção 0 para voltar, resultando no máximo 10 linhas na lista.',
     'dados': 'Aprendizado não contém publicação automática de mensagens privadas nem envia dados de pacientes ao Jev; ocultação parcial ainda exige revisão humana.'
 }
+report_path = 'docs/jade-observacao-jev.json'
+if args.navigation:
+    files = ['src/Clinica.Crm/wwwroot/workspace-navigation.js', 'tests/workspace-navigation.test.cjs', 'tests/conversation-navigation.test.cjs', 'tests/service-composer.test.cjs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    code = (root / 'src/Clinica.Crm/wwwroot/app.js').read_text(encoding='utf-8')
+    for start, end in [('async function run(', '\nfunction refresh('), ('async function open(', '\nfunction renderDetail('), ('async function sendConversation(', '\nlet templateSelected')]:
+        i = code.index(start)
+        state['app.js#' + start] = code[i:code.index(end, i)]
+    state['app.js#events'] = '\n'.join(line for line in code.splitlines() if "addEventListener('hashchange'" in line or "addEventListener('popstate'" in line or "on('back','click'" in line)
+    state['app.js#route-state'] = '\n'.join(line for line in code.splitlines() if 'function api(' in line or 'refreshPromise=null' in line)
+    statements = {
+        'destinos': 'parse recusa nomes herdados, aceita aliases existentes e não deixa percent-encoding inválido lançar exceção.',
+        'sequencia': 'A fila aplica um destino por vez, invalida o resultado de leitura anterior ao receber um destino novo e coalesce popstate/hashchange iguais em andamento.',
+        'envio': 'ready adia mudanças de URL durante run/refresh; finalmente chama flush sem descartar o último destino solicitado.',
+        'rascunhos': 'open guarda o texto da conversa anterior novamente depois da leitura assíncrona e antes de trocar current; restaura o rascunho de resposta da nova conversa sem misturar a nota.',
+        'sessao': 'open verifica token e sessão depois da API e antes de alterar current; cancel na saída/401 invalida leitura antiga.',
+        'historico': 'Navegação pelos botões usa pushState apenas se mudou o destino; aplicar o histórico utiliza replaceState, sem criar um ciclo de novas entradas.',
+        'incerteza': 'sendConversation mantém ID e texto no erro de rede, impede alteração do conteúdo incerto e não trata atualização falha após envio aceito como falha da submissão.'
+    }
+    report_path = 'docs/navegacao-recepcao-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()
@@ -48,5 +72,5 @@ with urllib.request.build_opener(NoRedirect()).open(req, timeout=55) as response
     result = json.loads(response.read(1_000_000))
 report = {'model': result.get('model'), 'usage': result.get('usage'), 'payloadSha256': hashlib.sha256(payload).hexdigest(),
           'codeSha256': {path: hashlib.sha256(text.encode()).hexdigest() for path, text in state.items()}, 'criteria': statements, 'answers': result.get('answers', {})}
-(root / 'docs/jade-observacao-jev.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+(root / report_path).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
 print(json.dumps({'model': report['model'], 'answers': report['answers']}, ensure_ascii=False))

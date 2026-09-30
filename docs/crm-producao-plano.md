@@ -23,13 +23,13 @@ apenas pela semelhança das telas ou por testes unitários.
 | Controle humano | HUMANO e tomada interrompem o menu | Testado no domínio; entrega nativa pendente |
 | Um número / atendentes | Um vencedor, autoria e transferência com contexto | Duas sessões demo testadas; equipe real pendente |
 | Filtros | Clínica, assunto, fila e responsável | Implementado; percurso no navegador em validação |
-| Navegação e rascunhos | Link direto, voltar/avançar e preservação do texto ao mudar de tela | Falha de atualização ao alterar somente o fragmento da URL identificada; correção pendente |
+| Navegação e rascunhos | Link direto, voltar/avançar e preservação do texto ao mudar de tela | Corrigido; testes de navegação concorrente e validação visual com resposta/nota separadas |
 | Velocidade | Menu independente do modelo e da agenda | 467–609 ms em um cenário local; carga pendente |
 | Duplicidade | Recebimento e reserva idempotentes; sem repetir envio incerto | Testes existentes e novos; sem garantia universal de igualdade semântica |
 | Provedor | Aceito/entregue/lido/falho/incerto coerentes | Testado; confirmação oficial no WhatsApp pendente |
 | Anexos / áudio | Permissões, arquivos, envio, leitura e gravação | Existente; percurso completo no navegador/piloto pendente |
 | Respostas rápidas / modelos | Editor, aprovação do provedor e janela de 24h | Existente e testado; homologação real pendente |
-| Conclusão e retornos | Resultado obrigatório e próximo passo com prazo | Existente; operação completa da equipe pendente |
+| Conclusão e retornos | Resultado obrigatório e próximo passo com prazo | Percurso visual concluído: retorno fictício criou tarefa com prazo, responsável e conversa; equipe real pendente |
 | Agenda | Sincronizar, confirmar, remarcar, cancelar e reconciliar | Ponte e testes existentes; ambiente real pendente |
 | Contexto do paciente | Histórico com acesso permitido e sem diagnóstico automático | Existente; revisão dos percursos e minimização pendentes |
 | Operação e qualidade | Espera, autoria, pendências e avaliação com evidência humana | Existente; ampliar validação dos indicadores |
@@ -46,8 +46,8 @@ apenas pela semelhança das telas ou por testes unitários.
 
 1. Entregue: Jade observadora, retirada da base, aprendizado revisável,
    menu por clínica/especialidade, filtros e rotina rápida.
-2. Próxima etapa: navegação e rascunhos; percursos da recepção no navegador; concluir, retornar,
-   transferir, anexar, buscar, respostas rápidas e validar indicadores.
+2. Em andamento: navegação, rascunhos e conclusão com tarefa de retorno validados.
+   Continuar com transferência, anexos, busca, respostas rápidas e indicadores.
 3. Robustez: concorrência entre conversas, reconciliação de falhas, limites
    da fila de aprendizado, diagnóstico, backup e restauração.
 4. Instalação: pacote isolado e reversível, HTTPS/webhook permanente,
