@@ -92,7 +92,12 @@ public sealed class ReceptionDispatchTests : IDisposable {
         for (var i = 2; i <= 101; i++) Receive(i);
         using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(12));
         try {
-            while (sender.Sends.Count < 101 || store.PendingReceptionJobs().Count > 0) await Task.Delay(20, limit.Token);
+            // The provider callback starts before Complete/FinishJob persist the result.
+            // Wait for durable completion rather than treating submission as completion.
+            while (sender.Sends.Count < 101 || store.PendingReceptionJobs().Count > 0
+                || store.List().Any(c => c.Id != slow.Id && c.Messages.Last().Status != "simulated")
+                || store.Jobs().Any(j => j.ConversationId != slow.Id && j.State != "simulated"))
+                await Task.Delay(20, limit.Token);
             Assert.Equal("sending", store.Get(slow.Id).Messages.Last().Status);
             Assert.Equal(101, sender.Sends.Select(x => x.MessageId).Distinct().Count());
             Assert.InRange(sender.MaximumActive, 2, 4);

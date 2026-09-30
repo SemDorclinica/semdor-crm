@@ -14,7 +14,8 @@ public interface IClinicConnector
 }
 public sealed class ClinicConnector(IConfiguration configuration,HttpClient http) : IClinicConnector
 {
-    public bool Configured => Uri.TryCreate(configuration["CRM_CLINIC_URL"],UriKind.Absolute,out var u)
+    public bool Configured => HasConfiguration(configuration);
+    public static bool HasConfiguration(IConfiguration configuration) => Uri.TryCreate(configuration["CRM_CLINIC_URL"],UriKind.Absolute,out var u)
         && (u.Scheme=="https" || u.Scheme=="http" && u.IsLoopback) && u.UserInfo=="" && u.Query=="" && u.Fragment==""
         && (configuration["CRM_CLINIC_KEY"]?.Length??0)>=32;
     async Task<T> Send<T>(string path,object? body,CancellationToken ct)
@@ -33,7 +34,7 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<ClinicDecisionResult> Decide(ClinicDecision command,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/decision",command,ct);
 }
 
-public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessageSender sender,RichMessaging rich,ILogger<ClinicFlowWorker> logger) : BackgroundService
+public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessageSender sender,RichMessaging rich,ILogger<ClinicFlowWorker> logger, OperationPulse? pulse = null) : BackgroundService
 {
     public DateTimeOffset? LastSync {get;private set;}
     public string ConnectionStatus {get;private set;}="Aguardando conexão com a agenda";
@@ -48,13 +49,15 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
     }
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        store.RecoverFlowJobs();
-        while(!ct.IsCancellationRequested)
-        {
-            try {await Tick(ct, false);} catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
-            catch(Exception){ConnectionStatus="Falha na conexão; verifique a agenda antes de agir";logger.LogWarning("Rotina da agenda interrompida; dados e credenciais omitidos.");}
-            try {await Task.Delay(TimeSpan.FromSeconds(15),ct);}catch(OperationCanceledException){break;}
-        }
+        try {
+            store.RecoverFlowJobs();
+            while(!ct.IsCancellationRequested) {
+                try {await (pulse is null ? Tick(ct, false) : pulse.Observe(WorkerRoutine.Clinic, () => Tick(ct, false), ct));}
+                catch(OperationCanceledException) when(ct.IsCancellationRequested){break;}
+                catch(Exception){ConnectionStatus="Falha na conexão; verifique a agenda antes de agir";logger.LogWarning("Rotina da agenda interrompida; dados e credenciais omitidos.");}
+                try {await Task.Delay(TimeSpan.FromSeconds(15),ct);}catch(OperationCanceledException){break;}
+            }
+        } finally { pulse?.Stop(WorkerRoutine.Clinic); }
     }
     public async Task Tick(CancellationToken ct, bool includeReception = true)
     {

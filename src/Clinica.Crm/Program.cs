@@ -21,6 +21,9 @@ builder.Services.AddSingleton<WorkspaceStore>();
 builder.Services.AddSingleton<AccessPolicy>();
 builder.Services.AddSingleton<PatientContext>();
 builder.Services.AddSingleton<QualityAudit>();
+builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
+builder.Services.AddSingleton<OperationPulse>();
+builder.Services.AddSingleton<OperationalHealth>();
 builder.Services.AddSingleton<ReceptionAi>();
 builder.Services.AddSingleton<AiReceptionWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AiReceptionWorker>());
@@ -94,10 +97,25 @@ app.Use(async (ctx, next) =>
     catch (CrmException ex) { ctx.Response.StatusCode = ex.Status; await ctx.Response.WriteAsJsonAsync(new { error = ex.Message }); }
     catch (AntiforgeryValidationException) { ctx.Response.StatusCode = 400; await ctx.Response.WriteAsJsonAsync(new { error = "Sessão desatualizada. Recarregue a página." }); }
     catch (JsonException) { ctx.Response.StatusCode = 400; await ctx.Response.WriteAsJsonAsync(new { error = "JSON inválido." }); }
+    catch (BadHttpRequestException ex) { ctx.Response.StatusCode = ex.StatusCode; await ctx.Response.WriteAsJsonAsync(new { error = "Solicitação inválida ou acima do limite permitido." }); }
+    catch (OperationCanceledException) when (ctx.RequestAborted.IsCancellationRequested) { }
+    catch (Exception) {
+        var reference = ctx.RequestServices.GetRequiredService<OperationPulse>().RecordFailure(ctx.Request.Path);
+        app.Logger.LogError(new EventId(2001, "CrmRequestFailure"), "Falha no CRM. Referência {Reference}. Dados da solicitação e exceção omitidos.", reference);
+        if (ctx.Response.HasStarted) { ctx.Abort(); return; }
+        ctx.Response.Clear(); ctx.Response.StatusCode = 500;
+        ctx.Response.Headers.CacheControl = "no-store"; ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+        ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+        ctx.Response.Headers["X-CRM-Error-Id"] = reference;
+        await ctx.Response.WriteAsJsonAsync(new { error = "O CRM não concluiu esta ação. Código: " + reference + ". Confira o estado antes de repetir.", reference });
+    }
 });
 if (!app.Environment.IsDevelopment()) { app.UseHsts(); app.UseHttpsRedirection(); }
 app.UseDefaultFiles(); app.UseStaticFiles(); app.UseRateLimiter(); app.UseAuthentication(); app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
+app.MapGet("/health/ready", (OperationalHealth health) => health.Ready()
+    ? Results.Ok(new { status = "ready" }) : Results.Json(new { status = "unavailable" }, statusCode: 503));
 // Static-file updates appear locally without compiling or deploying the app.
 if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
     new { version = string.Join('-', new[] { "index.html", "style.css", "app.js" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
@@ -257,7 +275,10 @@ api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClin
 });
 api.MapPost("/recall/config",(RecallConfig input,HttpContext ctx,WorkspaceStore workspace,Store store)=>store.SaveRecall(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/recall/sync",async(HttpContext ctx,WorkspaceStore workspace,ClinicFlowWorker worker)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);await worker.SyncRecall(ctx.RequestAborted);return Results.Ok();});
-api.MapGet("/operations",(HttpContext ctx,WorkspaceStore workspace,Store store)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);return store.Operations(DateTimeOffset.UtcNow);});
+api.MapGet("/operations",(HttpContext ctx,WorkspaceStore workspace,Store store,OperationalHealth health)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);return store.Operations(DateTimeOffset.UtcNow, health.Inspect());});
+api.MapGet("/operations/health", (HttpContext ctx, WorkspaceStore workspace, OperationalHealth health) => {
+    workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return health.Inspect();
+});
 api.MapPost("/operations/rates",(UsageRates input,HttpContext ctx,WorkspaceStore workspace,Store store)=>store.SaveRates(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/operations/reschedule/{id}",(string id,ResolveRequest input,HttpContext ctx,WorkspaceStore workspace,Store store)=>{store.ResolveReschedule(id,input.Note,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace);return Results.Ok();});
 api.MapPost("/clinic/jobs/{id}/retry",(string id,HttpContext ctx,Store store,WorkspaceStore workspace)=>{store.RetryDecision(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace);return Results.Ok();});

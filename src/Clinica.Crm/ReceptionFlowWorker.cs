@@ -19,17 +19,18 @@ public sealed class ReceptionFlowWorker : BackgroundService {
     readonly IMessageSender sender;
     readonly ILogger<ReceptionFlowWorker> logger;
     readonly ReceptionDispatchOptions options;
+    readonly OperationPulse? pulse;
     readonly SemaphoreSlim gate = new(1, 1);
     readonly Dictionary<string, Task> inFlight = new();
-    public ReceptionFlowWorker(Store store, IMessageSender sender, ILogger<ReceptionFlowWorker> logger, ReceptionDispatchOptions? options = null) {
-        this.store = store; this.sender = sender; this.logger = logger; this.options = options ?? new();
+    public ReceptionFlowWorker(Store store, IMessageSender sender, ILogger<ReceptionFlowWorker> logger, ReceptionDispatchOptions? options = null, OperationPulse? pulse = null) {
+        this.store = store; this.sender = sender; this.logger = logger; this.options = options ?? new(); this.pulse = pulse;
         if (this.options.Concurrency is < 1 or > 16 || this.options.DeadlineSeconds is < 1 or > 30) throw new ArgumentOutOfRangeException(nameof(options));
     }
     public static bool Handles(string kind) => kind is "menu" or "route" or "human-ack" or "ack" or "ai-reply";
     protected override async Task ExecuteAsync(CancellationToken ct) {
         try {
             while (!ct.IsCancellationRequested) {
-                try { await Tick(ct, false); }
+                try { await (pulse is null ? Tick(ct, false) : pulse.Observe(WorkerRoutine.Reception, () => Tick(ct, false), ct)); }
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
                 catch (Exception) { logger.LogWarning("Processamento da recepção interrompido; dados de atendimento omitidos."); }
                 // A completed send frees a slot immediately. New input is also checked every 500 ms.
@@ -37,6 +38,7 @@ public sealed class ReceptionFlowWorker : BackgroundService {
                 await Task.WhenAny(tasks.Append(Task.Delay(TimeSpan.FromMilliseconds(500), ct)));
             }
         } finally {
+            pulse?.Stop(WorkerRoutine.Reception);
             // Each in-flight send has the shutdown token and a deadline; persist its uncertain outcome.
             await Task.WhenAll(await Flights());
         }

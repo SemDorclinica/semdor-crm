@@ -19,7 +19,7 @@ public sealed partial class Store
             throw new CrmException(400,"Confira as tarifas e informe a origem dos valores contratados.");
         return Write(db=>{var old=FlowRead<UsageRates>(db,"usage","rates")??new();if(input.Version!=old.Version)throw new CrmException(409,"As tarifas mudaram. Atualize antes de salvar.");input.Id="main";input.Version++;input.UpdatedAt=DateTimeOffset.UtcNow;input.Audit=old.Audit;input.Audit.Add(new(input.UpdatedAt,actor,"Atualizou tarifas de simulação"));FlowPut(db,"usage","rates",input);return input;});
     }
-    public object Operations(DateTimeOffset now)
+    public object Operations(DateTimeOffset now, OperationalReport? health = null)
     {
         var local=TimeZoneInfo.ConvertTime(now,RecallZone);var conversations=List();
         var messages=conversations.SelectMany(c=>c.Messages.Select(m=>new{c.Sender,Message=m})).Where(x=>{var at=TimeZoneInfo.ConvertTime(x.Message.At,RecallZone);return at.Year==local.Year&&at.Month==local.Month;}).ToArray();
@@ -29,7 +29,7 @@ public sealed partial class Store
             var firstPending=WaitingSince(c);
             return new{c.Id,c.Name,c.AgentId,c.Queue,Minutes=firstPending is null?0:Math.Max(0,(int)(now-firstPending.Value).TotalMinutes)};
         }).Where(c=>c.Minutes>=15).OrderByDescending(c=>c.Minutes).ToArray();
-        return new{month=local.ToString("MM/yyyy"),incoming=messages.Count(x=>x.Message.Direction=="in"),freeForm=free,templates,
+        return new{health,month=local.ToString("MM/yyyy"),incoming=messages.Count(x=>x.Message.Direction=="in"),freeForm=free,templates,
             failed=messages.Count(x=>x.Message.Direction=="out"&&x.Message.Status=="failed"),uncertain=messages.Count(x=>x.Message.Direction=="out"&&x.Message.Status is "uncertain" or "sending"),
             simulated=messages.Count(x=>x.Message.Direction=="out"&&x.Message.Status=="simulated"),
             estimate=rates.Version>0?(decimal?)Math.Round(free*rates.FreeFormRate+templates*rates.TemplateRate+rates.FixedCost,2):null,rates,waiting,

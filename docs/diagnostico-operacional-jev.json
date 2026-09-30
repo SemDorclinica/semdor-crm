@@ -1,0 +1,168 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 24396,
+    "output_tokens": 531
+  },
+  "payloadSha256": "caaafbbb3a4d6f275b64ad1f88ebf7201ea7147da95fbffb074eaa3d9f9200f8",
+  "codeSha256": {
+    "src/Clinica.Crm/OperationPulse.cs": "209bbb841db48e2c5e2fc92b7ce427717b09b20078910b120760bad1dae5ed36",
+    "src/Clinica.Crm/OperationalHealth.cs": "fb9ec98a83b8f7cddb1074145f6f6ce16a94492d0ac9b23d173e1ea2d183cf2b",
+    "src/Clinica.Crm/ReceptionFlowWorker.cs": "5e818d9e7e1f79a31c3a1ba425ded8045740d9a4991d3ddbb7a99db239d7645b",
+    "src/Clinica.Crm/ClinicConnector.cs": "7ffc399f69c944e5d850d3f640af6dc99d3e12962d5e19bc22acd598311aeb4e",
+    "tests/Clinica.Crm.Tests/OperationalHealthTests.cs": "2d86a1319addf2e2ff7b8e56fe24475182e323bf74d7c652116f4c40212e1ff7",
+    "tests/Clinica.Crm.Tests/OperationalHealthHttpTests.cs": "8b6c787a12c3b1a465af415839ea63de565e8fb402c5ddecb63a0dbcfd5920d4",
+    "tests/Clinica.Crm.Tests/ReceptionDispatchTests.cs": "16b232e9149e632c818f9f1ce56d15253bdc24a67dd8e82cb30de5e20e4fdf49",
+    "src/Clinica.Crm/Program.cs#var builder =": "1c9b1253f9e62ea24e1ba2db82941a26350b1a5601ab55f59c3e5cc57d742aa0",
+    "src/Clinica.Crm/Program.cs#api.MapGet(\"/operations\"": "29536353076a8dc0390e9b246427f73b77950465f09fb46ef72fc585a61d4189",
+    "src/Clinica.Crm/WorkspaceStore.cs#    public bool Manager(": "9ae4da7b51866b592fe2fbc5e5dd8547d65bcedadf7d9cd6382d88b792563ff9",
+    "src/Clinica.Crm/wwwroot/app.js#function renderOperationalHealth(": "bed0a8550ad1ce9c024e4d143b327208908be262d397f94869ac3bde55f66a22"
+  },
+  "criteria": {
+    "vida_disponibilidade": "/health conserva status ok de vida do processo; /health/ready devolve somente status ready/unavailable e depende de banco legível com tabelas exigidas e rotina de recepção recente.",
+    "banco": "A checagem abre banco existente em ReadWrite sem create, com timeout de um segundo; não cria banco substituto nem altera dados do CRM.",
+    "rotina": "O pulso marca começo/conclusão de ciclos reais, falha, recuperação e parada; um ciclo que fica parado não atualiza seu próprio timestamp e fica stale.",
+    "rajada": "O ensaio de uma conversa retida e 100 adicionais espera conclusão persistida de mensagens e trabalhos, além da reserva/envio, mantendo o limite de 12 segundos e a exigência de 101 identificadores distintos.",
+    "autorizacao": "O relatório detalhado e a tela de operação exigem autenticação e papel de gestão verificado no WorkspaceStore; endpoints de saúde/diagnóstico continuam indisponíveis no listener público de webhook.",
+    "privacidade": "Relatório detalhado seleciona somente contagens, estado, tempos, textos fixos e referências geradas; não retorna nomes, telefones, mensagens, URLs, caminhos, chaves ou texto de exceção.",
+    "referencias": "Para exceção inesperada, Program gera referência GUID própria, ignora identificador enviado pelo cliente, responde 500 genérico e registra EventId 2001 sem passar a exceção ao logger.",
+    "historico": "As ocorrências guardam somente referência/área normalizada/data, são limitadas a 50 e exibidas por 30 minutos; cancelamento de requisição não é registrado como falha inesperada.",
+    "headers": "A resposta genérica 500 mantém no-store, nosniff, Referrer-Policy e CSP; se a resposta já começou, o handler aborta sem escrever outro corpo.",
+    "alertas": "A mesma mensagem incerta associada a um flowjob é contada uma vez; trabalhos sem mensagem, envio sending há mais de 45 segundos e fila queued de recepção há mais de dois minutos continuam visíveis.",
+    "sem_reenvio": "Inspect e Ready não chamam Infobip/agenda/Ollama, não reenviam mensagens, não alteram estados de trabalhos e não publicam conhecimento.",
+    "interface": "Os campos de diagnóstico usados em HTML são escapados; renderOperationalHealth apresenta checagem local e não afirma que um WhatsApp foi entregue por essa checagem.",
+    "limites": "Os testes sintéticos sustentam checagem local e proteção de erros; não comprovam escrita do banco, integridade completa, VPS real, entrega WhatsApp ou alertas externos."
+  },
+  "answers": {
+    "sem_reenvio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.59,
+      "probabilities": {
+        "atende": 0.73,
+        "incerto": 0.01,
+        "falha": 0.26
+      }
+    },
+    "banco": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.45,
+      "probabilities": {
+        "atende": 0.63,
+        "incerto": 0.02,
+        "falha": 0.35
+      }
+    },
+    "rotina": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 0.99,
+        "incerto": 0.0,
+        "falha": 0.01
+      }
+    },
+    "rajada": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.57,
+      "probabilities": {
+        "atende": 0.71,
+        "incerto": 0.06,
+        "falha": 0.23
+      }
+    },
+    "autorizacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "atende": 0.9400000000000001,
+        "incerto": 0.0,
+        "falha": 0.06
+      }
+    },
+    "referencias": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.77,
+      "probabilities": {
+        "atende": 0.85,
+        "incerto": 0.0,
+        "falha": 0.15
+      }
+    },
+    "alertas": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "atende": 0.93,
+        "incerto": 0.0,
+        "falha": 0.07
+      }
+    },
+    "interface": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 0.99,
+        "incerto": 0.0,
+        "falha": 0.01
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.86,
+      "probabilities": {
+        "atende": 0.9,
+        "incerto": 0.03,
+        "falha": 0.07
+      }
+    },
+    "vida_disponibilidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 1.0,
+        "incerto": 0.0,
+        "falha": 0.0
+      }
+    },
+    "privacidade": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.36,
+      "probabilities": {
+        "atende": 0.58,
+        "incerto": 0.01,
+        "falha": 0.41
+      }
+    },
+    "historico": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.72,
+      "probabilities": {
+        "atende": 0.8099999999999999,
+        "incerto": 0.03,
+        "falha": 0.16
+      }
+    },
+    "headers": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 0.99,
+        "incerto": 0.0,
+        "falha": 0.01
+      }
+    }
+  }
+}

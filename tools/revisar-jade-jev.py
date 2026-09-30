@@ -14,8 +14,9 @@ parser.add_argument('--dispatch', action='store_true', help='Revisar concorrênc
 parser.add_argument('--recovery', action='store_true', help='Revisar backup e restauração isolada com arquivos e cenários fictícios.')
 parser.add_argument('--media', action='store_true', help='Revisar áudio, anexos e trocas de sessão com cenários fictícios.')
 parser.add_argument('--production', action='store_true', help='Revisar perfil de produção e inicialização com cenários fictícios.')
+parser.add_argument('--health', action='store_true', help='Revisar saúde, códigos de erro e alertas com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -195,6 +196,36 @@ if args.production:
         'limites': 'Os testes fornecidos avaliam configuração e operação sintética; não são evidência de VPS instalada, recebimento/entrega real ou homologação ampla do produto.'
     }
     report_path = 'docs/perfil-producao-jev.json'
+if args.health:
+    files = ['src/Clinica.Crm/OperationPulse.cs', 'src/Clinica.Crm/OperationalHealth.cs',
+             'src/Clinica.Crm/ReceptionFlowWorker.cs', 'src/Clinica.Crm/ClinicConnector.cs',
+             'tests/Clinica.Crm.Tests/OperationalHealthTests.cs', 'tests/Clinica.Crm.Tests/OperationalHealthHttpTests.cs',
+             'tests/Clinica.Crm.Tests/ReceptionDispatchTests.cs']
+    state = {path: (root / path).read_text(encoding='utf-8') for path in files}
+    for path, start, end in [
+        ('src/Clinica.Crm/Program.cs', 'var builder =', 'app.MapPost("/api/login"'),
+        ('src/Clinica.Crm/Program.cs', 'api.MapGet("/operations"', 'api.MapPost("/operations/rates"'),
+        ('src/Clinica.Crm/WorkspaceStore.cs', '    public bool Manager(', '    public ContactCard SaveContact'),
+        ('src/Clinica.Crm/wwwroot/app.js', 'function renderOperationalHealth(', "\non('usageForm'"),
+    ]:
+        content = (root / path).read_text(encoding='utf-8'); i = content.index(start)
+        state[path + '#' + start] = content[i:content.index(end, i)]
+    statements = {
+        'vida_disponibilidade': '/health conserva status ok de vida do processo; /health/ready devolve somente status ready/unavailable e depende de banco legível com tabelas exigidas e rotina de recepção recente.',
+        'banco': 'A checagem abre banco existente em ReadWrite sem create, com timeout de um segundo; não cria banco substituto nem altera dados do CRM.',
+        'rotina': 'O pulso marca começo/conclusão de ciclos reais, falha, recuperação e parada; um ciclo que fica parado não atualiza seu próprio timestamp e fica stale.',
+        'rajada': 'O ensaio de uma conversa retida e 100 adicionais espera conclusão persistida de mensagens e trabalhos, além da reserva/envio, mantendo o limite de 12 segundos e a exigência de 101 identificadores distintos.',
+        'autorizacao': 'O relatório detalhado e a tela de operação exigem autenticação e papel de gestão verificado no WorkspaceStore; endpoints de saúde/diagnóstico continuam indisponíveis no listener público de webhook.',
+        'privacidade': 'Relatório detalhado seleciona somente contagens, estado, tempos, textos fixos e referências geradas; não retorna nomes, telefones, mensagens, URLs, caminhos, chaves ou texto de exceção.',
+        'referencias': 'Para exceção inesperada, Program gera referência GUID própria, ignora identificador enviado pelo cliente, responde 500 genérico e registra EventId 2001 sem passar a exceção ao logger.',
+        'historico': 'As ocorrências guardam somente referência/área normalizada/data, são limitadas a 50 e exibidas por 30 minutos; cancelamento de requisição não é registrado como falha inesperada.',
+        'headers': 'A resposta genérica 500 mantém no-store, nosniff, Referrer-Policy e CSP; se a resposta já começou, o handler aborta sem escrever outro corpo.',
+        'alertas': 'A mesma mensagem incerta associada a um flowjob é contada uma vez; trabalhos sem mensagem, envio sending há mais de 45 segundos e fila queued de recepção há mais de dois minutos continuam visíveis.',
+        'sem_reenvio': 'Inspect e Ready não chamam Infobip/agenda/Ollama, não reenviam mensagens, não alteram estados de trabalhos e não publicam conhecimento.',
+        'interface': 'Os campos de diagnóstico usados em HTML são escapados; renderOperationalHealth apresenta checagem local e não afirma que um WhatsApp foi entregue por essa checagem.',
+        'limites': 'Os testes sintéticos sustentam checagem local e proteção de erros; não comprovam escrita do banco, integridade completa, VPS real, entrega WhatsApp ou alertas externos.'
+    }
+    report_path = 'docs/diagnostico-operacional-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

@@ -23,6 +23,7 @@ Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via 
 - Backup online do banco/anexos, verificação de integridade e restauração isolada que suspende ações antigas. [Recuperação e ensaio](docs/crm-backup-e-recuperacao.md).
 - Áudio com formatos do navegador, conversão para Opus/OGG, proteção de sessão e download com acesso por fila. [Anexos e gravação](docs/crm-anexos-e-audio.md).
 - Perfil explícito de produção para um remetente, Jade observadora, HTTPS e chaves de sessão persistentes. [Configuração e limites](docs/crm-perfil-producao.md).
+- Saúde da operação, disponibilidade do banco/rotina de recepção, alertas e códigos seguros de diagnóstico. [Operação e limites](docs/crm-diagnostico-operacional.md).
 - [Plano de evolução e homologação](docs/crm-producao-plano.md): meta aberta; ainda não homologado para produção.
 
 ## Estado atual

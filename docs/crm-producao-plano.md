@@ -40,7 +40,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Operação contínua | Host permanente, HTTPS, webhook estável | Piloto local; infraestrutura permanente pendente |
 | Perfil de produção | Um remetente, vários pacientes, HTTPS explícito, chaves persistentes e Jade observadora | Implementado; 45 testes sintéticos específicos, revisão do Jev; instalação atual continua em piloto |
 | Recuperação | Backup consistente e restauração de banco/anexos ensaiada | Ferramenta e ensaio local entregues: banco online, aprendizado, documento, integridade e suspensão de ações antigas; retenção externa/VPS e retomada real pendentes |
-| Observabilidade | Saúde sem dados privados, alertas e diagnóstico por identificador | Ampliar implementação e validar alertas |
+| Observabilidade | Saúde sem dados privados, alertas e diagnóstico por identificador | Checagem de disponibilidade, painel e referências de erro implementados; 17 testes específicos, revisão do Jev; monitor/avisos externos e retenção de logs na VPS pendentes |
 | Implantação | Segredos externos, reversão, isolamento da IA e atualização confiável | Pacote e ensaio pendentes; VPS da IA não está pronta |
 | Homologação | Percursos completos, falhas e evidências atuais | Em construção; revisão do Jev não substitui essa etapa |
 
@@ -53,7 +53,8 @@ apenas pela semelhança das telas ou por testes unitários.
    Continuar com busca, respostas rápidas, indicadores e dispositivos reais.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
    Backup e restauração isolada com anexos ensaiados; continuar com reconciliação
-   de falhas, diagnóstico e operação externa das cópias.
+   de falhas e operação externa das cópias. Diagnóstico local, alertas e códigos
+   de erro implementados; continuar com monitor e avisos externos na instalação.
 4. Instalação: perfil de produção com Jade observadora e chaves persistentes
    implementado e testado de forma sintética. Continuar com pacote isolado
    e reversível, HTTPS/webhook permanente,
