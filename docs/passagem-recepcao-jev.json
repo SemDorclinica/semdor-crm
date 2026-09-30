@@ -1,0 +1,143 @@
+{
+  "model": "jev-1.13.0",
+  "usage": {
+    "input_tokens": 19983,
+    "output_tokens": 403
+  },
+  "payloadSha256": "c8326acaa8c476e51963ccd5e7d89ff7a2e81036c43fbbd5966c0d420b766391",
+  "codeSha256": {
+    "src/Clinica.Crm/ReceptionHandoffs.cs": "d5143d6e155c6a1630cb97829b917a95a00b6b6fe35c92f494647ae472c95a17",
+    "src/Clinica.Crm/ReceptionSessions.cs": "c7e61fb201caaa15b92bc65306e8950c8518bae9229be7e4f4372317f378629a",
+    "src/Clinica.Crm/ReceptionOperations.cs": "bc3cc13fc5c0906a01d8beb57d9ad84299b0e39b01c65af50a4effd587fb293a",
+    "src/Clinica.Crm/Operations.cs": "437fbc92e1d612ee0bb103207ac87150022ef244606b95e3e5d5852af76bd8c9",
+    "tests/Clinica.Crm.Tests/ReceptionHandoffTests.cs": "680fc59b2c0a0d4c37d97cb4cf563ac5885371a2030e217183bc431c8c71578a",
+    "tests/Clinica.Crm.Tests/ReceptionHandoffHttpTests.cs": "8f3047d43453589bf8460d40e719d9ca67d07e14b39d034fd29e3b7d4ba6e1a8",
+    "tests/reception-handoffs.test.cjs": "8ba084b8bf168b93627b34d561af14507b1ff873d52a751527049240f051fd8f",
+    "src/Clinica.Crm/Store.cs#    private T Write<T>": "07024b6027358187f249c2367e94dd1f0b5e39624e99e5c745619d5a64efba97",
+    "src/Clinica.Crm/Store.cs#    private static void Check": "24a45297cabfe046feda022869bcb5c38f6c50945a57a36ecb5652e2ceb76e6a",
+    "src/Clinica.Crm/Store.cs#    public (Conversation Conversation, Message Message, bool Created) Reserve": "537bf9d30edc53a001942127eb4aee617d5ac2334488c28767537166f0ebcc65",
+    "src/Clinica.Crm/ReceptionFlowWorker.cs#    private bool FlowMessageInFlight": "822f14685a48ab640a94491f60366b2c9b8e4a8a8f5dcb19823a06258038c5ad",
+    "src/Clinica.Crm/AiReception.cs#    private static void CancelReceptionAutomation": "bafe1de7a6c3443cd9eb4a3321873c73ef5afecf91c6b29eadfca0380db9af3d",
+    "src/Clinica.Crm/AiAutomation.cs#    static void CancelAi": "53183ebccf0f913ba3ebf4eda3e64279548a00d2b08ee0400dc2057cae64775b",
+    "src/Clinica.Crm/Program.cs#var api =": "586534e83cd1a4dbe17ae8f10f5f6433cb6da4de8e8297144b1aec771ca21553",
+    "src/Clinica.Crm/Program.cs#api.MapGet(\"/operations\"": "f4bfde02f96ed6882a674892bf11e6a563967179399ada9d53a0faa99529d27c",
+    "src/Clinica.Crm/wwwroot/app.js#let transferContextId=": "d1d1f8f443f3928db9bab08f5f9ea9d34594f3e2829db274f8c4f7357295247e",
+    "src/Clinica.Crm/wwwroot/app.js#function renderOperations()": "24fac296c2c56651fcef1071e8247598650cef7f04b18e9f79ccf468cee1f5e5",
+    "Program.cs#reassign-route": "173d3c5026b44251024d0c47f0aad5d4228bddfbf6406369cb42b1a5a39b92d2",
+    "app.js#reassign-visible": "18ceb34cb914968aecb654584e64e067b5e95cc0f870fd227b9a9918e96f0a56"
+  },
+  "criteria": {
+    "gestao": "Reassign exige administrador ou supervisor atual antes de ler a conversa. Perfis são relidos na mesma transação SQLite imediata da gravação; atendente ou ator ausente não consegue reorganizar nem sua própria conversa por esse comando.",
+    "versao": "Versão divergente, atendimento encerrado ou sem responsável recusa a reorganização. Duas escritas concorrentes com a mesma versão não sobrescrevem uma à outra; a transação rejeitada não adiciona notas.",
+    "destino": "Fila deve existir e destino configurado deve pertencer a ela. Capacidade total é conferida sob o mesmo bloqueio de escrita. Duas atribuições não ultrapassam a última vaga; escolha manual não exige sinal ou disponibilidade automática.",
+    "contexto": "Reorganização exige contexto de 5 a 2000 caracteres e recusa destino idêntico. Nota recebe ator gestor e auditoria conserva origem com responsável anterior real, sem fingir autoria do atendente anterior.",
+    "envio": "Mensagem sending ou trabalho de envio processing, mesmo ainda sem mensagem reservada, bloqueia reorganização. Uma resposta nova do proprietário anterior é recusada depois da mudança; não reenvia mensagem incerta nem invoca o provedor.",
+    "preservacao": "Reorganizar mantém mensagens, autoria, relógios de espera, datas de tomada, resoluções e aprendizados. Cancela automações de recepção/IA pendentes e define controle humano ou espera na fila, sem publicar contexto interno ou enviar notificação externa.",
+    "painel": "Operação exige gestão no HTTP. Painel identifica apenas conversas abertas atribuídas a responsável sem sessão com sinal recente, inclui total integral e no máximo 100 itens com ID, versão, nome, fila e ator; não devolve cookies, IDs de autenticação, telefone ou textos das mensagens nesse novo campo.",
+    "interface": "Gestor em conversa de outra pessoa vê Reorganizar e abre diálogo com nome e responsável atual. Comando conserva ID e versão capturados, não troca a conversa atualmente aberta depois de navegar e conserva contexto em conflito; responsável próprio usa a transferência existente.",
+    "situacao": "Destinos exibem conexão recente, pausa e capacidade conhecida. Transferência direta é decisão manual, não distribuição automática. Texto explica devolução à fila e ausência de envio ao paciente; painel escapa valores interpolados.",
+    "limites": "Sinal comprova comunicação recente de navegador, não plantão individual ou presença física. Desconexão não redistribui sozinha, lista limitada informa total. Testes são fictícios e não comprovam operação da equipe, WhatsApp, agenda clínica, VPS ou homologação de produção."
+  },
+  "answers": {
+    "gestao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "atende": 0.97,
+        "incerto": 0.0,
+        "falha": 0.03
+      }
+    },
+    "versao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.94,
+      "probabilities": {
+        "atende": 0.95,
+        "incerto": 0.01,
+        "falha": 0.04
+      }
+    },
+    "destino": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "atende": 0.97,
+        "incerto": 0.0,
+        "falha": 0.03
+      }
+    },
+    "contexto": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.95,
+      "probabilities": {
+        "atende": 0.97,
+        "incerto": 0.0,
+        "falha": 0.03
+      }
+    },
+    "envio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "atende": 0.98,
+        "incerto": 0.0,
+        "falha": 0.02
+      }
+    },
+    "preservacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "atende": 0.97,
+        "incerto": 0.0,
+        "falha": 0.03
+      }
+    },
+    "painel": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "atende": 0.99,
+        "incerto": 0.0,
+        "falha": 0.01
+      }
+    },
+    "interface": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.88,
+      "probabilities": {
+        "atende": 0.92,
+        "incerto": 0.0,
+        "falha": 0.08
+      }
+    },
+    "situacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.96,
+      "probabilities": {
+        "atende": 0.98,
+        "incerto": 0.0,
+        "falha": 0.02
+      }
+    },
+    "limites": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.94,
+      "probabilities": {
+        "atende": 0.96,
+        "incerto": 0.01,
+        "falha": 0.03
+      }
+    }
+  }
+}

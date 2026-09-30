@@ -303,6 +303,7 @@ api.MapPost("/conversations/{id}/specialty",(string id,SpecialtyChange input,Htt
 api.MapPost("/tasks", (CrmTask input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().TaskWrite(actor,input);return workspace.SaveTask(input,actor,store);});
 api.MapPost("/quick-replies", (QuickReply input, HttpContext ctx, WorkspaceStore workspace) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;workspace.RequireManager(actor);return workspace.SaveQuickReply(input,actor);});
 api.MapPost("/conversations/{id}/{action:regex(^(claim|transfer|reopen)$)}", (string id, string action, Change change, HttpContext ctx, Store store) => store.Change(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, action, change));
+api.MapPost("/conversations/{id}/reassign", (string id, Change change, HttpContext ctx, Store store) => store.Reassign(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, change));
 api.MapPost("/conversations/{id}/close", (string id, ServiceClose input, HttpContext ctx, Store store) => store.CloseService(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input));
 api.MapPost("/conversations/{id}/reply", async (string id, Reply reply, HttpContext ctx, Store store, IMessageSender sender, RichMessaging rich, MediaStore media) =>
 {

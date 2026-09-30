@@ -21,10 +21,11 @@ public sealed partial class Store
     }
     public object Operations(DateTimeOffset now, OperationalReport? health = null)
     {
-        var local=TimeZoneInfo.ConvertTime(now,RecallZone);var conversations=List();
+        using var db=Open();using var tx=db.BeginTransaction(deferred:true);
+        var local=TimeZoneInfo.ConvertTime(now,RecallZone);var conversations=All(db);
         var messages=conversations.SelectMany(c=>c.Messages.Select(m=>new{c.Sender,Message=m})).Where(x=>{var at=TimeZoneInfo.ConvertTime(x.Message.At,RecallZone);return at.Year==local.Year&&at.Month==local.Month;}).ToArray();
         bool Billable(Message m)=>m.Direction=="out"&&m.Status is "accepted" or "delivered" or "seen";
-        var free=messages.Count(x=>Billable(x.Message)&&x.Message.Template is null);var templates=messages.Count(x=>Billable(x.Message)&&x.Message.Template is not null);var rates=Rates();
+        var free=messages.Count(x=>Billable(x.Message)&&x.Message.Template is null);var templates=messages.Count(x=>Billable(x.Message)&&x.Message.Template is not null);var rates=FlowRead<UsageRates>(db,"usage","rates")??new(){Id="main"};
         var waiting=conversations.Where(c=>!c.Closed).Select(c=>{
             var firstPending=WaitingSince(c);
             return new{c.Id,c.Name,c.AgentId,c.Queue,Minutes=firstPending is null?0:Math.Max(0,(int)(now-firstPending.Value).TotalMinutes)};
@@ -33,7 +34,8 @@ public sealed partial class Store
             failed=messages.Count(x=>x.Message.Direction=="out"&&x.Message.Status=="failed"),uncertain=messages.Count(x=>x.Message.Direction=="out"&&x.Message.Status is "uncertain" or "sending"),
             simulated=messages.Count(x=>x.Message.Direction=="out"&&x.Message.Status=="simulated"),
             estimate=rates.Version>0?(decimal?)Math.Round(free*rates.FreeFormRate+templates*rates.TemplateRate+rates.FixedCost,2):null,rates,waiting,
-            reschedules=Jobs().Where(j=>j.Kind=="reschedule").Select(j=>new{j.Id,j.State,j.Description,j.ConversationId,j.At,appointmentId=j.Appointment?.Id})};
+            handoffs=Handoffs(db,conversations),
+            reschedules=FlowJobs(db).Where(j=>j.Kind=="reschedule").Select(j=>new{j.Id,j.State,j.Description,j.ConversationId,j.At,appointmentId=j.Appointment?.Id}).ToArray()};
     }
     public void ResolveReschedule(string id,string note,string actor,WorkspaceStore workspace)
     {

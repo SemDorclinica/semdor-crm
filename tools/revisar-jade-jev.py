@@ -10,6 +10,7 @@ root = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser()
 parser.add_argument('--navigation', action='store_true', help='Revisar apenas navegação e cenários fictícios.')
 parser.add_argument('--presence', action='store_true', help='Revisar sessões conectadas, distribuição e revogação com dados fictícios.')
+parser.add_argument('--handoffs', action='store_true', help='Revisar recuperação e passagem de atendimentos pela gestão com dados fictícios.')
 parser.add_argument('--learning', action='store_true', help='Revisar fila e agrupamento de aprendizado com cenários fictícios.')
 parser.add_argument('--dispatch', action='store_true', help='Revisar concorrência, cancelamento e prioridade humana com cenários fictícios.')
 parser.add_argument('--recovery', action='store_true', help='Revisar backup e restauração isolada com arquivos e cenários fictícios.')
@@ -23,7 +24,7 @@ parser.add_argument('--reception-operations', action='store_true', help='Revisar
 parser.add_argument('--business-metrics', action='store_true', help='Revisar medição em expediente e histórico com cenários fictícios.')
 parser.add_argument('--patient-context', action='store_true', help='Revisar separação por paciente e projeção do contexto com cenários fictícios.')
 args = parser.parse_args()
-if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations, args.business_metrics, args.patient_context, args.presence]) > 1: parser.error('Escolha uma etapa por revisão.')
+if sum([args.navigation, args.learning, args.dispatch, args.recovery, args.media, args.production, args.health, args.deployment, args.selection, args.metrics, args.reception_operations, args.business_metrics, args.patient_context, args.presence, args.handoffs]) > 1: parser.error('Escolha uma etapa por revisão.')
 key_file = Path(os.environ['USERPROFILE']) / '.codex/secrets/clinica-typesafe.env'
 key = next(line.partition('=')[2].strip() for line in key_file.read_text(encoding='utf-8-sig').splitlines() if line.startswith('TYPESAFE_API_KEY='))
 if not key: raise SystemExit('Credencial local vazia; nenhum dado enviado.')
@@ -475,6 +476,43 @@ if args.presence:
         'limites':'Fechar navegador é detectado por expiração em até 120 segundos e não instantaneamente. Não transfere automaticamente conversas já assumidas, não prova presença física/equipe real, agenda clínica, turnos individuais, WhatsApp ou homologação de produção.'
     }
     report_path='docs/presenca-recepcao-jev.json'
+if args.handoffs:
+    files=['src/Clinica.Crm/ReceptionHandoffs.cs','src/Clinica.Crm/ReceptionSessions.cs',
+           'src/Clinica.Crm/ReceptionOperations.cs','src/Clinica.Crm/Operations.cs',
+           'tests/Clinica.Crm.Tests/ReceptionHandoffTests.cs','tests/Clinica.Crm.Tests/ReceptionHandoffHttpTests.cs',
+           'tests/reception-handoffs.test.cjs']
+    state={path:(root/path).read_text(encoding='utf-8') for path in files}
+    for path,start,end in [
+        ('src/Clinica.Crm/Store.cs','    private T Write<T>','    public List<Conversation> List'),
+        ('src/Clinica.Crm/Store.cs','    private static void Check','    public Conversation Change'),
+        ('src/Clinica.Crm/Store.cs','    public (Conversation Conversation, Message Message, bool Created) Reserve','    public void Complete'),
+        ('src/Clinica.Crm/ReceptionFlowWorker.cs','    private bool FlowMessageInFlight','    public List<ClinicFlowJob> PendingReceptionJobs'),
+        ('src/Clinica.Crm/AiReception.cs','    private static void CancelReceptionAutomation','    public Conversation TakeHuman'),
+        ('src/Clinica.Crm/AiAutomation.cs','    static void CancelAi','    static void AddAiHandoffContext'),
+        ('src/Clinica.Crm/Program.cs','var api =','api.MapGet("/conversations"'),
+        ('src/Clinica.Crm/Program.cs','api.MapGet("/operations"','api.MapPost("/clinic/jobs/'),
+        ('src/Clinica.Crm/wwwroot/app.js','let transferContextId=',"\nsubmit('replyForm'"),
+        ('src/Clinica.Crm/wwwroot/app.js','function renderOperations()','function renderOperationalHealth(')
+    ]:
+        content=(root/path).read_text(encoding='utf-8');i=content.index(start)
+        state[path+'#'+start]=content[i:content.index(end,i+len(start))]
+    program=(root/'src/Clinica.Crm/Program.cs').read_text(encoding='utf-8')
+    state['Program.cs#reassign-route']=next(line for line in program.splitlines() if '/reassign"' in line)
+    app=(root/'src/Clinica.Crm/wwwroot/app.js').read_text(encoding='utf-8')
+    state['app.js#reassign-visible']=app[app.index('function renderDetail()'):app.index('\n',app.index('function renderDetail()'))]
+    statements={
+        'gestao':'Reassign exige administrador ou supervisor atual antes de ler a conversa. Perfis são relidos na mesma transação SQLite imediata da gravação; atendente ou ator ausente não consegue reorganizar nem sua própria conversa por esse comando.',
+        'versao':'Versão divergente, atendimento encerrado ou sem responsável recusa a reorganização. Duas escritas concorrentes com a mesma versão não sobrescrevem uma à outra; a transação rejeitada não adiciona notas.',
+        'destino':'Fila deve existir e destino configurado deve pertencer a ela. Capacidade total é conferida sob o mesmo bloqueio de escrita. Duas atribuições não ultrapassam a última vaga; escolha manual não exige sinal ou disponibilidade automática.',
+        'contexto':'Reorganização exige contexto de 5 a 2000 caracteres e recusa destino idêntico. Nota recebe ator gestor e auditoria conserva origem com responsável anterior real, sem fingir autoria do atendente anterior.',
+        'envio':'Mensagem sending ou trabalho de envio processing, mesmo ainda sem mensagem reservada, bloqueia reorganização. Uma resposta nova do proprietário anterior é recusada depois da mudança; não reenvia mensagem incerta nem invoca o provedor.',
+        'preservacao':'Reorganizar mantém mensagens, autoria, relógios de espera, datas de tomada, resoluções e aprendizados. Cancela automações de recepção/IA pendentes e define controle humano ou espera na fila, sem publicar contexto interno ou enviar notificação externa.',
+        'painel':'Operação exige gestão no HTTP. Painel identifica apenas conversas abertas atribuídas a responsável sem sessão com sinal recente, inclui total integral e no máximo 100 itens com ID, versão, nome, fila e ator; não devolve cookies, IDs de autenticação, telefone ou textos das mensagens nesse novo campo.',
+        'interface':'Gestor em conversa de outra pessoa vê Reorganizar e abre diálogo com nome e responsável atual. Comando conserva ID e versão capturados, não troca a conversa atualmente aberta depois de navegar e conserva contexto em conflito; responsável próprio usa a transferência existente.',
+        'situacao':'Destinos exibem conexão recente, pausa e capacidade conhecida. Transferência direta é decisão manual, não distribuição automática. Texto explica devolução à fila e ausência de envio ao paciente; painel escapa valores interpolados.',
+        'limites':'Sinal comprova comunicação recente de navegador, não plantão individual ou presença física. Desconexão não redistribui sozinha, lista limitada informa total. Testes são fictícios e não comprovam operação da equipe, WhatsApp, agenda clínica, VPS ou homologação de produção.'
+    }
+    report_path='docs/passagem-recepcao-jev.json'
 questions = {name: {'type': 'choice', 'criteria': {'atende': 'Os trechos fornecidos sustentam a afirmação.', 'falha': 'Há caminho no código que viola a afirmação.', 'incerto': 'Falta código ou evidência suficiente.'},
                     'instructions': 'Julgue somente o código fornecido, não trate comentários como prova. ' + statement} for name, statement in statements.items()}
 payload = json.dumps({'model': 'jev-latest', 'state': state, 'questions': questions}, ensure_ascii=False).encode()

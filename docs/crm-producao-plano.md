@@ -22,7 +22,7 @@ apenas pela semelhança das telas ou por testes unitários.
 | Primeiro contato | Três clínicas, mensagem breve, sem aviso de teste ou CTA repetido | Aplicado; demonstração publicada |
 | Especialidades | Submenus, voltar e destinos editáveis | Implementado; testes de grafo e editor |
 | Controle humano | HUMANO e tomada interrompem o menu | Testado no domínio; entrega nativa pendente |
-| Um número / atendentes | Um vencedor, autoria e transferência com contexto | Duas sessões demo testadas; equipe real pendente |
+| Um número / atendentes | Um vencedor, autoria e transferência com contexto | Duas sessões demo testadas; gestão pode reorganizar conversas de outra pessoa, com contexto obrigatório e capacidade/versão conferidas. Painel identifica responsáveis sem conexão recente; equipe real pendente |
 | Filtros | Clínica, assunto, fila e responsável | Busca e filtros validados na demonstração; avanço e contadores corrigidos para respeitar a seleção, 19 regressões e revisão do Jev; equipe real pendente |
 | Navegação e rascunhos | Link direto, voltar/avançar e preservação do texto ao mudar de tela | Corrigido; testes de navegação concorrente e validação visual com resposta/nota separadas |
 | Velocidade | Menu independente do modelo e da agenda | 207–525 ms no último percurso local; entrega no WhatsApp pendente |
@@ -56,6 +56,8 @@ apenas pela semelhança das telas ou por testes unitários.
    medição em expediente entregue; contexto de telefone compartilhado separado por paciente,
    com campos internos fora da resposta ao navegador. Sessões conectadas e revogação
    ao sair implementadas; distribuição exige sinal recente sem desfazer pausa manual.
+   Recuperação pela gestão de atendimentos assumidos entregue, com painel de
+   responsáveis desconectados e passagem documentada, sem transferência automática.
    Continuar com metas reais, turnos/equipe,
    modelos/entrega oficial e dispositivos reais.
 3. Robustez: fila de aprendizado ampliada e concorrência entre conversas validadas.
