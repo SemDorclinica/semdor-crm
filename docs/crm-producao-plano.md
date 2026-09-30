@@ -16,7 +16,7 @@ apenas pela semelhança das telas ou por testes unitários.
 |---|---|---|
 | Jade | Observação, sem envio gerado por IA | Implementado; teste sem cliente HTTP |
 | Base anterior | Zero conhecimentos/exemplos ativos | Aplicado em demo e piloto; histórico arquivado |
-| Aprendizado | Resposta humana elegível, revisão, rascunho e auditoria | Implementado; testes e demonstração completa |
+| Aprendizado | Resposta humana elegível, revisão, rascunho e auditoria | Implementado; associação por ciclo/data corrigida, 10 regressões e revisão do Jev; demonstração completa |
 | Fila de aprendizado | Agrupar respostas equivalentes, manter espera persistente e recibos idempotentes | Testes com 202 orientações e duplicidade; demonstração agrupou duas respostas em uma sugestão |
 | Privacidade | Referências, ocultação auxiliar, nenhuma publicação automática | Implementado; revisão humana obrigatória |
 | Primeiro contato | Três clínicas, mensagem breve, sem aviso de teste ou CTA repetido | Aplicado; demonstração publicada |

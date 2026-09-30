@@ -71,10 +71,10 @@ if args.navigation:
     }
     report_path = 'docs/navegacao-recepcao-jev.json'
 if args.learning:
-    files = ['src/Clinica.Crm/AiLearning.cs', 'tests/Clinica.Crm.Tests/AiLearningTests.cs', 'tests/Clinica.Crm.Tests/JadeObserverTests.cs']
+    files = ['src/Clinica.Crm/AiLearning.cs', 'src/Clinica.Crm/ServiceWorkflow.cs', 'tests/Clinica.Crm.Tests/AiLearningTests.cs', 'tests/Clinica.Crm.Tests/JadeObserverTests.cs']
     state = {path: (root / path).read_text(encoding='utf-8') for path in files}
     code = (root / 'src/Clinica.Crm/Store.cs').read_text(encoding='utf-8')
-    for start, end in [('    private T Write<T>', '    private'), ('    public void Complete', None)]:
+    for start, end in [('    private T Write<T>', '    private'), ('    public Conversation Change', '    public (Conversation Conversation, Message Message, bool Created) Reserve'), ('    public void Complete', None)]:
         i = code.index(start)
         state['Store.cs#' + start.strip()] = code[i:code.index(end, i + len(start))] if end else code[i:]
     state['AiReception.cs#save-knowledge'] = (root / 'src/Clinica.Crm/AiReception.cs').read_text(encoding='utf-8').split('    private static AiKnowledge SaveKnowledge',1)[1].split('    public AiRun',1)[0]
@@ -89,7 +89,12 @@ if args.learning:
         'agrupamento': 'CaptureLearning e PromoteLearning não chamam SaveKnowledge nem geram mensagens de IA; a revisão exige ConfirmedGeneral explícito.',
         'referencias': 'Candidato e marcadores mantêm identificadores para as mensagens originais; não armazenam cópia bruta do texto do paciente na nova base.',
         'consulta': 'VisibleLearning carrega no máximo 200 pendentes e 200 históricos, sem carregar textos de queued; counts mostra espera e totais mesmo com histórico limitado.',
-        'observacao': 'Em observer, SaveKnowledge impede publicação, e referências da fila não entram automaticamente em Retrieve ou nos pesos do modelo.'
+        'observacao': 'Em observer, SaveKnowledge impede publicação, e referências da fila não entram automaticamente em Retrieve ou nos pesos do modelo.',
+        'ciclo': 'LearningQuestion exclui perguntas de antes do último encerramento anterior ao envio da resposta, usando Resolutions, ClosedAt e o registro legado de encerramento. Reabrir e enviar uma mensagem sem nova pergunta não ensina com a pergunta anterior.',
+        'cronologia': 'Na associação implícita, só entram mensagens recebidas antes da resposta na lista, com data não posterior à resposta e no ciclo correto; a última pergunta elegível é escolhida por At, mesmo se o webhook trouxe mensagens fora de ordem.',
+        'resposta_explicita': 'ReplyToId conserva a pergunta explicitamente respondida dentro do mesmo ciclo, mas não permite usar pergunta posterior à resposta ou de um ciclo anterior; não há fallback para outra pergunta quando a referência é inelegível.',
+        'recibo_tardio': 'O limite do ciclo considera answer.At, não a data do recibo ou a situação atual da conversa. Uma resposta enviada antes de encerrar pode gerar sugestão ao receber entrega tardia, sem trocar sua pergunta pela de outro ciclo.',
+        'revalidacao': 'LearningMessages recalcula a associação e compara QuestionMessageId. Uma referência antiga incompatível não fica disponível para revisão, e ReviewLearning recusa a publicação ou rascunho dessa sugestão com HTTP 409.'
     }
     report_path = 'docs/aprendizado-fila-jev.json'
 if args.dispatch:

@@ -95,14 +95,26 @@ public sealed partial class Store {
         || Regex.IsMatch(m.Text.Trim(), @"^(MENU:|HUMAN:|[0-9]$|(?:CONFIRMAR|CANCELAR|REMARCAR)\s+[A-F0-9]{12}$)", RegexOptions.IgnoreCase)
         || c.ReceptionTopic.Length > 0 && NormalizeReceptionText(m.Text.Trim()) == NormalizeReceptionText(c.ReceptionTopic)
         || c.ServiceGroup.Length > 0 && NormalizeReceptionText(m.Text.Trim()) == NormalizeReceptionText(c.ServiceGroup);
+    private static Message? LearningQuestion(Conversation c, Message answer) {
+        var position = c.Messages.IndexOf(answer);
+        if (position < 0) return null;
+        // Use the service cycle at send time: a late receipt may arrive after another cycle has started.
+        var closures = c.Resolutions.Select(r => r.At)
+            .Concat(c.Audit.Where(a => a.Action == "Encerrou o atendimento").Select(a => a.At));
+        if (c.ClosedAt is {} closedAt) closures = closures.Append(closedAt);
+        var boundary = closures.Where(at => at <= answer.At).Select(at => (DateTimeOffset?)at).Max();
+        var incoming = c.Messages.Take(position).Where(m => m.Direction == "in" && m.At <= answer.At
+            && (boundary is null || m.At > boundary));
+        // An explicit reply to an old cycle is not evidence of a new general question/answer pair.
+        return answer.ReplyToId is {} replyTo ? incoming.FirstOrDefault(m => m.Id == replyTo)
+            : incoming.Where(m => !LearningMenuChoice(m, c)).OrderBy(m => m.At).LastOrDefault();
+    }
     private void CaptureLearning(SqliteConnection db, Conversation c, Message answer) {
         var config = LearningConfig(db);
-        if (!config.Enabled || answer.At < config.UpdatedAt || !LearningDelivered(answer) || answer.Type != "TEXT" || answer.AttachmentId is not null
+        if (!config.Enabled || answer.At < config.UpdatedAt || answer.Direction != "out" || !LearningDelivered(answer) || answer.Type != "TEXT" || answer.AttachmentId is not null
             || answer.Template is not null || answer.Interactive is not null || !settings.Agents.Any(a => a.Id == answer.AgentId)
             || answer.Text.Trim().Length is < 10 or > 3000) return;
-        var position = c.Messages.IndexOf(answer);
-        var question = answer.ReplyToId is {} replyTo ? c.Messages.FirstOrDefault(m => m.Id == replyTo && m.Direction == "in")
-            : c.Messages.Take(position).LastOrDefault(m => m.Direction == "in" && !LearningMenuChoice(m, c));
+        var question = LearningQuestion(c, answer);
         if (question is null || question.Type != "TEXT" || question.Text.Trim().Length is < 5 or > 500
             || LearningMenuChoice(question, c) || IndividualLearningTopic(question.Text + " " + answer.Text) || RequestsHuman(question.Text)) return;
         var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(c.Id + ":" + answer.Id)))[..32].ToLowerInvariant();
@@ -174,9 +186,11 @@ public sealed partial class Store {
         text = Regex.Replace(text, @"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b|\b\d{2}[/-]\d{2}[/-]\d{2,4}\b|\+?\d[\d ().-]{7,}\d", "[dado removido]");
         return text;
     }
-    private static (Message? Question, Message? Answer) LearningMessages(Conversation c, AiLearningCandidate item) =>
-        (c.Messages.FirstOrDefault(m => m.Id == item.QuestionMessageId && m.Direction == "in"),
-         c.Messages.FirstOrDefault(m => m.Id == item.AnswerMessageId && m.Direction == "out"));
+    private static (Message? Question, Message? Answer) LearningMessages(Conversation c, AiLearningCandidate item) {
+        var answer = c.Messages.FirstOrDefault(m => m.Id == item.AnswerMessageId && m.Direction == "out");
+        var question = answer is null ? null : LearningQuestion(c, answer);
+        return (question?.Id == item.QuestionMessageId ? question : null, answer);
+    }
     public object LearningState(string actor, WorkspaceStore workspace) {
         workspace.RequireManager(actor); using var db = Open(); var access = new AccessPolicy(workspace, this);
         var previews = new List<AiLearningPreview>();
@@ -185,7 +199,7 @@ public sealed partial class Store {
             var pair = LearningMessages(c, item); var available = pair.Question is not null && pair.Answer is not null && LearningDelivered(pair.Answer);
             previews.Add(new(item.Id, item.Version, item.UpdatedAt, item.Status,
                 available ? LearningRedact(pair.Question!.Text, c) : "Resposta indisponível para aprendizado",
-                available ? LearningRedact(pair.Answer!.Text, c) : "Confira o estado de entrega no atendimento.", item.AgentId, item.KnowledgeId, available, item.Occurrences));
+                available ? LearningRedact(pair.Answer!.Text, c) : "Confira a origem, o contexto e a entrega da resposta no atendimento.", item.AgentId, item.KnowledgeId, available, item.Occurrences));
         }
         return new { config = LearningConfig(db), candidates = previews, counts = LearningCounts(db), historyLimit = 200 };
     }

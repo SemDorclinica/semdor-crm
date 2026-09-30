@@ -1,15 +1,17 @@
 {
   "model": "jev-1.13.0",
   "usage": {
-    "input_tokens": 12678,
-    "output_tokens": 465
+    "input_tokens": 17603,
+    "output_tokens": 674
   },
-  "payloadSha256": "468f24b8828b7e5c2bb34ad686e0d0ce82f83de2534d5bea725668b624bd4cf3",
+  "payloadSha256": "88cfc9ecd3c9020f53f561493b9a0c1239a4ad900aadcc42afaa60f90e39681d",
   "codeSha256": {
-    "src/Clinica.Crm/AiLearning.cs": "1048b94c429fa4c0ce13163b7ae9d4a0f14c98c15f0072ac95a54d0a176ba14e",
-    "tests/Clinica.Crm.Tests/AiLearningTests.cs": "b893be3e5cdb6a062b9f8cbe834f4052bdd8bd59f45bcc3aba6724b69b60fcaa",
+    "src/Clinica.Crm/AiLearning.cs": "a51596ed9192b94f71e75d4b98b4a256543e017e9fe155775f016d0acfc0ea32",
+    "src/Clinica.Crm/ServiceWorkflow.cs": "a27f0a27211727a3fdb889bb9dee8e528364bf693eaa1b6ae8cc0fc2c6870546",
+    "tests/Clinica.Crm.Tests/AiLearningTests.cs": "07cce7dad90c67ba360ac41c4d6923ea9a7b7aaca12730f56e98e9af84ca3d9a",
     "tests/Clinica.Crm.Tests/JadeObserverTests.cs": "d860ce089f1a31bebf3d56d6cef5e7ff6f88d91bcc261febef65cf84e3f48146",
     "Store.cs#private T Write<T>": "87d781f6c2e65e77027ac9b894752b5bd9c06f269d9e21f68506d9ac8f75078a",
+    "Store.cs#public Conversation Change": "702a92a61ddf7976d97b8510f8aaa76327ab73b8a8736d3e5beadb9aa9d6aeee",
     "Store.cs#public void Complete": "4b1cf6bc43971c22a376dd1ee1aba05997fd3fd7a2b47d5368b296b376efb61e",
     "AiReception.cs#save-knowledge": "3adc2e04c9086686239785548f4a3bb6a2c8827eca4fc7b443316b958859d76d"
   },
@@ -24,37 +26,42 @@
     "agrupamento": "CaptureLearning e PromoteLearning não chamam SaveKnowledge nem geram mensagens de IA; a revisão exige ConfirmedGeneral explícito.",
     "referencias": "Candidato e marcadores mantêm identificadores para as mensagens originais; não armazenam cópia bruta do texto do paciente na nova base.",
     "consulta": "VisibleLearning carrega no máximo 200 pendentes e 200 históricos, sem carregar textos de queued; counts mostra espera e totais mesmo com histórico limitado.",
-    "observacao": "Em observer, SaveKnowledge impede publicação, e referências da fila não entram automaticamente em Retrieve ou nos pesos do modelo."
+    "observacao": "Em observer, SaveKnowledge impede publicação, e referências da fila não entram automaticamente em Retrieve ou nos pesos do modelo.",
+    "ciclo": "LearningQuestion exclui perguntas de antes do último encerramento anterior ao envio da resposta, usando Resolutions, ClosedAt e o registro legado de encerramento. Reabrir e enviar uma mensagem sem nova pergunta não ensina com a pergunta anterior.",
+    "cronologia": "Na associação implícita, só entram mensagens recebidas antes da resposta na lista, com data não posterior à resposta e no ciclo correto; a última pergunta elegível é escolhida por At, mesmo se o webhook trouxe mensagens fora de ordem.",
+    "resposta_explicita": "ReplyToId conserva a pergunta explicitamente respondida dentro do mesmo ciclo, mas não permite usar pergunta posterior à resposta ou de um ciclo anterior; não há fallback para outra pergunta quando a referência é inelegível.",
+    "recibo_tardio": "O limite do ciclo considera answer.At, não a data do recibo ou a situação atual da conversa. Uma resposta enviada antes de encerrar pode gerar sugestão ao receber entrega tardia, sem trocar sua pergunta pela de outro ciclo.",
+    "revalidacao": "LearningMessages recalcula a associação e compara QuestionMessageId. Uma referência antiga incompatível não fica disponível para revisão, e ReviewLearning recusa a publicação ou rascunho dessa sugestão com HTTP 409."
   },
   "answers": {
     "sem_perda": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.98,
+      "confidence": 0.99,
       "probabilities": {
+        "incerto": 0.0,
         "falha": 0.01,
-        "atende": 0.99,
-        "incerto": 0.0
+        "atende": 0.99
       }
     },
     "repeticoes": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.95,
+      "confidence": 0.97,
       "probabilities": {
-        "falha": 0.03,
-        "atende": 0.97,
-        "incerto": 0.0
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
       }
     },
     "idempotencia": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.42,
+      "confidence": 0.55,
       "probabilities": {
-        "falha": 0.37,
-        "atende": 0.61,
-        "incerto": 0.02
+        "incerto": 0.02,
+        "falha": 0.28,
+        "atende": 0.7
       }
     },
     "versao_revisao": {
@@ -62,29 +69,29 @@
       "choice": "atende",
       "confidence": 0.99,
       "probabilities": {
-        "falha": 0.01,
-        "atende": 0.99,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "falha": 0.0,
+        "atende": 1.0
       }
     },
     "entrega_revisao": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.99,
+      "confidence": 0.97,
       "probabilities": {
-        "falha": 0.0,
-        "atende": 1.0,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "falha": 0.02,
+        "atende": 0.98
       }
     },
     "gestao_revisao": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.97,
+      "confidence": 0.99,
       "probabilities": {
-        "falha": 0.02,
-        "atende": 0.98,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "falha": 0.01,
+        "atende": 0.99
       }
     },
     "rascunho_observer": {
@@ -92,19 +99,19 @@
       "choice": "atende",
       "confidence": 0.99,
       "probabilities": {
+        "incerto": 0.0,
         "falha": 0.0,
-        "atende": 1.0,
-        "incerto": 0.0
+        "atende": 1.0
       }
     },
     "agrupamento": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.99,
+      "confidence": 0.98,
       "probabilities": {
         "falha": 0.01,
-        "atende": 0.99,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "atende": 0.99
       }
     },
     "referencias": {
@@ -112,29 +119,79 @@
       "choice": "atende",
       "confidence": 0.97,
       "probabilities": {
+        "incerto": 0.0,
         "falha": 0.02,
-        "atende": 0.98,
-        "incerto": 0.0
+        "atende": 0.98
       }
     },
     "consulta": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.53,
+      "confidence": 0.63,
       "probabilities": {
-        "falha": 0.3,
-        "atende": 0.69,
-        "incerto": 0.01
+        "incerto": 0.01,
+        "falha": 0.24,
+        "atende": 0.75
       }
     },
     "observacao": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.94,
+      "confidence": 0.81,
       "probabilities": {
+        "incerto": 0.1,
         "falha": 0.02,
-        "atende": 0.96,
-        "incerto": 0.02
+        "atende": 0.88
+      }
+    },
+    "ciclo": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.89,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.06,
+        "atende": 0.93
+      }
+    },
+    "cronologia": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.7,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.2,
+        "atende": 0.79
+      }
+    },
+    "resposta_explicita": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.76,
+      "probabilities": {
+        "incerto": 0.01,
+        "falha": 0.15,
+        "atende": 0.84
+      }
+    },
+    "recibo_tardio": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.99,
+      "probabilities": {
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
+      }
+    },
+    "revalidacao": {
+      "type": "choice",
+      "choice": "atende",
+      "confidence": 0.9,
+      "probabilities": {
+        "incerto": 0.0,
+        "falha": 0.06,
+        "atende": 0.9400000000000001
       }
     }
   }

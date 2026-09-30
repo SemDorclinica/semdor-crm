@@ -55,6 +55,19 @@ Menus têm até quatro etapas, sem ciclos, e respeitam a janela de 24 horas.
 
 ## Fila de aprendizado
 
+O aprendizado é uma base de orientações revisadas pela equipe; não retreina os
+pesos do Ollama durante as conversas. A coleta está separada do atendimento
+automático. Com Jade em observação, a equipe continua respondendo e os
+aprendizados aprovados na revisão ficam como rascunhos.
+
+A associação usa a pergunta explicitamente respondida ou a última entrada
+elegível pela data, antes do envio humano, dentro do mesmo atendimento.
+Encerrar e reabrir não liga um lembrete da recepção à pergunta do atendimento
+anterior. Mensagens fora de ordem e referências futuras não trocam essa
+associação. Recibos tardios usam o ciclo da data do envio, e as referências
+antigas são conferidas novamente antes da revisão. Escolhas de menu continuam
+fora da associação para preservar a dúvida original daquele atendimento.
+
 Respostas equivalentes para a mesma pergunta ficam agrupadas enquanto aguardam
 revisão. A contagem registra novas respostas humanas; repetir um recibo do mesmo
 envio não cria ocorrência adicional. As referências de cada origem ficam no CRM.

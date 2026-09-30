@@ -102,6 +102,83 @@ public sealed class AiLearningTests : IDisposable {
         Send(question: "Como confirmar o endereço oficial?");
         Assert.Equal(3, Candidates().Length); Assert.All(Candidates(), item => Assert.Equal(1, item.Occurrences));
     }
+    Conversation ReceiveQuestion(string id, string question, DateTimeOffset? at = null) {
+        store.Receive([new(id, "sender", "5511999990001", "Pessoa Fictícia", question, "TEXT", at ?? DateTimeOffset.UtcNow)]);
+        return store.List().Single();
+    }
+    string Answer(Conversation c, string text, string status = "simulated", string? replyToId = null) {
+        var reply = new Reply(c.Version, Guid.NewGuid().ToString(), text, ReplyToId: replyToId);
+        store.Reserve(c.Id, "ana", reply, new Message { Text = text, ReplyToId = replyToId });
+        store.Complete(c.Id, reply.Id, new(status)); return reply.Id;
+    }
+    Conversation CloseAndReopen(Conversation c, bool legacy) {
+        c = legacy ? store.Change(c.Id, "ana", "close", new(c.Version, null, null))
+            : store.CloseService(c.Id, "ana", new(c.Version, "information", "Orientação prestada pela recepção."));
+        return store.Change(c.Id, "ana", "reopen", new(c.Version, null, null));
+    }
+    [Theory][InlineData(false, false)][InlineData(false, true)][InlineData(true, false)][InlineData(true, true)]
+    public void ReopenedFollowupDoesNotTeachAnAnswerToThePreviousServiceQuestion(bool legacy, bool explicitReply) {
+        Enable(); var c = ReceiveQuestion("old-question", "Como consultar os horários?");
+        c = store.TakeHuman(c.Id, "ana", c.Version); c = CloseAndReopen(c, legacy);
+        Answer(c, "A recepção está aguardando seu retorno por aqui.", replyToId: explicitReply ? "old-question" : null);
+        Assert.Empty(Candidates()); Assert.Empty(store.Knowledge());
+    }
+    [Fact] public void NewQuestionAfterReopeningProducesLearningFromTheNewServiceOnly() {
+        Enable(); var c = ReceiveQuestion("old-question", "Como consultar os horários?");
+        c = store.TakeHuman(c.Id, "ana", c.Version); CloseAndReopen(c, false);
+        c = ReceiveQuestion("new-question", "Qual é o site oficial da clínica?");
+        Answer(c, "O site oficial é https://clinicasemdormacae.com.br/");
+        Assert.Equal("Qual é o site oficial da clínica?", Assert.Single(Candidates()).Question);
+    }
+    [Fact] public void DelayedDeliveryUsesTheCycleAtSendTimeAndNotTheCurrentCycle() {
+        Enable(); var c = ReceiveQuestion("old-question", "Como consultar os horários?");
+        c = store.TakeHuman(c.Id, "ana", c.Version);
+        var messageId = Answer(c, "A recepção consulta os horários disponíveis com você.", "uncertain");
+        Assert.Empty(Candidates()); CloseAndReopen(store.Get(c.Id), false);
+        ReceiveQuestion("new-question", "Qual é o site oficial da clínica?");
+        store.Receipts([new(messageId, "delivered")]);
+        Assert.Equal("Como consultar os horários?", Assert.Single(Candidates()).Question);
+        store.Receipts([new(messageId, "seen")]); Assert.Equal(1, Assert.Single(Candidates()).Occurrences);
+    }
+    [Fact] public void DelayedIncomingMessagesDoNotReplaceTheLatestQuestionChronologically() {
+        Enable(); var now = DateTimeOffset.UtcNow;
+        ReceiveQuestion("new-question", "Qual é o site oficial da clínica?", now.AddMinutes(-1));
+        var c = ReceiveQuestion("delayed-question", "Como consultar os horários?", now.AddMinutes(-2));
+        c = store.TakeHuman(c.Id, "ana", c.Version);
+        Answer(c, "O site oficial é https://clinicasemdormacae.com.br/");
+        Assert.Equal("Qual é o site oficial da clínica?", Assert.Single(Candidates()).Question);
+    }
+    [Fact] public void AQuestionDatedAfterTheAnswerCannotTeachEvenWithAnExplicitReference() {
+        Enable(); var c = ReceiveQuestion("future-question", "Qual é o site oficial da clínica?", DateTimeOffset.UtcNow.AddMinutes(1));
+        c = store.TakeHuman(c.Id, "ana", c.Version);
+        Answer(c, "O site oficial é https://clinicasemdormacae.com.br/", replyToId: "future-question");
+        Assert.Empty(Candidates());
+    }
+    [Fact] public void ExplicitReplyWithinTheSameServiceKeepsItsQuestionInsteadOfTheLatestOne() {
+        Enable(); var now = DateTimeOffset.UtcNow;
+        ReceiveQuestion("site-question", "Qual é o site oficial da clínica?", now.AddMinutes(-2));
+        var c = ReceiveQuestion("hours-question", "Como consultar os horários?", now.AddMinutes(-1));
+        c = store.TakeHuman(c.Id, "ana", c.Version);
+        Answer(c, "O site oficial é https://clinicasemdormacae.com.br/", replyToId: "site-question");
+        Assert.Equal("Qual é o site oficial da clínica?", Assert.Single(Candidates()).Question);
+    }
+    [Fact] public void LegacyCandidateFromAnotherServiceIsUnavailableAndCannotBeReviewed() {
+        Enable(); var c = ReceiveQuestion("old-question", "Como consultar os horários?");
+        c = store.TakeHuman(c.Id, "ana", c.Version); c = CloseAndReopen(c, false);
+        var answerId = Answer(c, "A recepção está aguardando seu retorno por aqui.");
+        // Represent a proposal already stored by the earlier version, without altering its source messages.
+        var legacy = new AiLearningCandidate { Id = "legacy-proposal", Version = 1, ConversationId = c.Id,
+            QuestionMessageId = "old-question", AnswerMessageId = answerId, AgentId = "ana", UpdatedAt = DateTimeOffset.UtcNow };
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + settings.Database)) {
+            db.Open(); using var command = db.CreateCommand();
+            command.CommandText = "INSERT INTO workspace(kind,id,data) VALUES('ai-learning',$id,$data)";
+            command.Parameters.AddWithValue("$id", legacy.Id); command.Parameters.AddWithValue("$data", JsonSerializer.Serialize(legacy));
+            command.ExecuteNonQuery();
+        }
+        var item = Assert.Single(Candidates()); Assert.False(item.Available);
+        Assert.Equal(409, Assert.Throws<CrmException>(() => store.ReviewLearning(item.Id, new(item.Version, General("draft"), true), "ana", workspace)).Status);
+        Assert.Empty(store.Knowledge()); Assert.Equal(2, store.Get(c.Id).Messages.Count);
+    }
     [Fact] public void FullQueuePreservesReferencesAndPromotesWaitingItemsAfterReviewOrDismissal() {
         Enable();
         for (var i = 0; i < 202; i++) {
