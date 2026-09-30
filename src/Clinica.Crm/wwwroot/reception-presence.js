@@ -1,7 +1,7 @@
 'use strict';
 ((root,factory)=>{if(typeof module==='object'&&module.exports)module.exports=factory();else root.ReceptionPresence=factory();})(typeof globalThis!=='undefined'?globalThis:this,()=>{
  function label({available=true,connected=false,reached=false}){return !available?'Pausado':!connected?'Desconectado':reached?'Limite atingido':'Disponível';}
- function create({send,onChange=()=>{},now=()=>performance.now(),timers={setInterval,clearInterval,setTimeout,clearTimeout}}){
+ function create({send,onChange=()=>{},now=()=>performance.now(),timers={setInterval:(fn,ms)=>globalThis.setInterval(fn,ms),clearInterval:id=>globalThis.clearInterval(id),setTimeout:(fn,ms)=>globalThis.setTimeout(fn,ms),clearTimeout:id=>globalThis.clearTimeout(id)}}){
   let owner=null,generation=0,until=0,pending=null,pulseTimer=null,leaseTimer=null,lastState=false;
   const connected=()=>owner!==null&&until>now();
   function notify(){const state=connected();if(state!==lastState){lastState=state;onChange(state);}}

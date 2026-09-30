@@ -1,17 +1,17 @@
 {
   "model": "jev-1.13.0",
   "usage": {
-    "input_tokens": 24910,
+    "input_tokens": 25188,
     "output_tokens": 487
   },
-  "payloadSha256": "1988f4c79a51e780ee068e3eea7d61ed36f3be0fb9d9f1d4f3b756d912977c3b",
+  "payloadSha256": "9ccede718488552dedf9edc0457a168f1261324c4ed28f9a392f4a4bd0e9cf59",
   "codeSha256": {
     "src/Clinica.Crm/ReceptionSessions.cs": "c7e61fb201caaa15b92bc65306e8950c8518bae9229be7e4f4372317f378629a",
     "src/Clinica.Crm/ReceptionOperations.cs": "bc3cc13fc5c0906a01d8beb57d9ad84299b0e39b01c65af50a4effd587fb293a",
-    "src/Clinica.Crm/wwwroot/reception-presence.js": "b378235e430914fc2570ed917edebb9f4520b42f7f1979c9b2dcae96714d2dce",
+    "src/Clinica.Crm/wwwroot/reception-presence.js": "27d8ac936ff2019e0140506ac3740c34b2c683d048eaa298d7b871b88db37423",
     "tests/Clinica.Crm.Tests/ReceptionPresenceTests.cs": "c83a33b8618062ad76267e684d1dffc8330a27b54dc08ce59a7dd5d11018dcc1",
     "tests/Clinica.Crm.Tests/ReceptionPresenceHttpTests.cs": "5f5b168a77e29152fbb45919af4baa27d90ff2ad77a0f204f803c92827da4c98",
-    "tests/reception-presence.test.cjs": "061528feb4caa001384f0bdd69333d16e69fd3b6e53fdc900f2393f78073e815",
+    "tests/reception-presence.test.cjs": "f8cbba8942e60de102ef5836429897b178e0b32dc2dc2e1c6da001f545cff58e",
     "tests/reception-operations.test.cjs": "8fe6d5042a2f05d20b3756f0d1f22a02004cf32de5dffd38220c35caad20c64a",
     "src/Clinica.Crm/Store.cs#    public Store(": "72e6ed46852c9f78ec79df791b1b1aa2ed1f927dc2deaa05ae265c02e8557811",
     "src/Clinica.Crm/Program.cs#var builder =": "03fc9dcc9c0a649bf630bedba8e88e705f8922368cc7a4d48d85615389040019",
@@ -49,51 +49,51 @@
     "sessao": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.69,
+      "confidence": 0.7,
       "probabilities": {
-        "atende": 0.8,
         "falha": 0.19,
-        "incerto": 0.01
+        "incerto": 0.02,
+        "atende": 0.79
       }
     },
     "sinal": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.51,
+      "confidence": 0.62,
       "probabilities": {
-        "atende": 0.67,
-        "falha": 0.32,
-        "incerto": 0.01
+        "falha": 0.24,
+        "incerto": 0.01,
+        "atende": 0.75
       }
     },
     "distribuicao": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.71,
+      "confidence": 0.77,
       "probabilities": {
-        "atende": 0.81,
-        "falha": 0.18,
-        "incerto": 0.01
+        "falha": 0.14,
+        "incerto": 0.01,
+        "atende": 0.85
       }
     },
     "saida": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.97,
+      "confidence": 0.98,
       "probabilities": {
-        "atende": 0.98,
-        "falha": 0.02,
-        "incerto": 0.0
+        "falha": 0.01,
+        "incerto": 0.0,
+        "atende": 0.99
       }
     },
     "multiplas": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.75,
+      "confidence": 0.8,
       "probabilities": {
-        "atende": 0.83,
-        "falha": 0.16,
-        "incerto": 0.01
+        "falha": 0.13,
+        "incerto": 0.01,
+        "atende": 0.86
       }
     },
     "pausa": {
@@ -101,19 +101,19 @@
       "choice": "atende",
       "confidence": 1.0,
       "probabilities": {
-        "atende": 1.0,
         "falha": 0.0,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "atende": 1.0
       }
     },
     "reinicio": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.96,
+      "confidence": 0.97,
       "probabilities": {
-        "atende": 0.98,
         "falha": 0.02,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "atende": 0.98
       }
     },
     "restauracao": {
@@ -121,49 +121,49 @@
       "choice": "atende",
       "confidence": 0.96,
       "probabilities": {
-        "atende": 0.97,
         "falha": 0.02,
-        "incerto": 0.01
+        "incerto": 0.01,
+        "atende": 0.97
       }
     },
     "interface": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.9,
+      "confidence": 0.94,
       "probabilities": {
-        "atende": 0.9400000000000001,
-        "falha": 0.06,
-        "incerto": 0.0
+        "falha": 0.04,
+        "incerto": 0.0,
+        "atende": 0.96
       }
     },
     "sessao_interface": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.98,
+      "confidence": 0.99,
       "probabilities": {
-        "atende": 0.99,
         "falha": 0.01,
-        "incerto": 0.0
+        "incerto": 0.0,
+        "atende": 0.99
       }
     },
     "projecao": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.98,
+      "confidence": 0.97,
       "probabilities": {
-        "atende": 0.99,
-        "falha": 0.01,
-        "incerto": 0.0
+        "falha": 0.02,
+        "incerto": 0.0,
+        "atende": 0.98
       }
     },
     "limites": {
       "type": "choice",
       "choice": "atende",
-      "confidence": 0.88,
+      "confidence": 0.89,
       "probabilities": {
-        "atende": 0.91,
-        "falha": 0.08,
-        "incerto": 0.01
+        "falha": 0.06,
+        "incerto": 0.01,
+        "atende": 0.93
       }
     }
   }

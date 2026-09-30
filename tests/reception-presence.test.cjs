@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const Presence=require('../src/Clinica.Crm/wwwroot/reception-presence.js');
+const vm=require('node:vm'),fs=require('node:fs');
 const defer=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 function harness(send=async()=>({connected:true,leaseSeconds:120})){
  let at=0,index=0;const intervals=new Map(),timeouts=new Map(),changes=[];
@@ -19,3 +20,4 @@ test('sair cancela a solicitação e uma resposta tardia não reconecta',async()
 test('limite de rede aborta heartbeat travado e impede confirmar resposta após timeout',async()=>{const d=defer();let signal;const h=harness(s=>{signal=s;return d.promise;});const request=h.tracker.start('ana');for(const timer of h.timeouts.values()){assert.equal(timer.ms,10000);timer.fn();}assert.equal(signal.aborted,true);d.resolve({connected:true,leaseSeconds:120});assert.equal(await request,false);assert.equal(h.tracker.connected(),false);});
 test('confirmação inválida não mostra disponibilidade',async()=>{const h=harness(async()=>({connected:true,leaseSeconds:99999}));assert.equal(await h.tracker.start('ana'),false);assert.equal(h.tracker.connected(),false);});
 test('rede offline invalida o indicador e não interfere na pausa manual',async()=>{const h=harness();await h.tracker.start('ana');h.tracker.invalidate();assert.equal(h.tracker.connected(),false);assert.equal(Presence.label({available:false,connected:false}),'Pausado');assert.equal(Presence.label({available:false,connected:true}),'Pausado');assert.equal(Presence.label({connected:false,reached:true}),'Desconectado');assert.equal(Presence.label({connected:true,reached:true}),'Limite atingido');assert.equal(Presence.label({connected:true}),'Disponível');});
+test('temporizadores padrão preservam o receptor global exigido pelo navegador',async()=>{let calls=0;function browserTimer(){assert.equal(this.browserTimerReceiver,true);return ++calls;}const context={module:{exports:{}},AbortController,performance:{now:()=>0},browserTimerReceiver:true,setInterval:browserTimer,clearInterval:browserTimer,setTimeout:browserTimer,clearTimeout:browserTimer};vm.createContext(context);vm.runInContext(fs.readFileSync(require.resolve('../src/Clinica.Crm/wwwroot/reception-presence.js'),'utf8'),context);const tracker=context.module.exports.create({send:async()=>({connected:true,leaseSeconds:120})});assert.equal(await tracker.start('ana'),true);tracker.stop();assert.ok(calls>=6);});
