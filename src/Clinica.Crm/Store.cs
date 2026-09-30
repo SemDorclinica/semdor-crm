@@ -121,7 +121,8 @@ public sealed partial class Store
             var route = existingId is null || c.Closed;
             c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
-            if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
+            if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
+            if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
             if (!ApplyHumanRequest(db, c, item) && !ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
             Save(db, c); added++;
         }
@@ -174,9 +175,9 @@ public sealed partial class Store
                 if(context.Length>0)c.Notes.Add(new(Guid.NewGuid().ToString(),"Transferência: "+context,actor,DateTimeOffset.UtcNow));
                 var previousQueue = c.Queue;
                 c.AgentId = input.AgentId; c.Queue = input.Queue!;
-                c.Menu = null; CancelReceptionAutomation(db, c);
+                c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db,c);
                 note = $"Transferiu de {previousQueue} / {settings.Agents.Single(a => a.Id == actor).Name} para {c.Queue} / {settings.Agents.FirstOrDefault(a => a.Id == c.AgentId)?.Name ?? "fila sem responsável"}"; break;
-            case "close": Owner(c, actor); c.Closed = true; c.ClosedAt = DateTimeOffset.UtcNow; note = "Encerrou o atendimento"; break;
+            case "close": Owner(c, actor); c.Closed = true; c.ClosedAt = DateTimeOffset.UtcNow; CancelAi(db,c); note = "Encerrou o atendimento"; break;
             case "reopen":
                 if (!c.Closed) throw new CrmException(409, "Esta conversa já está aberta.");
                 c.Closed = false; c.ClosedAt = null; c.AgentId = actor; MarkHumanTaken(db, c); note = "Reabriu e assumiu o atendimento humano"; break;
@@ -226,8 +227,9 @@ public sealed partial class Store
             if (m.Status == "seen" || (m.Status == "delivered" && item.Status != "seen")) continue;
             if (item.Status is "delivered" or "seen" or "failed") {
                 m.Status = item.Status; m.Error = item.Status == "failed" ? "A Infobip informou falha na entrega." : null; Save(db,c);
-                foreach(var job in FlowJobs(db).Where(j=>j.MessageId==item.Id&&j.Kind is "reminder" or "recall" or "menu" or "route" or "ack")) {
+                foreach(var job in FlowJobs(db).Where(j=>j.MessageId==item.Id&&j.Kind is "reminder" or "recall" or "menu" or "route" or "ack" or "human-ack" or "ai-reply")) {
                     job.State=item.Status;job.Description=item.Status=="seen"?"Leitura confirmada pela Infobip":item.Status=="delivered"?"Entrega confirmada pela Infobip":"A Infobip informou falha na entrega";FlowPut(db,"flowjob",job.Id,job);
+                    if(job.Kind=="ai-reply"&&item.Status=="failed"){HandoffAi(db,c,"Falha na entrega da resposta automática",false);Save(db,c);}
                 }
             }
         }

@@ -39,6 +39,10 @@ public sealed class Conversation
     public string AttendanceMode { get; set; } = "assisted";
     public DateTimeOffset? HumanRequestedAt { get; set; }
     public DateTimeOffset? HumanTakenAt { get; set; }
+    public DateTimeOffset? AiSessionStartedAt { get; set; }
+    public DateTimeOffset? AiHandoffAt { get; set; }
+    public int AiTurnCount { get; set; }
+    public string HandoffReason { get; set; } = "";
 }
 public sealed class Message
 {

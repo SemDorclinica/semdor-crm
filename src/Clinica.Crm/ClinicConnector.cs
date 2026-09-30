@@ -117,12 +117,13 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                     }
                     var reservation=store.ReserveFlowMessage(job,message);var resultSend=await sender.Send(reservation.Conversation,reservation.Message);
                     store.Complete(job.ConversationId,job.MessageId,resultSend);store.FinishJob(job.Id,resultSend.Status,resultSend.Error??"Mensagem "+resultSend.Status);
+                    if(job.Kind=="ai-reply"&&resultSend.Status is "failed" or "uncertain")store.AiDeliveryFailed(job);
                     if(job.Kind=="reminder"&&resultSend.Status is "accepted" or "delivered" or "seen" or "simulated")store.PlanSentNotice(job);
                     if(job.Kind=="recall"&&resultSend.Status is "accepted" or "delivered" or "seen" or "simulated")store.PlanRecallNotice(job);
                 }
-                catch(CrmException ex){store.FinishJob(job.Id,"blocked",ex.Message);}
+                catch(CrmException ex){store.FinishJob(job.Id,"blocked",ex.Message);if(job.Kind=="ai-reply")store.AiDeliveryFailed(job);}
                 catch(Exception)
-                {store.FinishJob(job.Id,"uncertain","Resultado não confirmado. Confira a agenda ou a Infobip antes de reenviar.");}
+                {store.FinishJob(job.Id,"uncertain","Resultado não confirmado. Confira a agenda ou a Infobip antes de reenviar.");if(job.Kind=="ai-reply")store.AiDeliveryFailed(job);}
             }
         }
         finally{gate.Release();}

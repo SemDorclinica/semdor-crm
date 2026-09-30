@@ -16,10 +16,11 @@ public sealed partial class Store
 
     public static DateTimeOffset? WaitingSince(Conversation c)
     {
-        if (c.Closed) return null;
-        DateTimeOffset? waiting = null;
+        if (c.Closed || c.AttendanceMode=="ai") return null;
+        DateTimeOffset? waiting = c.AiSessionStartedAt is not null ? c.AiHandoffAt ?? c.HumanRequestedAt : null;
+        var humanStart=waiting;
         var lastClosure = c.Resolutions.LastOrDefault()?.At;
-        foreach (var message in c.Messages.Where(m => lastClosure is null || m.At > lastClosure).OrderBy(m => m.At))
+        foreach (var message in c.Messages.Where(m => (lastClosure is null || m.At > lastClosure) && (humanStart is null || m.At >= humanStart)).OrderBy(m => m.At))
             if (message.Direction == "in") waiting ??= message.At;
             else if (message.Direction == "out" && message.AgentId is not (null or "automation") && message.Status is "accepted" or "delivered" or "seen" or "simulated") waiting = null;
         return waiting;

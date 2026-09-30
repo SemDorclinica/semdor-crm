@@ -45,3 +45,8 @@ test('pendências separam remarcações abertas de falhas, sem incluir menus ou 
  const r=clinicPending([], [{id:'r',kind:'reschedule',state:'attention'},{id:'done',kind:'reschedule',state:'done'},{id:'uncertain',kind:'reminder',state:'uncertain'},{id:'blocked',kind:'decision',state:'blocked'},{id:'menu',kind:'menu',state:'failed'},{id:'recall',kind:'recall',state:'failed'},{id:'delivered',kind:'reminder',state:'delivered'}]);
  assert.deepEqual(r.reschedules.map(j=>j.id),['r']);assert.deepEqual(r.issues.map(j=>j.id),['uncertain','blocked']);
 });
+
+ test('próximo da fila aguarda humanos e deixa a IA continuar seus atendimentos', () => {
+  const records = [{id:'ai',attendanceMode:'ai',lastIncoming:'2026-09-29T10:00:00Z'}, {id:'human',attendanceMode:'waiting-human',lastIncoming:'2026-09-29T11:00:00Z'}];
+  assert.equal(nextUnassigned(records).id, 'human');
+});

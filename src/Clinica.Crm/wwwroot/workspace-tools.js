@@ -27,7 +27,7 @@
       mine:conversations.filter(c => !c.closed && c.agentId === agentId).length};
   }
   function nextUnassigned(conversations, {currentId,queue='',sender=''} = {}) {
-    return conversations.filter(c => !c.closed && !c.agentId && c.id !== currentId && (!queue || c.queue === queue) && (!sender || c.sender === sender))
+    return conversations.filter(c => !c.closed && !c.agentId && c.attendanceMode !== 'ai' && c.id !== currentId && (!queue || c.queue === queue) && (!sender || c.sender === sender))
       .sort((a,b) => (Date.parse(a.waitingSince || a.lastIncoming) || Infinity) - (Date.parse(b.waitingSince || b.lastIncoming) || Infinity))[0] || null;
   }
   function clinicPending(appointments = [], jobs = [], now = Date.now()) {

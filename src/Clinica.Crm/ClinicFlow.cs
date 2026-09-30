@@ -35,6 +35,10 @@ public sealed class ClinicFlowJob
     public RecallNotice? RecallNotice {get;set;}
     public int ConfigVersion {get;set;}
     public DateTimeOffset? RespondedAt {get;set;}
+    public string AiFingerprint { get; set; } = "";
+    public string AiIncomingId { get; set; } = "";
+    public DateTimeOffset? AiSessionStartedAt { get; set; }
+    public string? AiRunId { get; set; }
 }
 public sealed record PendingMenu(DateTimeOffset At, MenuOption[] Options, string JobId);
 
@@ -83,13 +87,15 @@ public sealed partial class Store
     // Runs in the same transaction as inbound deduplication. No HTTP calls here.
     bool ApplyPatientFlow(SqliteConnection db, Conversation c, Incoming input, bool newSession)
     {
-        if (DateTimeOffset.UtcNow-input.At>TimeSpan.FromHours(24) || input.Type!="TEXT") return false;
+        if (DateTimeOffset.UtcNow-input.At>TimeSpan.FromHours(24)) return false;
+        if (input.Type!="TEXT") return ApplyAutomaticIncoming(db,c,input);
         var text=input.Text.Trim();
         var decision=Regex.Match(text,@"^(CONFIRMAR|CANCELAR|REMARCAR)\s+([A-F0-9]{12})$",RegexOptions.IgnoreCase);
         if(decision.Success)
         {
             var reminder=FlowJobs(db).FirstOrDefault(j=>j.Kind=="reminder" && j.Token==decision.Groups[2].Value.ToUpperInvariant() && j.ConversationId==c.Id);
             if(reminder?.Appointment is not {} ap || ap.StartsAt<=DateTimeOffset.UtcNow || reminder.State is not ("accepted" or "delivered" or "seen" or "simulated" or "uncertain")) return false;
+            if(c.AttendanceMode=="ai")HandoffAi(db,c,"Resposta a um lembrete segue o fluxo da agenda",false);
             if(decision.Groups[1].Value.Equals("REMARCAR",StringComparison.OrdinalIgnoreCase)) {
                 if(FlowJobs(db).Any(j=>j.Kind=="reschedule"&&j.Token==reminder.Token))return true;
                 var request=new ClinicFlowJob{Kind="reschedule",State="attention",Token=reminder.Token,ConversationId=c.Id,Appointment=ap,Description="Paciente pediu remarcação; horário original mantido até a equipe combinar o novo"};
@@ -104,7 +110,8 @@ public sealed partial class Store
             var job=new ClinicFlowJob{Kind="decision",ConversationId=c.Id,Token=reminder.Token,Appointment=ap,Decision=command,Description=action=="confirm"?"Confirmação recebida; atualização da agenda pendente":"Cancelamento solicitado; atualização da agenda pendente"};
             FlowPut(db,"flowjob",job.Id,job);c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente",job.Description));return true;
         }
-        if(ApplyRecallResponse(db,c,input))return true;
+        if(ApplyRecallResponse(db,c,input)){if(c.AttendanceMode=="ai")HandoffAi(db,c,"Resposta de recall requer continuidade pela recepção",false);return true;}
+        if(ApplyAutomaticIncoming(db,c,input))return true;
         var config=FlowConfig(db);
         if(!config.MenuEnabled || c.AgentId is not null || c.AttendanceMode is "waiting-human" or "human") { c.Menu=null; return false; }
         if(c.Menu is {} pending && DateTimeOffset.UtcNow-pending.At<TimeSpan.FromHours(24))
@@ -151,16 +158,23 @@ public sealed partial class Store
     {
         var job=FlowRead<ClinicFlowJob>(db,"flowjob",id);if(job?.State!="queued")return null;
         var config=FlowConfig(db);var c=Read(db,job.ConversationId);
+        if(job.Kind=="ai-reply") {
+            try { ValidateAiSend(db,job,c,false); }
+            catch(CrmException) {
+                job.State="skipped";job.Description="Resposta automática desatualizada ou atendimento assumido";FlowPut(db,"flowjob",id,job);
+                if(c.AttendanceMode=="ai"&&LatestPatient(c)?.Id==job.AiIncomingId){HandoffAi(db,c,"Resposta automática invalidada; recepção precisa continuar");Save(db,c);}return null;
+            }
+        }
         if(job.Kind is "menu" or "route" && (!config.MenuEnabled || c.AttendanceMode is "waiting-human" or "human" || job.Kind=="menu"&&c.AgentId is not null)
             || job.Kind=="reminder"&&!config.RemindersEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind=="human-ack" && (c.Closed || c.AttendanceMode=="human")) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind is not ("decision" or "notice" or "recall-notice") && !settings.Demo && (!settings.SendEnabled||c.Contact!=settings.TestRecipient))
-        {job.State="blocked";job.Description="Envio bloqueado pelas restrições do piloto";FlowPut(db,"flowjob",id,job);return null;}
+        {job.State="blocked";job.Description="Envio bloqueado pelas restrições do piloto";FlowPut(db,"flowjob",id,job);if(job.Kind=="ai-reply"){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;}
         if(job.Kind is "menu" or "route" or "ack" or "human-ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
         {job.State="blocked";job.Description="Janela de atendimento expirada";FlowPut(db,"flowjob",id,job);return null;}
         job.State="processing";FlowPut(db,"flowjob",id,job);return job;
     });
-    public void FinishJob(string id,string state,string description) => Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)!;if(j.State=="seen"||j.State=="delivered"&&state!="seen")return true;j.State=state;j.Description=description;FlowPut(db,"flowjob",id,j);return true;});
+    public void FinishJob(string id,string state,string description) => Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)!;if(j.State=="seen"||j.State=="delivered"&&state!="seen")return true;j.State=state;j.Description=description;FlowPut(db,"flowjob",id,j);if(j.AiRunId is {} runId&&FlowRead<AiRun>(db,"ai-run",runId) is {} run){run.SendStatus=state;FlowPut(db,"ai-run",runId,run);}return true;});
     public void RetryDecision(string id,string actor,WorkspaceStore workspace)
     {workspace.RequireManager(actor);Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)??throw new CrmException(404,"Ação não encontrada.");
         if(j.Kind is not ("decision" or "notice" or "recall-notice")||j.State is not("blocked" or "uncertain"))throw new CrmException(409,"Esta ação não pode ser repetida. Envios de mensagens exigem conferência na Infobip.");
@@ -174,6 +188,7 @@ public sealed partial class Store
     public (Conversation Conversation,Message Message) ReserveFlowMessage(ClinicFlowJob job,Message prepared) => Write(db=>
     {
         var c=Read(db,job.ConversationId);var config=FlowConfig(db);
+        if(job.Kind=="ai-reply")ValidateAiSend(db,job,c);
         if(job.Kind=="recall")ValidateRecallSend(db,job);
         if(job.Kind is "menu" or "route" && (c.Closed||c.AttendanceMode is "waiting-human" or "human"||job.Kind=="menu"&&c.AgentId is not null||!config.MenuEnabled)||job.Kind=="reminder"&&!config.RemindersEnabled
             ||job.Kind=="human-ack"&&(c.Closed||c.AttendanceMode=="human"))
@@ -181,6 +196,7 @@ public sealed partial class Store
         if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");
         prepared.Id=job.MessageId;prepared.AgentId="automation";prepared.Direction="out";prepared.At=DateTimeOffset.UtcNow;prepared.Status="sending";
         using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO outgoing VALUES($i,$c)";cmd.Parameters.AddWithValue("$i",prepared.Id);cmd.Parameters.AddWithValue("$c",c.Id);cmd.ExecuteNonQuery();
+        if(job.Kind=="ai-reply")c.AiTurnCount++;
         c.Messages.Add(prepared);Save(db,c);return(c,prepared);
     });
     public void DecisionApplied(ClinicFlowJob job,ClinicDecisionResult result) => Write(db=>

@@ -49,11 +49,11 @@ public sealed class AccessHttpTests : IDisposable
         using var admin=await Client("admin");Assert.Equal(2,(await admin.GetFromJsonAsync<JsonElement>("/api/conversations")).GetArrayLength());
     }
     [Theory]
-    [InlineData("")][InlineData("/media/unknown")][InlineData("/clinic-context")]
+    [InlineData("")][InlineData("/media/unknown")][InlineData("/clinic-context")][InlineData("/ai-history")]
     public async Task DirectReadCannotBypassQueueVisibility(string suffix)
     {using var a=await Client("attendant");Assert.Equal(HttpStatusCode.Forbidden,(await a.GetAsync("/api/conversations/"+hidden.Id+suffix)).StatusCode);}
     [Theory]
-    [InlineData("read")][InlineData("claim")][InlineData("transfer")][InlineData("close")][InlineData("reply")][InlineData("notes")][InlineData("details")][InlineData("specialty")][InlineData("human")][InlineData("ai-suggestion")]
+    [InlineData("read")][InlineData("claim")][InlineData("transfer")][InlineData("close")][InlineData("reply")][InlineData("notes")][InlineData("details")][InlineData("specialty")][InlineData("human")][InlineData("ai-suggestion")][InlineData("return-to-ai")]
     public async Task MutationsRejectKnownHiddenConversationIds(string action)
     {
         using var a=await Client("attendant");var response=await a.PostAsJsonAsync($"/api/conversations/{hidden.Id}/{action}",new{version=hidden.Version,id=Guid.NewGuid().ToString(),text="Teste",incomingCount=1,outcome="resolved",summary="Teste local",stage="Em conversa",priority="Normal",code=""});
@@ -143,7 +143,7 @@ public sealed class AccessHttpTests : IDisposable
     {
         using var attendant=await Client("attendant");
         Assert.Equal(HttpStatusCode.Forbidden,(await attendant.GetAsync("/api/ai")).StatusCode);
-        foreach(var path in new[]{"config","knowledge","test","connection"})
+        foreach(var path in new[]{"config","knowledge","test","connection","training","training/unknown/test"})
             Assert.Equal(HttpStatusCode.Forbidden,(await attendant.PostAsJsonAsync("/api/ai/"+path,new{question="Documentos",title="Teste",enabled=false})).StatusCode);
         using var admin=await Client("admin");
         var data=await admin.GetFromJsonAsync<JsonElement>("/api/ai");Assert.False(data.GetProperty("configured").GetBoolean());
@@ -152,6 +152,7 @@ public sealed class AccessHttpTests : IDisposable
         Assert.Equal(HttpStatusCode.OK,saved.StatusCode);
         admin.DefaultRequestHeaders.Remove("X-CSRF-TOKEN");
         Assert.Equal(HttpStatusCode.BadRequest,(await admin.PostAsJsonAsync("/api/ai/test",new AiQuestion("documentos"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await admin.PostAsJsonAsync("/api/ai/training",new AiTrainingCase())).StatusCode);
     }
     public void Dispose(){factory.Dispose();Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();Directory.Delete(dir,true);}
 }

@@ -21,6 +21,8 @@ builder.Services.AddSingleton<AccessPolicy>();
 builder.Services.AddSingleton<PatientContext>();
 builder.Services.AddSingleton<QualityAudit>();
 builder.Services.AddSingleton<ReceptionAi>();
+builder.Services.AddSingleton<AiReceptionWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AiReceptionWorker>());
 builder.Services.AddHttpClient("ollama", c => { c.Timeout = TimeSpan.FromSeconds(45); c.MaxResponseContentBufferSize = 1_048_576; })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout = TimeSpan.FromSeconds(15))
@@ -121,7 +123,7 @@ api.AddEndpointFilter(async (context, next) =>
     return await next(context);
 });
 api.MapPost("/logout", async (HttpContext ctx) => { await ctx.SignOutAsync(); return Results.Ok(); });
-api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var reads = store.ReadMarkers(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return access.Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c => new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt,
+api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var reads = store.ReadMarkers(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return access.Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c => new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.ClosedAt, c.SpecialtyCode, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = c.Messages.Where(m => m.Direction == "in").OrderBy(m => m.At).FirstOrDefault()?.At,
     firstReplyAt = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.AgentId != "automation" && m.Status is "accepted" or "delivered" or "seen" or "simulated")?.At,
@@ -162,7 +164,7 @@ app.MapMethods("/media-delivery/{id}/{token}", ["GET", "HEAD"], (string id, stri
 api.MapGet("/conversations/{id}", (string id, Store store) => store.Get(id));
 api.MapGet("/ai", (HttpContext ctx, WorkspaceStore workspace, Store store, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    return new { config = store.AiConfiguration(), knowledge = store.Knowledge(), runs = store.AiRuns().Where(r => r.ConversationId is null), configured = ai.Configured, demo = settings.Demo };
+    return new { config = store.AiConfiguration(), knowledge = store.Knowledge(), training = store.TrainingCases(), readiness = store.AiReadiness(), fingerprint = store.AiFingerprint(store.AiConfiguration()), runs = store.AiRuns(), configured = ai.Configured, demo = settings.Demo };
 });
 api.MapPost("/ai/config", (AiConfig input, HttpContext ctx, WorkspaceStore workspace, Store store, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
@@ -173,9 +175,20 @@ api.MapPost("/ai/knowledge", (AiKnowledge input, HttpContext ctx, WorkspaceStore
 api.MapPost("/ai/connection", async (HttpContext ctx, WorkspaceStore workspace, ReceptionAi ai) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return await ai.Connection(ctx.RequestAborted);
 });
-api.MapPost("/ai/test", async (AiQuestion input, HttpContext ctx, ReceptionAi ai) => await ai.Generate(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Question, null, null, ctx.RequestAborted));
+api.MapPost("/ai/test", async (AiQuestion input, HttpContext ctx, ReceptionAi ai) => await ai.Generate(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Question, null, null, ctx.RequestAborted, input.History));
+api.MapPost("/ai/training", (AiTrainingCase input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.SaveTraining(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
+api.MapPost("/ai/training/{trainingId}/test", async (string trainingId, HttpContext ctx, ReceptionAi ai) => await ai.TestTraining(trainingId, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, ctx.RequestAborted));
 api.MapPost("/ai/runs/{runId}/feedback", (string runId, AiFeedback input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.ReviewAiRun(runId, input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/conversations/{id}/human", (string id, AttendanceChange input, HttpContext ctx, Store store) => store.TakeHuman(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Version));
+api.MapPost("/conversations/{id}/return-to-ai", (string id, AttendanceChange input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.ReturnToAi(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Version, workspace));
+api.MapGet("/conversations/{id}/ai-history", (string id, Store store) => store.AiRuns().Where(r => r.ConversationId == id));
+api.MapPost("/demo/ai-message", (AiQuestion input, HttpContext ctx, Store store, WorkspaceStore workspace) => {
+    if (!settings.Demo) return Results.NotFound(); workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    if (string.IsNullOrWhiteSpace(input.Question) || input.Question.Length > 2000) throw new CrmException(400, "Escreva uma mensagem fictícia.");
+    const string contact = "5511999990888"; var sender = settings.Inboxes[0].Sender;
+    store.Receive([new Incoming(Guid.NewGuid().ToString(), sender, contact, "Paciente · teste da IA", input.Question, "TEXT", DateTimeOffset.UtcNow)]);
+    return Results.Ok(store.List().Single(c => c.Contact == contact && c.Sender == sender));
+});
 api.MapPost("/conversations/{id}/ai-suggestion", async (string id, AiSuggestion input, HttpContext ctx, Store store, ReceptionAi ai) => {
     var c = store.Get(id); var message = c.Messages.LastOrDefault(m => m.Direction == "in");
     if (message is null || message.Type != "TEXT") throw new CrmException(409, "Selecione um atendimento com uma pergunta por texto. Áudios ainda precisam de transcrição pela equipe.");
