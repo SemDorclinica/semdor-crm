@@ -28,6 +28,8 @@ Use destino novo de publish e desative web.config: o controlador executa Kestrel
 atrás de proxy, sem IIS. Assets vêm do publish, conforme a
 [documentação do .NET](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-publish).
 O CI testa e disponibiliza pacote verificado do commit.
+global.json seleciona SDK 8.0.4xx e seus patches para manter o formato da
+publicação consistente, conforme o [contrato do SDK](https://learn.microsoft.com/en-us/dotnet/core/tools/global-json).
 
 ## Configurar e iniciar
 

@@ -13,10 +13,26 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - run: dotnet test SemDor.Crm.sln -c Debug --logger "trx;LogFileName=tests.trx"
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Preparar pacote de código verificado
+        shell: pwsh
+        run: |
+          dotnet --version
+          $crmPublishRoot = Join-Path $env:RUNNER_TEMP 'crm-publicacao'
+          $crmPackageRoot = Join-Path $env:RUNNER_TEMP 'crm-pacote'
+          dotnet publish src/Clinica.Crm/Clinica.Crm.csproj -c Release -p:UseAppHost=false -p:IsTransformWebConfigDisabled=true -p:DebugType=None -p:DebugSymbols=false -o $crmPublishRoot
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $crmPackageResult = python tools/crm-release.py pack --published $crmPublishRoot --destination $crmPackageRoot --commit $env:GITHUB_SHA
+          $crmPackageExit = $LASTEXITCODE
+          $crmPackageResult | Write-Output
+          if ($crmPackageExit -ne 0) { exit $crmPackageExit }
+          $crmPackageMetadata = $crmPackageResult | ConvertFrom-Json
+          python tools/crm-release.py verify --package $crmPackageRoot --manifest-sha256 $crmPackageMetadata.manifestSha256
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $crmPackageResult | Set-Content (Join-Path $env:RUNNER_TEMP 'crm-pacote-resumo.json') -Encoding utf8
+      - run: dotnet test SemDor.Crm.sln -c Debug --logger "trx;LogFileName=tests.trx"
       - name: Testar backup e restauração isolada
         run: python -m unittest discover -s tests -p 'test_*.py' -v
       - uses: actions/setup-node@v4
@@ -29,19 +45,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $jsTests = Get-ChildItem tests -Filter '*.test.cjs' | ForEach-Object { $_.FullName }
           node --test @jsTests
-      - name: Preparar pacote de código verificado
-        shell: pwsh
-        run: |
-          $crmPublishRoot = Join-Path $env:RUNNER_TEMP 'crm-publicacao'
-          $crmPackageRoot = Join-Path $env:RUNNER_TEMP 'crm-pacote'
-          dotnet publish src/Clinica.Crm/Clinica.Crm.csproj -c Release -p:UseAppHost=false -p:IsTransformWebConfigDisabled=true -p:DebugType=None -p:DebugSymbols=false -o $crmPublishRoot
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $crmPackageResult = python tools/crm-release.py pack --published $crmPublishRoot --destination $crmPackageRoot --commit $env:GITHUB_SHA
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $crmPackageMetadata = $crmPackageResult | ConvertFrom-Json
-          python tools/crm-release.py verify --package $crmPackageRoot --manifest-sha256 $crmPackageMetadata.manifestSha256
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $crmPackageResult | Set-Content (Join-Path $env:RUNNER_TEMP 'crm-pacote-resumo.json') -Encoding utf8
       - uses: actions/upload-artifact@v4
         with:
           name: semdor-crm-${{ github.sha }}
