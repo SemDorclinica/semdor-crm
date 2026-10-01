@@ -43,46 +43,44 @@ WhatsApp continua sendo o único canal implementado. Instagram e Messenger apare
 
 Para a próxima etapa, será necessário adicionar identidade e capacidade por canal, conexão/autorização do provedor, eventos de recebimento/entrega, regras de composição e vínculo de múltiplas identidades ao contato. O canal deverá acompanhar cada conversa na lista, no cabeçalho e nos relatórios; a aparência atual não implementa esses serviços.
 
-## Editor visual de atendimento e agenda
+## Atendimento em duas etapas
 
-Atendimento e agenda agora abre um mapa de nós conectados: mensagem de boas-vindas,
-escolhas do paciente e responsáveis por especialidade. Selecionar um nó abre apenas
-seus campos no painel de edição. Alterações de texto, preferência e cobertura
-atualizam o mapa sem apagar os outros destinos. Opções sem responsáveis ou sem
-cobertura recebem um aviso visual.
+Atendimento e agenda abre duas etapas: **1. Mensagem inicial** e **2. Opções e
+especialidades**. O mapa de nós, conexões, arraste e zoom foram retirados. A mensagem
+fica ao lado das escolhas no desktop e acima delas no celular.
 
-O mapa permite arrastar nós, deslocar a área com o mouse, ampliar, reduzir,
-enquadrar e reorganizar. As posições são locais à tela: não mudam as regras de
-encaminhamento nem são gravadas como parte do atendimento. Menus antigos com
-etapas adicionais continuam representados e preservados no salvamento.
+As escolhas aparecem em uma lista compacta, com especialidade, responsável e
+situação da cobertura. Abrir uma opção revela seus campos de texto, destino,
+responsável e cobertura para folgas. As demais opções ficam recolhidas e continuam
+sendo incluídas no salvamento. Uma nova opção abre seus campos e recebe o foco.
+Menus antigos com etapas adicionais permanecem editáveis e preservados.
 
 Expediente e Agenda e lembretes têm abas próprias. Expediente mantém seu
 salvamento separado; menu e lembretes usam Salvar fluxo de atendimento. A prévia
-do WhatsApp abre em uma janela. No celular, um seletor de etapas acompanha o
-mapa e o painel aparece abaixo dele. Navegar pelo seletor não cria um rascunho.
-Ao tentar salvar campos obrigatórios vazios, o editor revela a etapa e move o
-foco ao primeiro campo inválido. Novas opções encaminham ao atendimento humano.
+do WhatsApp abre em uma janela. Ao tentar salvar campos obrigatórios vazios,
+a opção é aberta e o foco vai ao primeiro campo inválido.
 
 Os módulos `flow-editor.js` e `flow-editor.css` usam os campos e a API já existentes,
 sem dependências adicionais ou alteração da política de segurança de conteúdo.
 O atualizador de Development monitora os dois arquivos e preserva rascunhos.
 
-Validação desta etapa: 599 testes do CRM e 140 testes JavaScript aprovados. Os novos
-testes cobrem conexões de nove
-especialidades, compatibilidade com submenus, avisos de cobertura, serialização
-de opções ocultas e inclusão de destinos. No navegador foram conferidos seleção,
-edição, troca de abas sem perda do rascunho, zoom, arraste, organização, prévia,
-remoção/inclusão e foco em campos inválidos. Em 390 × 844, o seletor funciona e a
-página mantém a largura do dispositivo. Rascunhos da aba anterior foram preservados;
-os testes de interface não salvaram configurações nem enviaram mensagens.
+Validação da simplificação: 136 testes JavaScript aprovados, incluindo a
+serialização de opções recolhidas e inclusão de opções para atendimento humano.
+Os cinco testes do modelo do mapa foram removidos junto com esse modelo.
+Navegador conferido no desktop e em 390 × 844, sem rolagem horizontal da página:
+edição, remoção/inclusão, validação, edição do catálogo, prévia e troca de abas.
+O rascunho atual, incluindo BSV e a opção ainda vazia, foi transferido para a
+nova tela e comparado campo a campo; nenhuma configuração foi salva nesta revisão.
+A revisão anterior do backend aprovou 607 testes do CRM; a simplificação altera
+somente a apresentação.
 
-![Fluxo visual e painel de especialidade](ui/fluxo-visual-desktop.jpg)
+![Atendimento em duas etapas](ui/atendimento-duas-etapas-desktop.jpg)
 
-![Fluxo visual no celular](ui/fluxo-visual-mobile.jpg)
+![Opções no celular](ui/atendimento-duas-etapas-mobile.jpg)
 
 ## Opções e especialidades editáveis
 
-O lápis de cada destino abre o painel e coloca o foco em Texto da opção no WhatsApp.
+Abrir uma opção da etapa 2 revela Texto da opção no WhatsApp e Especialidade de destino.
 O texto da opção e a Especialidade de destino são independentes. Renomear permite
 editar o nome da especialidade no CRM; Nova especialidade cria um cadastro e o
 seleciona no destino em edição. Alterações do texto ou do destino usam Salvar fluxo;
@@ -103,7 +101,7 @@ permaneceram. Nome duplicado foi rejeitado sem alteração do cadastro. Após re
 a sessão da prévia principal, as nove opções do rascunho foram restauradas e conferidas
 contra a cópia preservada. Os dados de teste não foram aplicados nessa prévia.
 
-![Edição de opção e especialidade](ui/fluxo-opcao-especialidade-editaveis.jpg)
+
 
 ## Referências
 
