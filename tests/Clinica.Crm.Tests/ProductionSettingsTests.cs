@@ -43,10 +43,42 @@ public sealed class ProductionFixture : IDisposable {
         public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
         public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
-    public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(Root, true); }
+    // WebApplicationFactory can finish disposal before Minimal Hosting Main
+    // unwinds its installation-lock scope. Do not restart or remove test data
+    // until that exclusive lease has actually ended.
+    public async Task WaitForDatabaseRelease() {
+        if (!Values.TryGetValue("CRM_DATA_DIR", out var data) || string.IsNullOrEmpty(data)) return;
+        var path = Path.Combine(data, "crm.db.lock");
+        if (!File.Exists(path)) return;
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        while (true) {
+            try {
+                using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                return;
+            }
+            catch (IOException) when (elapsed.Elapsed < TimeSpan.FromSeconds(10)) {
+                await Task.Delay(25).ConfigureAwait(false);
+            }
+        }
+    }
+    public void Dispose() {
+        WaitForDatabaseRelease().GetAwaiter().GetResult();
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(Root, true);
+    }
 }
 public sealed class ProductionSettingsTests : IDisposable {
     readonly ProductionFixture fixture = new();
+    [Fact] public async Task FixtureWaitsForExclusiveDatabaseLeaseBeforeContinuing() {
+        Directory.CreateDirectory(fixture.Values["CRM_DATA_DIR"]!);
+        var path = Path.Combine(fixture.Values["CRM_DATA_DIR"]!, "crm.db.lock");
+        using var lease = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        var release = fixture.WaitForDatabaseRelease();
+        Assert.False(release.IsCompleted);
+        lease.Dispose();
+        await release;
+        using var reopened = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.True(reopened.CanRead);
+    }
     [Fact] public void ProductionIsExplicitAndSendsRemainDisabledUntilConfigured() {
         var settings = Settings.Read(fixture.Config(), fixture.Environment());
         Assert.True(settings.Production); Assert.False(settings.Demo); Assert.False(settings.SendEnabled); Assert.Equal("production", settings.Profile);
