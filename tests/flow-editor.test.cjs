@@ -4,6 +4,16 @@ const {diagram}=require('../src/Clinica.Crm/wwwroot/flow-editor.js');
 const code=fs.readFileSync(require.resolve('../src/Clinica.Crm/wwwroot/app.js'),'utf8');
 const option=(key,extra={})=>({key:String(key),label:'Especialidade '+key,human:true,...extra});
 
+test('texto da opção e nome da especialidade mudam de forma independente, preservando o destino',()=>{
+ const config={options:[option(1,{label:'Agendar consulta',specialtyCode:'Acupuntura',agentId:'ana',coverAgentIds:['bia']})]};
+ const first=diagram(config,[{id:'ana',name:'Ana'}],[{code:'Acupuntura',name:'Acupuntura'}]).nodes.find(n=>n.type==='route');
+ config.options[0].label='Quero fazer acupuntura';
+ const edited=diagram(config,[{id:'ana',name:'Ana'}],[{code:'Acupuntura',name:'Acupuntura clínica'}]).nodes.find(n=>n.type==='route');
+ assert.equal(first.title,'Agendar consulta');assert.equal(edited.title,'Quero fazer acupuntura');
+ assert.equal(edited.specialtyName,'Acupuntura clínica');assert.equal(edited.text,'Ana');assert.equal(edited.detail,'1 pessoa de cobertura');assert.equal(edited.id,first.id);
+ assert.equal(config.options[0].specialtyCode,'Acupuntura');
+});
+
 test('nove especialidades mantêm destinos separados e todas as conexões resolvem um nó',()=>{
  const config={greeting:'Bem-vindo',options:Array.from({length:9},(_,i)=>option(i+1))};
  const before=JSON.stringify(config),map=diagram(config);

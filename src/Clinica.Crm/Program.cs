@@ -292,6 +292,8 @@ api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker wo
         receptionHours=hours is null?null:new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)},
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
+api.MapGet("/clinic/specialties", (HttpContext ctx, Store store, WorkspaceStore workspace) => { workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return store.SpecialtyCatalog(); });
+api.MapPost("/clinic/specialties", (SpecialtyEdit input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.SaveSpecialty(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/clinic/reception-preset", (AttendanceChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.ReceptionPreset(input.Version,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/conversations/{id}/clinic-context", (string id,int? patientId,HttpContext ctx,PatientContext context) =>

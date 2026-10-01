@@ -643,6 +643,52 @@
 .flow-inspector .flow-step-picker {
   display:none
 }
+.flow-catalog-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin-top:4px;
+}
+.flow-specialty-field {
+  display:grid;
+  gap:6px;
+}
+.flow-inspector .flow-specialty-field label {
+  margin:0;
+}
+.flow-inspector .flow-catalog-actions button {
+  font-size:11px;
+  padding:5px 7px;
+  color:#315bef;
+  background:#f5f8ff;
+  border:1px solid #e1e8fa;
+}
+.flow-node-route .flow-node-copy {
+  padding-right:20px;
+}
+.flow-node-route .flow-node-copy>span {
+  display:block;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.flow-node>.flow-node-edit {
+  position:absolute;
+  right:5px;
+  top:5px;
+  width:24px;
+  height:24px;
+  padding:0;
+  display:grid;
+  place-items:center;
+  border-radius:6px;
+  color:#6d85b0;
+  background:#f2f6ff;
+  font-size:15px;
+}
+.flow-node>.flow-node-edit:hover {
+  color:#315bef;
+  background:#e4ecff;
+}
 .flow-editor-footer {
   position:sticky;
   bottom:0;

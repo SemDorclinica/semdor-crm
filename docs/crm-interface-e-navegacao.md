@@ -80,6 +80,31 @@ os testes de interface não salvaram configurações nem enviaram mensagens.
 
 ![Fluxo visual no celular](ui/fluxo-visual-mobile.jpg)
 
+## Opções e especialidades editáveis
+
+O lápis de cada destino abre o painel e coloca o foco em Texto da opção no WhatsApp.
+O texto da opção e a Especialidade de destino são independentes. Renomear permite
+editar o nome da especialidade no CRM; Nova especialidade cria um cadastro e o
+seleciona no destino em edição. Alterações do texto ou do destino usam Salvar fluxo;
+o nome da especialidade tem seu próprio salvamento explícito na janela de edição.
+
+Os códigos das especialidades existentes continuam os mesmos, assim como vínculos
+com atendentes, cobertura e agendamentos. Nomes personalizados ficam em uma camada
+local persistida e sobrevivem à sincronização; atividade e códigos do sistema da
+clínica continuam sendo respeitados. Novas especialidades são cadastros do CRM e
+não criam serviços no sistema externo da clínica. As duas operações são restritas
+à gestão, com proteção CSRF, controle de versão, auditoria e rejeição de nomes vazios
+ou duplicados. Erros ficam visíveis na janela e mantêm o texto digitado.
+
+Validação: 607 testes do CRM e 141 JavaScript aprovados. Em uma segunda demonstração
+isolada, com envio desativado, foram criadas/renomeadas especialidades, editadas opções,
+salvo o fluxo e recarregado o navegador: texto, código, nome, responsável e cobertura
+permaneceram. Nome duplicado foi rejeitado sem alteração do cadastro. Após restabelecer
+a sessão da prévia principal, as nove opções do rascunho foram restauradas e conferidas
+contra a cópia preservada. Os dados de teste não foram aplicados nessa prévia.
+
+![Edição de opção e especialidade](ui/fluxo-opcao-especialidade-editaveis.jpg)
+
 ## Referências
 
 - [Respond.io: organização da Inbox](https://respond.io/help/inbox/getting-started-with-inbox): lista, conversa e contexto do contato.

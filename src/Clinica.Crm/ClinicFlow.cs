@@ -72,7 +72,7 @@ public sealed partial class Store
     public ClinicFlowConfig FlowConfig() { using var db = Open(); return FlowConfig(db); }
     ClinicFlowConfig FlowConfig(SqliteConnection db) => FlowRead<ClinicFlowConfig>(db,"flow","main") ?? new() { Id="main", Sender=settings.Inboxes.FirstOrDefault()?.Sender??"" };
     public ClinicSnapshot? ClinicData() { using var db=Open(); return FlowRead<ClinicSnapshot>(db,"clinic","snapshot"); }
-    public Specialty[] Specialties() => ClinicData()?.Specialties ?? [new("Psiquiatria","Psiquiatria"),new("Geriatria","Geriatria"),new("Ginecologia","Ginecologia"),new("Acupuntura","Acupuntura"),new("ClinicaDaDor","Clínica da Dor"),new("Endocrinologia","Endocrinologia")];
+    public Specialty[] Specialties() => SpecialtyCatalog().Items;
     public ClinicFlowConfig SaveFlow(ClinicFlowConfig input, string actor, WorkspaceStore workspace)
     {
         workspace.RequireManager(actor);
