@@ -52,7 +52,11 @@ public sealed class ProductionHttpTests : IDisposable {
         }
         var files = Directory.GetFiles(fixture.Values["CRM_KEYS_DIR"]!, "*.xml"); Assert.NotEmpty(files);
         Assert.All(files, file => Assert.Contains(XDocument.Load(file).Descendants(), e => e.Name.LocalName == "encryptedSecret"));
-        factory!.Dispose(); factory = null;
+        await factory!.DisposeAsync(); factory = null;
+        // Minimal-hosting Main can still be completing its using/finally after
+        // StopAsync returns. Wait for the old instance's exclusive lock to close
+        // before starting the next one; production's single-instance guard stays intact.
+        await WaitForDatabaseRelease(Path.Combine(fixture.Values["CRM_DATA_DIR"]!, "crm.db.lock"));
         using var restarted = Client(); restarted.DefaultRequestHeaders.Add("Cookie", cookie);
         var after = await restarted.GetFromJsonAsync<JsonElement>("/api/session"); Assert.Equal("ana", after.GetProperty("agentId").GetString());
         Assert.Equal(HttpStatusCode.OK, (await restarted.GetAsync("/api/conversations")).StatusCode);
@@ -60,6 +64,16 @@ public sealed class ProductionHttpTests : IDisposable {
         restarted.DefaultRequestHeaders.Remove("X-CSRF-TOKEN"); restarted.DefaultRequestHeaders.Add("X-CSRF-TOKEN", after.GetProperty("csrf").GetString());
         (await restarted.PostAsJsonAsync("/api/presence", new { })).EnsureSuccessStatusCode();
         Assert.True(factory.Services.GetRequiredService<Store>().TeamConnections().Single(p => p.Id == "ana").Connected);
+    }
+    static async Task WaitForDatabaseRelease(string path) {
+        var deadline = DateTimeOffset.UtcNow.AddSeconds(10);
+        while (true) {
+            try {
+                using var probe = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                return;
+            }
+            catch (IOException) when (DateTimeOffset.UtcNow < deadline) { await Task.Delay(25); }
+        }
     }
     [Theory][InlineData("127.0.0.1", true, 200)][InlineData("192.0.2.20", true, 400)][InlineData("127.0.0.1", false, 400)]
     public async Task HttpsForwardingRequiresKnownProxyAndPairedHeaders(string ip, bool forwarded, int status) {
