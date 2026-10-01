@@ -131,7 +131,7 @@ app.MapGet("/health/ready", (OperationalHealth health) => health.Ready()
     ? Results.Ok(new { status = "ready" }) : Results.Json(new { status = "unavailable" }, statusCode: 503));
 // Static-file updates appear locally without compiling or deploying the app.
 if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
-    new { version = string.Join('-', new[] { "index.html", "style.css", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
+    new { version = string.Join('-', new[] { "index.html", "style.css", "clinic-ui.css", "workspace-ui.css", "flow-editor.css", "flow-editor.js", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
 app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
 {
     demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled,
@@ -292,6 +292,8 @@ api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker wo
         receptionHours=hours is null?null:new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)},
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
+api.MapGet("/clinic/specialties", (HttpContext ctx, Store store, WorkspaceStore workspace) => { workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return store.SpecialtyCatalog(); });
+api.MapPost("/clinic/specialties", (SpecialtyEdit input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.SaveSpecialty(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/clinic/reception-preset", (AttendanceChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.ReceptionPreset(input.Version,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/conversations/{id}/clinic-context", (string id,int? patientId,HttpContext ctx,PatientContext context) =>

@@ -5,13 +5,14 @@ using System.Text.RegularExpressions;
 
 namespace Clinica.Crm;
 
-public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false, string? SubmenuId = null, string Description = "");
+public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false, string? SubmenuId = null, string Description = "", string[]? CoverAgentIds = null);
 public sealed record MenuPage(string Id, string Title, string Greeting, MenuOption[] Options);
 public sealed class ClinicFlowConfig : WorkspaceItem
 {
     public bool MenuEnabled { get; set; }
     public bool InteractiveMenuEnabled { get; set; } = true;
     public bool AlwaysUseList { get; set; }
+    public bool RouteBySpecialty { get; set; }
     public MenuPage[] Submenus { get; set; } = [];
     public string Greeting { get; set; } = "Olá! Bem-vindo(a) à Clínica SemDor. Como podemos ajudar? Responda com o número da opção.";
     public MenuOption[] Options { get; set; } = [new("1", "Agendar uma consulta", "Agendamento", null, ""), new("2", "Remarcar ou cancelar", "Agendamento", null, ""), new("3", "Falar com a recepção", "Recepção", null, "")];
@@ -71,7 +72,7 @@ public sealed partial class Store
     public ClinicFlowConfig FlowConfig() { using var db = Open(); return FlowConfig(db); }
     ClinicFlowConfig FlowConfig(SqliteConnection db) => FlowRead<ClinicFlowConfig>(db,"flow","main") ?? new() { Id="main", Sender=settings.Inboxes.FirstOrDefault()?.Sender??"" };
     public ClinicSnapshot? ClinicData() { using var db=Open(); return FlowRead<ClinicSnapshot>(db,"clinic","snapshot"); }
-    public Specialty[] Specialties() => ClinicData()?.Specialties ?? [new("Psiquiatria","Psiquiatria"),new("Geriatria","Geriatria"),new("Ginecologia","Ginecologia"),new("Acupuntura","Acupuntura"),new("ClinicaDaDor","Clínica da Dor"),new("Endocrinologia","Endocrinologia")];
+    public Specialty[] Specialties() => SpecialtyCatalog().Items;
     public ClinicFlowConfig SaveFlow(ClinicFlowConfig input, string actor, WorkspaceStore workspace)
     {
         workspace.RequireManager(actor);

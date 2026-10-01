@@ -23,6 +23,44 @@ public sealed class ReceptionRoutingTests : IDisposable {
         var r = store.ReserveFlowMessage(j, new() { Text = j.Text, Interactive = j.Interactive, Type = "INTERACTIVE" });
         store.Complete(r.Conversation.Id, r.Message.Id, new("simulated")); store.FinishJob(j.Id, "simulated", "Teste"); return j;
     }
+    [Theory]
+    [InlineData("1", "Tratamento para Dor", "ClinicaDaDor")]
+    [InlineData("2", "Acupuntura", "Acupuntura")]
+    [InlineData("3", "Bloqueios", "ClinicaDaDor")]
+    [InlineData("4", "Infiltrações", "ClinicaDaDor")]
+    [InlineData("5", "Endocrinologia", "Endocrinologia")]
+    [InlineData("6", "Psiquiatria", "Psiquiatria")]
+    [InlineData("7", "Geriatria", "Geriatria")]
+    [InlineData("8", "Ginecologia", "Ginecologia")]
+    [InlineData("9", "Outros", "")]
+    public void SemDorPresetRoutesEveryChoiceDirectlyWithoutChoosingAClinic(string key, string label, string specialty) {
+        var config = store.ReceptionPreset(0, "ana", workspace);
+        Assert.Empty(config.Submenus); Assert.Equal(9, config.Options.Length);
+        Assert.Contains("Clínica SemDor", config.Greeting);
+        Assert.All(config.Options, option => Assert.Null(option.SubmenuId));
+        store.Receive([Input("Gostaria de saber os horários.")]); var menu = SendNext();
+        Assert.True(menu.Interactive!.UsesList); Assert.Equal(9, menu.Interactive.Choices.Length);
+        var selected = config.Options.Single(option => option.Key == key);
+        var choice = Input(menu.Interactive.Choices[Array.IndexOf(config.Options, selected)].Id);
+        store.Receive([choice, choice]); var c = store.List().Single();
+        Assert.Equal("Clínica SemDor", c.ServiceGroup); Assert.Equal(label, c.ReceptionTopic);
+        Assert.Equal(specialty, c.SpecialtyCode); Assert.Null(c.Menu);
+        Assert.Equal("waiting-human", c.AttendanceMode);
+        Assert.Single(store.Jobs().Where(job => job.Kind == "menu"));
+        Assert.Single(store.Jobs().Where(job => job.Kind == "route"));
+        Assert.Contains(c.Messages, message => message.Text == "Gostaria de saber os horários.");
+    }
+    [Fact] public void SemDorPresetPreservesDestinationsAlreadyConfiguredForSpecialties() {
+        var config = Configure();
+        config.Submenus[0] = config.Submenus[0] with { Options = [new("1", "Acupuntura", "Agendamento", "bia", "Acupuntura")] };
+        config = store.SaveFlow(config, "ana", workspace);
+        config = store.ReceptionPreset(config.Version, "ana", workspace);
+        var acupuncture = config.Options.Single(option => option.Label == "Acupuntura");
+        Assert.Equal("Agendamento", acupuncture.Queue); Assert.Equal("bia", acupuncture.AgentId);
+        Assert.Equal("Acupuntura", acupuncture.SpecialtyCode);
+        Assert.Empty(config.Submenus);
+        Assert.DoesNotContain(config.Options, option => option.Label.Contains("Mater Yang") || option.Label == "Outras Especialidades");
+    }
     [Fact] public void HierarchyRoutesSpecialtyForSharedHumanReceptionWithoutDuplicateWebhookReplies() {
         Configure(); var first = Input("Boa noite, qual horário?"); store.Receive([first, first]);
         var root = SendNext(); Assert.True(root.Interactive!.UsesList); Assert.Single(store.Jobs());

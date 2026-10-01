@@ -56,6 +56,7 @@ public sealed class TeamProfile : WorkspaceItem
     public bool Available { get; set; } = true;
     public string[] Queues { get; set; } = Settings.Queues.ToArray();
     public int MaxOpenConversations { get; set; }
+    public DateOnly[] DaysOff { get; set; } = [];
 }
 public sealed record Availability(bool Available);
 
@@ -83,6 +84,8 @@ public sealed class WorkspaceStore(Settings settings)
         {
             if (!settings.Agents.Any(a => a.Id == input.Id) || input.Role is not ("admin" or "supervisor" or "attendant")
                 || input.MaxOpenConversations is < 0 or > 200 || input.Queues is null || input.Queues.Length == 0 || input.Queues.Any(q => !Settings.Queues.Contains(q))) throw new CrmException(400, "Perfil, filas ou limite de atendimentos inválidos (0 a 200; zero sem limite).");
+            if (input.DaysOff is null || input.DaysOff.Length > 120 || input.DaysOff.Distinct().Count() != input.DaysOff.Length
+                || input.DaysOff.Any(d => d.Year is < 2020 or > 2100)) throw new CrmException(400, "Informe até 120 datas únicas de folga ou ausência (AAAA-MM-DD).");
             input.Queues = input.Queues.Distinct().ToArray();
             return Save("team", input, actor,db=>{
                 var team=Team(db);

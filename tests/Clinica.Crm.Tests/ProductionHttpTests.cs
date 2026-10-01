@@ -52,7 +52,11 @@ public sealed class ProductionHttpTests : IDisposable {
         }
         var files = Directory.GetFiles(fixture.Values["CRM_KEYS_DIR"]!, "*.xml"); Assert.NotEmpty(files);
         Assert.All(files, file => Assert.Contains(XDocument.Load(file).Descendants(), e => e.Name.LocalName == "encryptedSecret"));
-        factory!.Dispose(); factory = null;
+        await factory!.DisposeAsync(); factory = null;
+        // Minimal-hosting Main can still be completing its using/finally after
+        // StopAsync returns. Wait for the old instance's exclusive lock to close
+        // before starting the next one; production's single-instance guard stays intact.
+        await fixture.WaitForDatabaseRelease();
         using var restarted = Client(); restarted.DefaultRequestHeaders.Add("Cookie", cookie);
         var after = await restarted.GetFromJsonAsync<JsonElement>("/api/session"); Assert.Equal("ana", after.GetProperty("agentId").GetString());
         Assert.Equal(HttpStatusCode.OK, (await restarted.GetAsync("/api/conversations")).StatusCode);

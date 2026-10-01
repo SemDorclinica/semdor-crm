@@ -42,6 +42,8 @@ O [plano de evolução profissional](docs/crm-profissional-lacunas-e-evolucao.md
 
 ## Estado atual
 
+A central usa navegação superior, menu de gestão, acesso a canais e caixa de entrada adaptada ao desktop e ao celular. [Interface, navegação e prévias](docs/crm-interface-e-navegacao.md).
+
 O CRM funciona no navegador e continua em piloto. A leitura da agenda e do recall reais foi validada; a configuração atual de cada automação deve ser conferida em Configurações. Os envios reais estão limitados ao destinatário de teste. Confirmação, cancelamento e registro de recall passaram em PostgreSQL isolado com dados fictícios. A ativação exige modelos aprovados e remetente de produção. A avaliação de qualidade é humana, sem atribuição automática de notas por IA.
 
 Instagram, Facebook Messenger e aplicativo desktop ainda não estão implementados. O projeto não representa paridade integral com o SplitApp.

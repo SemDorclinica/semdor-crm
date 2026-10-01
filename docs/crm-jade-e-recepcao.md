@@ -1,24 +1,58 @@
-# Recepção por especialidade em um único WhatsApp
+# Recepção da SemDor por especialidade em um único WhatsApp
 
-O fluxo reproduz as categorias das imagens fornecidas: Clínica Sem Dor,
-Clínica Mater Yang e Outras Especialidades. Sem Dor abre Tratamento para Dor,
-Acupuntura, Bloqueios, Infiltrações e Outros. Mater Yang oferece Infertilidade,
-Suplementação e Outros, derivados da descrição fornecida. Essas categorias
-não criam informação clínica nem garantem um serviço ou agenda. Outras
-Especialidades abre Endocrinologia, Psiquiatria, Geriatria, Ginecologia e Outros.
-Cada etapa permite voltar ao início ou pedir HUMANO.
+O fluxo atende uma única clínica, a **SemDor**. O paciente recebe a saudação
+e escolhe diretamente Tratamento para Dor, Acupuntura, Bloqueios, Infiltrações,
+Endocrinologia, Psiquiatria, Geriatria, Ginecologia ou Outros. Não há uma etapa
+de escolha de clínica, Mater Yang ou um agrupamento de Outras Especialidades.
+O paciente também pode escrever HUMANO para falar com a recepção.
 
-A escolha preserva a pergunta original, registra clínica, assunto e especialidade
-disponível no catálogo, e deixa o atendimento sem responsável na recepção.
+A escolha preserva a pergunta original, registra SemDor, assunto e especialidade
+disponível no catálogo, e encaminha diretamente aos responsáveis da especialidade.
+Há uma responsável preferencial opcional e atendentes de cobertura. Sem preferência,
+o sistema escolhe a pessoa habilitada disponível com menos atendimentos abertos.
+Sem responsável configurado ou disponível, fica como **Aguardando responsável**.
 Bloqueios e infiltrações usam o assunto para distinguir atendimentos; não
 criam automaticamente uma especialidade médica ou procedimento na agenda.
-As secretárias filtram por clínica e especialidade e escolhem um atendimento.
+As secretárias filtram por especialidade ou serviço e escolhem um atendimento.
 A disputa por uma mesma conversa tem um único vencedor. O remetente WhatsApp
 e o histórico permanecem durante a transferência.
 
 `POST /api/clinic/reception-preset` aplica o fluxo pela gestão, com versão atual.
-Em Configurações / Atendimento e agenda, o editor permite alterar as mensagens e destinos dos submenus.
-Salvar a etapa inicial não apaga as etapas seguintes.
+Em Configurações / Atendimento e agenda, **Menu de especialidades SemDor**
+aplica o modelo direto de nove opções e ativa `RouteBySpecialty`. Responsáveis
+e cobertura existentes com o mesmo nome de serviço são preservados; opções
+novas precisam de responsáveis cadastrados. Salvar pelo editor também ativa
+esse modo. O editor permite revisar mensagem, especialidade, responsável e cobertura
+de cada opção. Aplicar o modelo remove os agrupamentos anteriores; conversas
+em andamento preservam seu histórico. A configuração da clínica real deve
+ser aplicada e conferida separadamente da demonstração local.
+
+Em **Equipe e acessos**, a gestão cadastra datas de folga e ausência no perfil.
+O calendário usa Brasília. Folga, pausa, falta de conexão, expediente fechado
+e limite de atendimentos impedem novas atribuições automáticas. Na ausência
+da preferencial, o sistema distribui entre as pessoas de cobertura disponíveis.
+O worker retoma atendimentos sem responsável quando alguém habilitado volta,
+sem exigir nova mensagem do paciente. A capacidade é conferida na mesma
+transação da atribuição, inclusive em lotes de pacientes aguardando.
+Conversas já assumidas permanecem com a responsável; a transferência manual
+continua disponível para a passagem de atendimento.
+
+Não existe seleção de Recepção, Agendamento ou Financeiro neste encaminhamento.
+Os campos legados de fila continuam no armazenamento e nas APIs para compatibilidade
+com históricos e permissões existentes, e não participam da escolha automática
+de responsáveis neste modo. A pessoa atribuída tem acesso ao próprio atendimento;
+permissões legadas dos demais históricos são preservadas. Configurações antigas
+continuam funcionando até a gestão aplicar o modelo ou salvar pelo novo editor.
+
+O ajuste foi verificado com 599 testes do CRM e 134 testes JavaScript aprovados.
+Os testes cobrem as nove escolhas, webhook duplicado, folga, pausa, desconexão,
+capacidade, distribuição equilibrada, reconexão, preservação do atendimento
+em andamento e acesso do responsável. As capturas mostram a interface local;
+nenhum responsável ou dia de folga foi inventado e salvo para a equipe real.
+
+![Menu único de especialidades SemDor](ui/menu-especialidades-semdor.png)
+
+![Cadastro de folgas e ausências](ui/folgas-equipe.png)
 
 Links diretos e os botões voltar/avançar acompanham a tela selecionada.
 Rascunhos de resposta e nota ficam separados por conversa, apenas na memória

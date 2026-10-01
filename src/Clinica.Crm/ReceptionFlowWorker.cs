@@ -51,6 +51,7 @@ public sealed class ReceptionFlowWorker : BackgroundService {
         if (!await gate.WaitAsync(0, ct)) return;
         Task[] waiting;
         try {
+            store.AssignPendingSpecialtyConversations();
             foreach (var pair in inFlight.Where(p => p.Value.IsCompleted).ToArray()) {
                 try { await pair.Value; } catch { logger.LogWarning("Conclusão de envio da recepção requer conferência; dados omitidos."); }
                 inFlight.Remove(pair.Key);
