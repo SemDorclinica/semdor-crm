@@ -44,6 +44,7 @@ O [plano de evolução profissional](docs/crm-profissional-lacunas-e-evolucao.md
 - Busca por palavras/telefone formatado e próximo atendimento respeitando a seleção da recepção. [Busca e fila](docs/crm-busca-e-fila.md).
 - Indicadores por ciclo, espera da recepção e autoria da resposta, com filtros de período e exportação CSV. [Medição e limites](docs/crm-indicadores-recepcao.md).
 - Limites de atendimentos por pessoa, distribuição que respeita capacidade e expediente configurável da recepção. [Configuração e operação](docs/crm-capacidade-e-expediente.md).
+- [Produção numa VPS própria, só com SMS](docs/crm-vps-producao.md): roteiro das duas VPS no `docs/vps-do-crm.md` do Clinica.
 - [Plano de evolução e homologação](docs/crm-producao-plano.md): meta aberta; ainda não homologado para produção.
 
 ## Estado atual

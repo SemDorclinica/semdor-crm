@@ -1,0 +1,15 @@
+# /etc/caddy/Caddyfile na VPS 2. O Caddy tira e renova o certificado HTTPS sozinho
+# (Let's Encrypt), desde que os dois nomes apontem para o IP desta VPS e as portas 80/443
+# estejam abertas.
+
+# A tela das secretárias.
+crm.SEU-DOMINIO {
+	encode gzip
+	reverse_proxy 127.0.0.1:8080
+}
+
+# O que vem de FORA: webhooks do provedor de SMS e links de mídia. O CRM responde 404 a
+# qualquer outra rota neste listener (CRM_WEBHOOK_PORT), então a tela não é alcançável aqui.
+avisos.SEU-DOMINIO {
+	reverse_proxy 127.0.0.1:8081
+}

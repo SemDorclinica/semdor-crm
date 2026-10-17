@@ -1,0 +1,9 @@
+[Unit]
+Description=Backup diário do SemDor CRM
+
+[Service]
+Type=oneshot
+User=semdor-crm
+Group=semdor-crm
+UMask=0077
+ExecStart=/bin/sh /opt/semdor-crm/semdor-crm-backup.sh

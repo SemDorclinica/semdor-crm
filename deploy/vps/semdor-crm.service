@@ -1,0 +1,39 @@
+# CRM na VPS 2. Roteiro completo: docs/crm-vps-producao.md (e, no repositório Clinica,
+# docs/vps-do-crm.md). Copie para /etc/systemd/system/ e:
+#   systemctl daemon-reload && systemctl enable --now semdor-crm
+[Unit]
+Description=SemDor CRM (central da recepção)
+# A agenda vem da ponte do outro lado do túnel; sem WireGuard o CRM abre, mas sem agenda.
+After=network-online.target wg-quick@wg0.service
+Wants=network-online.target wg-quick@wg0.service
+
+[Service]
+Type=simple
+User=semdor-crm
+Group=semdor-crm
+# O controlador da instalação (tools/crm-release.py) sobe a versão SELECIONADA e repassa o
+# SIGTERM ao processo filho; nunca rode o .dll direto, senão a reserva do banco e a
+# reversão deixam de valer.
+ExecStart=/usr/bin/python3 /opt/semdor-crm/crm-release.py run --installation /opt/semdor-crm/installation --configuration /etc/semdor-crm/production.env --dotnet /usr/bin/dotnet
+KillMode=mixed
+TimeoutStopSec=90
+Restart=always
+RestartSec=10
+Environment=TZ=America/Sao_Paulo
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/semdor-crm /opt/semdor-crm/installation
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=1G
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
