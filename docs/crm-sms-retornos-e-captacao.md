@@ -95,9 +95,16 @@ que o sistema não sabe.
 
 - O **lembrete de 24h por SMS** continua no Clinica (`LembreteSmsService`). O CRM não manda
   lembrete de consulta por SMS, para não duplicar mensagem e custo.
-- O **registro do recall** volta ao Clinica com o canal (`RecallNotice.Channel = "sms"`). A ponte
-  canônica deve gravá-lo como `CanalContato.Sms`; a cópia histórica desta pasta grava
-  `Telefone` com o operador "CRM · SMS", porque as bibliotecas antigas não têm o valor.
+- A **ponte que se instala** é a do repositório Clinica, `src/Clinica.Crm.Bridge`
+  (ver `docs/integracao-crm-agenda-confirmacoes.md` de lá), compilada com as regras atuais da
+  agenda. A cópia desta pasta é histórica, só para regressão.
+- O **registro do recall** volta ao Clinica com o canal (`RecallNotice.Channel = "sms"`) e a
+  ponte o grava como `CanalContato.Sms`.
+- **CANCELAR e REMARCAR** respondidos no WhatsApp chegam à agenda como "Não vem — remarcar"
+  (o mesmo selo da resposta pelo link do SMS); o horário só é cancelado sozinho com
+  `CRM_CANCEL_ENABLED=true` na ponte. O paciente recebe a frase do que a clínica de fato fez:
+  "cancelado", ou "nossa equipe vai falar com você para remarcar". REMARCAR abre um único pedido
+  humano e não manda segunda mensagem.
 - O PARAR do CRM vale para o número no CRM; preferências de comunicação do Clinica continuam
   sendo o consentimento da ficha (o recall só considera quem tem consentimento vigente).
 

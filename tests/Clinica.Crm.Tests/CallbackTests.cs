@@ -138,5 +138,27 @@ public sealed class CallbackTests : IDisposable
         Assert.False(access.CanReadCallback("bia", item)); Assert.True(access.CanReadCallback("ana", item));
         Assert.Equal(403, Assert.Throws<CrmException>(() => access.RequireCallback("bia", item.Id)).Status);
     }
+    [Theory] [InlineData("cancel-requested", "não poderá vir")] [InlineData("cancelled", "foi cancelado")]
+    public void PatientIsToldWhatTheClinicActuallyDid(string status, string expected)
+    {
+        var f = store.FlowConfig(); f.RemindersEnabled = true; f.TemplateName = "confirmacao_consulta"; store.SaveFlow(f, "ana", workspace);
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [new(1, 1, "Joana", Phone, DateTimeOffset.UtcNow.AddHours(20), "", "", "Equipe", "scheduled", "r1", "pending")]));
+        store.PlanReminders(DateTimeOffset.UtcNow); var reminder = Assert.Single(store.Jobs()); store.FinishJob(reminder.Id, "simulated", "Teste");
+        Incoming("CANCELAR " + reminder.Token);
+        var decision = store.TakeFlowJob(Assert.Single(store.Jobs(), j => j.Kind == "decision").Id)!;
+        store.DecisionApplied(decision, new ClinicDecisionResult(status, "Agenda"));
+        Assert.Contains(expected, Assert.Single(store.Jobs(), j => j.Kind == "ack").Text);
+    }
+    [Fact] public void RescheduleIsRecordedInTheClinicWithoutASecondMessage()
+    {
+        var f = store.FlowConfig(); f.RemindersEnabled = true; f.TemplateName = "confirmacao_consulta"; store.SaveFlow(f, "ana", workspace);
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [new(1, 1, "Joana", Phone, DateTimeOffset.UtcNow.AddHours(20), "", "", "Equipe", "scheduled", "r1", "pending")]));
+        store.PlanReminders(DateTimeOffset.UtcNow); var reminder = Assert.Single(store.Jobs()); store.FinishJob(reminder.Id, "simulated", "Teste");
+        Incoming("REMARCAR " + reminder.Token);
+        var decision = store.TakeFlowJob(Assert.Single(store.Jobs(), j => j.Kind == "decision").Id)!;
+        Assert.Equal("reschedule", decision.Decision!.Decision);
+        store.DecisionApplied(decision, new ClinicDecisionResult("reschedule-requested", "Agenda"));
+        Assert.Single(store.Jobs(), j => j.Kind == "ack"); // only the "recebemos seu pedido de remarcação"
+    }
     public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
 }
