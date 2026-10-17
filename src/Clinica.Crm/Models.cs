@@ -22,6 +22,8 @@ public sealed class Conversation
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Sender { get; set; } = "";
     public string Contact { get; set; } = "";
+    // Derived from the sender, never stored apart: "sms" for the SMS channel, "whatsapp" otherwise.
+    public string Channel => SmsChannel.Is(this) ? "sms" : "whatsapp";
     public string Name { get; set; } = "";
     public string Queue { get; set; } = "Recepção";
     public string? AgentId { get; set; }

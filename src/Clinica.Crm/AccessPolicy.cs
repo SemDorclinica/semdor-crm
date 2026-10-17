@@ -50,4 +50,15 @@ public sealed class AccessPolicy(WorkspaceStore workspace, Store store)
         if (input.AgentId != actor || old is not null && !Tasks(actor).Any(t => t.Id == old.Id))
             throw new CrmException(403, "Você pode alterar apenas suas tarefas em atendimentos acessíveis.");
     }
+    public bool CanReadCallback(string actor, CallbackRequest item)
+    {
+        var profile = workspace.Team().FirstOrDefault(t => t.Id == actor);
+        return profile is not null && (profile.Role is "admin" or "supervisor" || item.AgentId == actor || profile.Queues.Contains(item.Queue));
+    }
+    public CallbackRequest RequireCallback(string actor, string id)
+    {
+        var item = store.Callback(id);
+        if (!CanReadCallback(actor, item)) throw new CrmException(403, "Este pedido de retorno pertence a uma fila fora do seu acesso.");
+        return item;
+    }
 }

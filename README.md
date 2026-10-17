@@ -1,5 +1,7 @@
 # SemDor CRM
 
+**O que é:** a mesa de trabalho das secretárias da clínica. Delas saem envio, marcação, remarcação, cancelamento e consulta da agenda, sem trocar de sistema. O CRM também cuida das confirmações e dos retornos e recupera pacientes. Não é ferramenta de marketing. Regras de manutenção e a régua UX · DX · CX: [CLAUDE.md](CLAUDE.md).
+
 Envios dos botões do Clínico, PDFs e acompanhamento: [documentação da integração](docs/envios-clinico-crm.md).
 
 Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via API oficial da Infobip e integração privada com a agenda da clínica.
@@ -19,12 +21,16 @@ O [plano de evolução profissional](docs/crm-profissional-lacunas-e-evolucao.md
 - Menu de atendimento por opções numeradas e encaminhamento por fila, atendente e especialidade.
 - Consulta da agenda, lembrete de consulta e processamento de respostas explícitas de confirmação/cancelamento.
 - Anexos e modelos aprovados da Infobip; controle de duplicidade e de envios com resultado incerto.
+- **Canal de SMS** na mesma caixa de entrada (Zenvia, Twilio ou API própria, o mesmo provedor do lembrete do Clinica): respostas, recall por SMS ou WhatsApp com SMS de reserva, PARAR único para os dois canais. [SMS, confirmações e retornos](docs/crm-sms-retornos-e-captacao.md).
+- **Confirmação sem resposta vira ligação**: lembrete enviado e não respondido a 12 h do horário abre um pedido de retorno para a equipe.
+- **Relacionamento**: as filas que a recepção confere todo dia, lidas do Clinica — sem vir há 15, 20 ou 30 dias, novo no BSV e consulta a renovar —, com ligar, abrir conversa e pôr na fila de ligação ([docs/crm-relacionamento.md](docs/crm-relacionamento.md)).
+- **Retornos e recuperação**: pedidos de ligação ("me liga" no WhatsApp/SMS, formulário do site, telefone, campanha) com prazo, tentativas, resultado, conferência na agenda da clínica e conversão por origem e campanha.
 - Recall integrado ao sistema da clínica, com prazo por modalidade, consentimento, intervalo entre contatos, limite diário, suspensão e histórico.
 - Pedidos de remarcação assistida, botões de confirmação em modelos compatíveis e painel de espera/consumo.
 - Acesso aos atendimentos e anexos por fila, com tarefas próprias e carteira de contatos para atendentes.
 - Conclusão com resultado e resumo, histórico das conclusões e criação de tarefa para retornos pendentes.
 - Estados de acompanhamento, lembretes de retorno, notas fixadas, filtros do histórico e indicação de colegas visualizando a conversa. O painel Minha atenção reúne convites, retornos e pendências.
-- Agenda na conversa, consulta de horários e reserva temporária para marcação pelo sistema Clínico. [Escopo e homologação](docs/agenda-na-conversa.md).
+- Agenda na conversa: consulta de horários, marcação com reserva temporária, remarcação e cancelamento com motivo, tudo pela ponte do Clinica. [Escopo e homologação](docs/agenda-na-conversa.md).
 - IA e treinamento preservados, com atendimento suspenso: base administrativa, versões, testes, avaliação e conectores OpenAI/Ollama. [Inventário e suspensão](docs/pausa-ia-e-integracao-clinica.md).
 - Aprendizado da recepção preservado, com coleta desligada. [Descrição histórica](docs/ia-base-da-recepcao.md).
 - Um WhatsApp com várias atendentes, menu por clínica e especialidade, filtros e processamento separado da agenda. [Fluxo e validação](docs/crm-jade-e-recepcao.md).
@@ -46,7 +52,7 @@ A central usa navegação superior, menu de gestão, acesso a canais e caixa de 
 
 O CRM funciona no navegador e continua em piloto. A leitura da agenda e do recall reais foi validada; a configuração atual de cada automação deve ser conferida em Configurações. Os envios reais estão limitados ao destinatário de teste. Confirmação, cancelamento e registro de recall passaram em PostgreSQL isolado com dados fictícios. A ativação exige modelos aprovados e remetente de produção. A avaliação de qualidade é humana, sem atribuição automática de notas por IA.
 
-Instagram, Facebook Messenger e aplicativo desktop ainda não estão implementados. O projeto não representa paridade integral com o SplitApp.
+O canal de SMS está implementado e desligado até configurar o provedor. Instagram, Facebook Messenger e aplicativo desktop ainda não estão implementados. O projeto não representa paridade integral com o SplitApp.
 
 ## Executar uma demonstração
 

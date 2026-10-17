@@ -15,6 +15,7 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
 {
     public async Task<WhatsAppTemplate[]> Templates(string sender)
     {
+        if (SmsChannel.Is(sender)) return [];
         if (!settings.Inboxes.Any(i => i.Sender == sender)) throw new CrmException(400, "Número não configurado.");
         if (settings.Demo) return [new("semdor_confirmacao_24h", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta na Clínica SemDor está agendada para {{2}}. Confirme sua presença ou escolha uma das opções abaixo.", 2, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("recall_semdor", "pt_BR", "APPROVED", "Olá, {{1}}! Aqui é da Clínica SemDor. Quer conversar sobre um novo agendamento? Para suspender os convites, responda PARAR.", 1, true, ""),new("confirmacao_botoes", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário é {{2}}. {{3}}", 3, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("confirmacao_exemplo", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta está agendada para {{2}}. Podemos confirmar?", 2, true, ""), new("confirmacao_consulta", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário na Clínica SemDor está agendado para {{2}}. {{3}}", 3, true, "")];
         using var request = new HttpRequestMessage(HttpMethod.Get, settings.BaseUrl.TrimEnd('/') + "/whatsapp/2/senders/" + sender + "/templates");
@@ -50,6 +51,10 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
     }
     public async Task<Message?> Prepare(Conversation c, string actor, Reply input, MediaStore media)
     {
+        // SMS carries plain text only; the store converts it to GSM-7 and counts the parts.
+        if (SmsChannel.Is(c))
+            return input.Template is null && input.AttachmentId is null && !input.HumanChoice && input.ReplyToId is null ? null
+                : throw new CrmException(400, "SMS envia somente texto: sem modelos, anexos, botões ou citações.");
         if (input.HumanChoice)
         {
             if (input.Template is not null || input.AttachmentId is not null || input.ReplyToId is not null || string.IsNullOrWhiteSpace(input.Text) || input.Text.Length > 700)

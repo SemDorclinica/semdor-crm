@@ -1,0 +1,21 @@
+/* Retornos e recuperação + canal SMS */
+.row-channel.sms{font-size:9px;font-weight:700;letter-spacing:.02em;background:#6d4bd8;color:#fff;border-radius:6px;padding:0 3px;line-height:14px}
+.channel-badge.sms-badge{font-weight:700;font-size:13px}
+.callback-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0}
+.callback-toolbar input{flex:1 1 260px;min-width:0}
+.callback-list{display:grid;gap:10px}
+.callback-card{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-start;border:1px solid var(--line,#dfe3ea);border-left:4px solid var(--primary,#2f6fde);border-radius:10px;padding:12px 14px;background:var(--surface,#fff)}
+.callback-card.late{border-left-color:#c2410c}
+.callback-main{flex:1 1 320px;min-width:0;display:grid;gap:4px}
+.callback-main p{margin:0}
+.callback-phone{margin-left:6px;font-variant-numeric:tabular-nums}
+.callback-tags{display:flex;flex-wrap:wrap;gap:6px}
+.callback-situation{font-weight:600}
+.callback-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;flex:0 1 auto}
+.callback-actions .button{display:inline-flex;align-items:center;padding:6px 12px;border-radius:8px;background:var(--primary,#2f6fde);color:#fff;text-decoration:none}
+.callback-summary{margin-top:20px;overflow-x:auto}
+.callback-summary table{width:100%;min-width:560px}
+.channel-actions{display:grid;gap:6px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line,#dfe3ea)}
+#recallSmsBlock{display:grid;gap:4px}
+#recallSmsBlock[hidden]{display:none}
+@media (max-width:700px){.callback-actions{justify-content:flex-start}}

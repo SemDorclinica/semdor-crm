@@ -38,6 +38,7 @@ public sealed class ClinicFlowJob
     public InteractiveMenu? Interactive {get;set;}
     public RecallNotice? RecallNotice {get;set;}
     public int ConfigVersion {get;set;}
+    public string Channel {get;set;}="";
     public string RoutingTopic { get; set; } = "";
     public string RoutingGroup { get; set; } = "";
     public DateTimeOffset? RespondedAt {get;set;}
@@ -112,6 +113,11 @@ public sealed partial class Store
                 if(FlowJobs(db).Any(j=>j.Kind=="reschedule"&&j.Token==reminder.Token))return true;
                 var request=new ClinicFlowJob{Kind="reschedule",State="attention",Token=reminder.Token,ConversationId=c.Id,Appointment=ap,Description="Paciente pediu remarcação; horário original mantido até a equipe combinar o novo"};
                 FlowPut(db,"flowjob",request.Id,request);c.Menu=null;if(c.AgentId is null)c.Queue="Agendamento";
+                // The clinic agenda must show it too ("Não vem — remarcar"), not only this inbox.
+                if(!FlowJobs(db).Any(j=>j.Kind=="decision"&&j.Token==reminder.Token)){
+                    var asked=new ClinicFlowJob{Kind="decision",ConversationId=c.Id,Token=reminder.Token,Appointment=ap,
+                        Decision=new(Guid.NewGuid().ToString("N"),ap.Id,ap.Revision,c.Contact,"reschedule",input.Id),Description="Pedido de remarcação; registro na agenda da clínica pendente"};
+                    FlowPut(db,"flowjob",asked.Id,asked);}
                 c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente",request.Description));
                 EnqueueText(db,c,"ack","Recebemos seu pedido de remarcação. Nossa equipe vai combinar um novo horário com você. Seu horário atual permanece reservado até a alteração ser concluída.");return true;
             }
@@ -193,7 +199,8 @@ public sealed partial class Store
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)||job.Kind=="reminder"&&!config.RemindersEnabled
             ||job.Kind=="human-ack"&&(c.Closed||c.AttendanceMode=="human"))
             throw new CrmException(409,"Automação pausada ou conversa assumida antes do envio.");
-        if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");
+        if(SmsChannel.Is(c)){prepared.Text=SmsChannel.Prepare(SmsChannel.Render(prepared));prepared.Type="TEXT";prepared.Template=null;prepared.Interactive=null;}
+        else if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");
         prepared.Id=job.MessageId;prepared.AgentId="automation";prepared.Direction="out";prepared.At=DateTimeOffset.UtcNow;prepared.Status="sending";
         using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO outgoing VALUES($i,$c)";cmd.Parameters.AddWithValue("$i",prepared.Id);cmd.Parameters.AddWithValue("$c",c.Id);cmd.ExecuteNonQuery();
         if(job.Kind=="ai-reply")c.AiTurnCount++;
@@ -204,7 +211,12 @@ public sealed partial class Store
         var latest=FlowRead<ClinicFlowJob>(db,"flowjob",job.Id)!;if(latest.State=="done")return true;
         latest.State="done";latest.Description=result.Description;FlowPut(db,"flowjob",job.Id,latest);
         var c=Read(db,job.ConversationId);c.Audit.Add(new(DateTimeOffset.UtcNow,"Agenda da clínica",result.Description));
-        EnqueueText(db,c,"ack",result.Status=="confirmed"?"Sua intenção de comparecer foi registrada. Esperamos você no horário combinado.":"Seu agendamento foi cancelado. Para marcar outro horário, fale com nossa equipe.");Save(db,c);return true;
+        // The message says what the clinic actually did: the canonical bridge does not cancel by
+        // itself (the reception calls to reschedule); the patient already got the reschedule ack.
+        var ack=result.Status switch{"confirmed"=>"Sua intenção de comparecer foi registrada. Esperamos você no horário combinado.",
+            "cancelled"=>"Seu agendamento foi cancelado. Para marcar outro horário, fale com nossa equipe.",
+            "cancel-requested"=>"Recebemos seu aviso de que não poderá vir. Nossa equipe vai falar com você para remarcar.",_=>null};
+        if(ack is not null)EnqueueText(db,c,"ack",ack);Save(db,c);return true;
     });
     public Conversation SetSpecialty(string id,string actor,int version,string code,WorkspaceStore workspace) => Write(db=>
     {var c=Read(db,id);Check(c,version);if(c.AgentId!=actor&&!workspace.Manager(actor))throw new CrmException(403,"Somente o responsável ou a gestão pode alterar a especialidade.");

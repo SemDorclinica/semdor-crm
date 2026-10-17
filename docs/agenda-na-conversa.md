@@ -1,4 +1,4 @@
-# Agenda e novos agendamentos na conversa
+# Agenda, marcação e cancelamento na conversa
 
 Implementado em 30 de setembro de 2026 para a recepção consultar horários e criar agendamentos no Clínico sem sair do atendimento no CRM. A primeira etapa está disponível para teste local com dados fictícios. A integração real permanece desativada; nenhuma migração foi aplicada ao banco da clínica e nenhum paciente recebeu mensagens nesta verificação.
 
@@ -33,24 +33,44 @@ No CRM, as rotas ficam em `/api/conversations/{id}/booking`: histórico, `catalo
 
 Na ponte canônica do repositório Clinica, as mesmas operações ficam em `/crm/v1/booking`. São chamadas privadas autenticadas. O contrato compartilhado foi atualizado nos dois repositórios. A ponte histórica copiada no CRM não deve ser publicada.
 
-`CRM_BOOKING_ENABLED=true` é necessário **no CRM e na ponte**. O padrão é desabilitado. Também são necessárias as configurações existentes de conexão privada e a migração `20260930195432_ReservasAgendaCrm`. A migração cria a tabela, os vínculos e a proteção de reservas no banco. Ela foi gerada e revisada, mas não aplicada ao banco real.
+A ponte que responde é a do repositório Clinica (`src/Clinica.Crm.Bridge/ClinicBookingBridge.cs`,
+out/2026). Liga com `CRM_BOOKING_ENABLED=true` **no CRM e na ponte**, e o padrão é desligado.
+O cancelamento pela equipe (`POST /api/conversations/{id}/scheduling/cancel` →
+`/crm/v1/appointments/cancel`, com motivo obrigatório) liga com `CRM_SCHEDULING_ENABLED=true`,
+a mesma chave da remarcação.
 
-Antes de ativar em produção, validar em PostgreSQL de homologação: execução e reversão da migração; disputa entre CRM e recepção em computadores diferentes; capacidade de sala; perda de conexão após gravação; expiração; alteração de jornada e bloqueio durante a reserva; permissões do usuário do banco. A duração dos bloqueios deve ser medida, pois a primeira versão serializa as alterações da ponte na tabela de agendamentos.
+⚠️ **Correção deste documento (out/2026).** A versão anterior descrevia uma migração
+`ReservasAgendaCrm`, uma ferramenta `tools/Clinica.Crm.BookingDemo` e 68 testes da ponte. Essas
+peças **não existem em nenhum branch do Clinica**: as rotas `/crm/v1/booking/*` não tinham quem
+as respondesse. A implementação atual é outra e mais simples:
 
-Desabilitar a flag interrompe novos pedidos pela integração. Reservas existentes continuam protegidas até vencerem, no máximo cinco minutos. Preservar os registros de reservas e recibos para auditoria; não reverter a migração enquanto houver processos usando esses contratos.
-
-## Verificação
-
-As verificações finais passaram: 557 testes .NET do CRM, 68 da ponte canônica e 126 testes JavaScript. A solução completa do Clínico compilou sem erros, com 38 avisos preexistentes. O modelo do banco está alinhado à migração gerada.
-
-Testes automatizados exercitam disputa de duas conexões, duas confirmações simultâneas, gravação direta da recepção durante uma reserva, expiração sem renovação por repetição, perda de resposta, telefone compartilhado, identidade e autoria, revalidação de bloqueios e privacidade do calendário.
-
-O teste no navegador percorreu a interface real do CRM, sua API, a ponte de teste usando `ClinicBookingBridge` e um banco SQLite separado. Buscou horário após 17h, reservou, confirmou o agendamento e verificou sua aparição no calendário. O rascunho permaneceu intacto, sem envio de mensagem. Não houve erro de JavaScript após a correção da inicialização do painel.
-
-O projeto `tools/Clinica.Crm.BookingDemo`, no Clinica, oferece uma ponte local com dados fictícios, sem conexão PostgreSQL ou credenciais reais. Exige `CRM_BOOKING_FIXTURE=true` e atende apenas em `127.0.0.1:5191`. Não é componente de produção. Os testes SQLite e o percurso no navegador não comprovam o comportamento de concorrência do PostgreSQL em produção.
+- **Não há migração.** O estado da reserva fica na trilha de auditoria do Clinica
+  (`EventoAuditoria`, ação `CrmReservaV1`), com uma linha por mudança. É por essas linhas que uma
+  resposta perdida se recupera pela rota de status.
+- **A reserva não trava a agenda do balcão.** A agenda da clínica avisa e não impede, por decisão
+  da direção, e uma trava que só o CRM respeitasse seria meia trava. O que se garante é outra
+  coisa: a busca do CRM não oferece um horário reservado por outra conversa, e a confirmação
+  reconfere a vaga numa transação com a tabela de agendamentos travada (Postgres). Assim o CRM
+  nunca grava por cima de um horário tomado.
+- **Os limites são os da busca do Clinica:** até 60 dias, até 80 horários e de 5 a 240 minutos.
+  O paciente pode ter **uma** reserva ativa por vez.
+- **Os testes estão em `tests/Clinica.Tests/PonteCrm/PonteClinicBookingTests.cs`**, em SQLite.
+  Eles cobrem catálogo por telefone, marcação com recibo repetido, vaga tomada no balcão, reserva
+  que tira a vaga da busca, filtro de fim de tarde, privacidade do calendário e cancelamento com
+  motivo.
+- **A concorrência real só se prova no Postgres de homologação**, antes de ligar as chaves.
 
 ## Próximas etapas
 
 Continuam fora desta entrega: cadastro de novos pacientes pelo CRM, busca entre vários profissionais de uma vez, lista de espera integrada, sessões recorrentes pela conversa, transferência de reservas entre atendentes, sincronização incremental por eventos e distribuição versionada dos contratos. O paciente precisa existir no Clínico, com o telefone corretamente cadastrado.
 
 A leitura geral antiga de agenda e contexto ainda cobre aproximadamente 32 dias; a nova busca permite 60 dias e o novo calendário consulta diretamente a ponte. Essa diferença deve ser considerada ao consultar uma marcação distante no painel antigo.
+
+## UX · DX · CX
+
+- 🧑‍💻 **UX** — a secretária marca, remarca, cancela e lê a agenda dentro da conversa, com o
+  paciente no telefone, sem abrir o Clinica.
+- 🛠️ **DX** — as regras de agenda continuam no Clinica (`AgendaService`, `BuscaDeVagas`); a ponte
+  só traduz, e cada operação é idempotente pelo comando.
+- 🤝 **CX** — o horário marcado pelo CRM é idêntico ao do balcão (mesma guia, mesmo profissional
+  obrigatório); nenhuma mensagem sai sem a secretária revisar.

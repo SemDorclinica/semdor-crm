@@ -23,6 +23,7 @@ builder.Services.AddSingleton<AccessPolicy>();
 builder.Services.AddSingleton<PatientContext>();
 builder.Services.AddSingleton<ClinicScheduling>();
 builder.Services.AddSingleton<ClinicBooking>();
+builder.Services.AddSingleton<RelationshipBoard>();
 builder.Services.AddSingleton<QualityAudit>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddSingleton<ReceptionSessions>();
@@ -50,8 +51,11 @@ builder.Services.AddHttpClient<RichMessaging>(c => c.Timeout = TimeSpan.FromSeco
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("media", c => c.Timeout = TimeSpan.FromSeconds(30))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddHttpClient<IMessageSender, InfobipSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
+builder.Services.AddHttpClient<InfobipSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<SmsSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddTransient<IMessageSender, ChannelSender>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(o =>
 {
     o.Cookie.Name = "clinica.crm"; o.Cookie.HttpOnly = true; o.Cookie.SameSite = SameSiteMode.Strict;
@@ -95,7 +99,7 @@ app.Use(async (ctx, next) =>
     // The tunnel serves only authenticated webhooks and expiring file capabilities.
     // UI, session and CRM data endpoints stay on the local listener.
     if (app.Configuration.GetValue<int?>("CRM_WEBHOOK_PORT") is int webhookPort && ctx.Connection.LocalPort == webhookPort
-        && !(ctx.Request.Method == "POST" && ctx.Request.Path.Value is "/webhooks/infobip/incoming" or "/webhooks/infobip/reports")
+        && !(ctx.Request.Method == "POST" && ctx.Request.Path.Value is "/webhooks/infobip/incoming" or "/webhooks/infobip/reports" or "/webhooks/sms/incoming" or "/webhooks/sms/reports" or "/webhooks/leads")
         && !(ctx.Request.Method is "GET" or "HEAD" && ctx.Request.Path.StartsWithSegments("/media-delivery")))
     { ctx.Response.StatusCode = 404; return; }
     if (settings.Demo && (ctx.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip))) { ctx.Response.StatusCode = 403; return; }
@@ -139,7 +143,9 @@ app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media
     agents = ctx.User.Identity?.IsAuthenticated == true || settings.Demo ? settings.Agents.Select(a => new { a.Id, a.Name }) : [],
     inboxes = ctx.User.Identity?.IsAuthenticated == true ? settings.Inboxes : [], queues = Settings.Queues,
     stages = Store.Stages, priorities = Store.Priorities, development = app.Environment.IsDevelopment(),
-    attachmentsEnabled = media.Available, recordingEnabled = media.RecordingAvailable
+    attachmentsEnabled = media.Available, recordingEnabled = media.RecordingAvailable,
+    sms = ctx.User.Identity?.IsAuthenticated == true ? new { enabled = settings.Sms.Enabled, provider = settings.Sms.Label } : null,
+    leads = ctx.User.Identity?.IsAuthenticated == true && settings.LeadToken.Length > 0
 }));
 app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions) =>
 {
@@ -179,7 +185,7 @@ api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
 });
 api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
     sessions.Touch(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
+api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
@@ -307,10 +313,47 @@ api.MapPost("/conversations/{id}/booking/hold", (string id, BookingHoldRequest i
 api.MapPost("/conversations/{id}/booking/{operation}", (string id, string operation, BookingOperationRequest input, HttpContext ctx, ClinicBooking booking) => booking.Operate(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, operation, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/scheduling/slots", async (string id, SlotRequest input, HttpContext ctx, ClinicScheduling scheduling) =>
     await scheduling.Slots(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/scheduling/cancel", (string id, StaffCancelRequest input, HttpContext ctx, ClinicScheduling scheduling) => scheduling.Cancel(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/scheduling/reschedule", async (string id, RescheduleRequest input, HttpContext ctx, ClinicScheduling scheduling) =>
     await scheduling.Reschedule(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
 api.MapGet("/conversations/{id}/scheduling/{offerId}/draft", async (string id, string offerId, HttpContext ctx, ClinicScheduling scheduling) =>
     await scheduling.Draft(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, offerId, ctx.RequestAborted));
+// Pedidos de retorno (callback) e captação. A ligação é humana; o CRM guarda prazo,
+// tentativas, resultado e confere na agenda da clínica se a pessoa marcou horário.
+api.MapGet("/callbacks", (string? state, HttpContext ctx, Store store, AccessPolicy access) => {
+    var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var now = DateTimeOffset.UtcNow; var clinic = store.ClinicData();
+    return store.Callbacks().Where(c => access.CanReadCallback(actor, c) && (state is null or "all" || c.State == (state == "done" ? "done" : "open")))
+        .Take(500).Select(c => store.View(c, now, clinic));
+});
+api.MapGet("/callbacks/summary", (int? days, HttpContext ctx, WorkspaceStore workspace, Store store) => {
+    workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    var span = Math.Clamp(days ?? 30, 1, 366); var now = DateTimeOffset.UtcNow; return store.CallbackSummary(now.AddDays(-span), now.AddMinutes(1), now);
+});
+api.MapPost("/callbacks", (CallbackInput input, HttpContext ctx, Store store, AccessPolicy access) => {
+    var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    if (input.ConversationId is not null) access.Require(actor, input.ConversationId);
+    return store.View(store.CreateCallback(actor, input), DateTimeOffset.UtcNow, store.ClinicData());
+});
+api.MapPost("/callbacks/{id}/{action:regex(^(assign|attempt|close|reopen)$)}", async (string id, string action, HttpContext ctx, Store store, AccessPolicy access, WorkspaceStore workspace) => {
+    var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; access.RequireCallback(actor, id);
+    var body = await JsonDocument.ParseAsync(ctx.Request.Body, cancellationToken: ctx.RequestAborted);
+    var json = body.RootElement.GetRawText(); var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    var item = action switch {
+        "assign" => store.AssignCallback(id, actor, JsonSerializer.Deserialize<CallbackChange>(json, options)!, workspace.Manager(actor)),
+        "attempt" => store.RecordAttempt(id, actor, JsonSerializer.Deserialize<CallbackAttemptInput>(json, options)!),
+        "close" => store.CloseCallback(id, actor, JsonSerializer.Deserialize<CallbackClose>(json, options)!),
+        _ => store.ReopenCallback(id, actor, JsonSerializer.Deserialize<CallbackChange>(json, options)!.Version) };
+    return store.View(item, DateTimeOffset.UtcNow, store.ClinicData());
+});
+api.MapGet("/channels", () => new {
+    whatsapp = settings.Inboxes.Select(i => new { i.Sender, i.Name }),
+    sms = new { enabled = settings.Sms.Enabled, sender = SmsChannel.Sender, provider = settings.Sms.Label, from = settings.Sms.From, maxSegments = SmsChannel.MaxSegments },
+    leads = settings.LeadToken.Length > 0 });
+// Relacionamento: sem vir há N dias, novo no BSV e consulta a renovar, lidos do Clinica,
+// com o pedido de ligação e a conversa que o CRM já tem para o mesmo telefone.
+api.MapGet("/relationship", (bool? refresh, IClinicConnector clinic, RelationshipBoard board, HttpContext ctx) => board.View(clinic, refresh == true, ctx.RequestAborted));
+api.MapPost("/relationship/call", (RelationshipCallInput input, IClinicConnector clinic, RelationshipBoard board, HttpContext ctx) =>
+    board.Call(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, clinic, input, ctx.RequestAborted));
 api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClinicConnector clinic,ClinicFlowWorker worker)=>{
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     return Results.Ok(new {configured=clinic.Configured,worker.RecallStatus,worker.LastRecallSync,config=store.RecallConfig(),preview=store.RecallPreview(DateTimeOffset.UtcNow),
@@ -355,6 +398,12 @@ api.MapPost("/demo/incoming", (Store store) =>
     store.Receive([new Incoming(Guid.NewGuid().ToString(), settings.Inboxes[0].Sender, "5511999990001", "Marina • exemplo", "Olá! Gostaria de agendar uma consulta. Quais horários vocês têm disponíveis?", "TEXT", DateTimeOffset.UtcNow)]);
     return Results.Ok();
 });
+api.MapPost("/demo/incoming-sms", (Store store) =>
+{
+    if (!settings.Demo || !settings.Sms.Enabled) return Results.NotFound();
+    store.Receive([new Incoming("sms:" + Guid.NewGuid(), SmsChannel.Sender, "5511987650001", "5511987650001", "Oi, sou a Carla. Pode me ligar? Quero saber do tratamento para enxaqueca.", "TEXT", DateTimeOffset.UtcNow)]);
+    return Results.Ok();
+});
 bool AuthorizedWebhook(HttpContext ctx)
 {
     if (settings.WebhookPassword.Length < 24) return false;
@@ -367,6 +416,32 @@ app.MapPost("/webhooks/infobip/{kind}", async (string kind, HttpContext ctx, Sto
     using var json = await JsonDocument.ParseAsync(ctx.Request.Body);
     if (kind == "incoming") return Results.Ok(new { received = store.Receive(Webhooks.ParseIncoming(json.RootElement)) });
     if (kind == "reports") { store.Receipts(Webhooks.ParseReceipts(json.RootElement)); return Results.Ok(); }
+    return Results.NotFound();
+});
+// Leads from the clinic site or ad forms. Separate secret from the webhook password: the
+// site form runs on another server, and leaking it must not open the WhatsApp webhooks.
+app.MapPost("/webhooks/leads", async (HttpContext ctx, Store store) =>
+{
+    if (settings.LeadToken.Length < 24) return Results.NotFound();
+    var token = ctx.Request.Headers["X-CRM-Lead-Token"].ToString();
+    if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(token)), SHA256.HashData(Encoding.UTF8.GetBytes(settings.LeadToken)))) return Results.Unauthorized();
+    var input = await JsonSerializer.DeserializeAsync<LeadInput>(ctx.Request.Body, new JsonSerializerOptions(JsonSerializerDefaults.Web), ctx.RequestAborted)
+        ?? throw new CrmException(400, "Cadastro vazio.");
+    var item = store.CaptureLead(input);
+    return Results.Ok(new { received = true, id = item.Id });
+});
+// SMS replies and delivery reports. Same Basic credentials as the WhatsApp webhooks:
+// Infobip and the generic API send the header; Twilio uses https://user:pass@host/...;
+// Zenvia accepts a custom Authorization header in its subscription.
+app.MapPost("/webhooks/sms/{kind}", async (string kind, HttpContext ctx, Store store) =>
+{
+    if (!AuthorizedWebhook(ctx)) return Results.Unauthorized();
+    if (!settings.Sms.Enabled) return Results.NotFound();
+    if (kind == "incoming" && ctx.Request.HasFormContentType)
+        return Results.Ok(new { received = store.Receive(SmsWebhooks.ParseForm(await ctx.Request.ReadFormAsync(ctx.RequestAborted))) });
+    using var json = await JsonDocument.ParseAsync(ctx.Request.Body);
+    if (kind == "incoming") return Results.Ok(new { received = store.Receive(SmsWebhooks.Parse(json.RootElement)) });
+    if (kind == "reports") { store.Receipts(SmsWebhooks.ParseReports(json.RootElement)); return Results.Ok(); }
     return Results.NotFound();
 });
 _ = app.Services.GetRequiredService<Store>();

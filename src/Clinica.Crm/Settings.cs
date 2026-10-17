@@ -16,6 +16,10 @@ public sealed class Settings
     public string WebhookPassword { get; init; } = "";
     public Agent[] Agents { get; init; } = [];
     public Inbox[] Inboxes { get; init; } = [];
+    public SmsOptions Sms { get; init; } = SmsOptions.Off;
+    public string LeadToken { get; init; } = "";
+    // WhatsApp senders plus the SMS channel when it is configured.
+    public bool KnownSender(string sender) => Inboxes.Any(i => i.Sender == sender) || SmsChannel.Is(sender) && Sms.Enabled;
     public static readonly string[] Queues = ["Recepção", "Agendamento", "Financeiro"];
     public string Profile => Demo ? "demo" : Production ? "production" : "pilot";
     public bool AllowsRecipient(string? contact) => Demo || contact is not null && (Production
@@ -25,6 +29,7 @@ public sealed class Settings
         if (Demo) return null;
         if (!SendEnabled) return "Envio real desabilitado nesta instalação.";
         if (!AllowsRecipient(contact)) return Production ? "Telefone de destino inválido. Use DDI e apenas dígitos." : "O piloto permite responder somente ao destinatário de teste configurado.";
+        if (SmsChannel.Is(sender)) return Sms.Enabled ? null : "Canal de SMS não configurado nesta instalação.";
         if (Production && !Inboxes.Any(i => i.Sender == sender)) return "O número de origem não está configurado nesta instalação.";
         return null;
     }
@@ -73,6 +78,7 @@ public sealed class Settings
         return new Settings { AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = Get("INFOBIP_TEST_RECIPIENT"), WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
-            Agents = agents, Inboxes = inboxes };
+            Agents = agents, Inboxes = inboxes, Sms = SmsOptions.Read(Get, demo),
+            LeadToken = demo ? "demo-lead-token-local-0000000000" : Get("CRM_LEAD_TOKEN") is { Length: >= 24 } lead ? lead : "" };
     }
 }

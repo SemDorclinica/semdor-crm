@@ -1,0 +1,82 @@
+# CLAUDE.md — SemDor CRM
+
+Guia para quem mantém este repositório (pessoas e agentes). Código, comentários de regra,
+documentação e telas em **português (pt-BR)**.
+
+## O que este CRM É — e o que ele NÃO é
+
+**É a mesa de trabalho das secretárias da clínica.** Elas não deveriam ter de alternar entre o
+CRM e o sistema Clinica para atender um paciente. Por isso, do mesmo lugar, elas:
+
+- conversam com o paciente pelo WhatsApp e pelo SMS, numa caixa de entrada só;
+- **consultam a agenda**, **marcam**, **remarcam** e **cancelam** horários. Tudo passa pela ponte
+  do Clinica, com as regras dele, e nunca por uma cópia das regras;
+- acompanham a **confirmação** dos horários. O lembrete pergunta se o paciente vem. Quem
+  responde já fica resolvido na agenda. **Quem não responde vira ligação**, na fila
+  "Retornos e recuperação", com prazo e responsável;
+- conferem, na tela **Relacionamento**, quem não vem há 15, 20 ou 30 dias, quem é novo no BSV e
+  quem tem consulta a renovar — listas lidas do Clinica, nunca recalculadas aqui;
+- **recuperam pacientes**: quem pediu retorno ("me liga"), quem sumiu (recall) e quem chegou por
+  telefone, site ou indicação. Para cada um ficam registrados as tentativas, o resultado e a
+  conferência na agenda.
+
+**NÃO é ferramenta de marketing.** Não há disparo em massa, campanha promocional nem funil de
+vendas. Quando alguém pedir uma feature "para divulgar", a resposta é perguntar qual paciente
+ela traz de volta e qual ligação ela evita. A direção pediu **coisas simples, mas funcionais**.
+
+## ⛔ UX · DX · CX — toda implementação e toda refatoração respondem às três
+
+A regra é a mesma do repositório Clinica, decidida pela direção. Nenhuma tela, serviço, rota,
+migração ou mudança de CI é proposta, documentada ou entregue sem dizer o que faz com:
+
+- 🧑‍💻 **UX** — quem USA: a secretária com o paciente no telefone. O que ela vê, quantos cliques
+  dá, quanto espera, o que acontece quando falha e **se ela precisa trocar de sistema**.
+- 🛠️ **DX** — quem MANTÉM: quantas peças novas, onde a regra mora (normalmente no Clinica, atrás
+  da ponte), como se testa e o que a próxima pessoa precisa saber para não quebrar.
+- 🤝 **CX** — a CLÍNICA como cliente: confiança ("parece profissional?"), custo (SMS é cobrado
+  por parte, servidor, suporte), risco em produção e o que muda no dia de quem atende.
+
+**Todo `.md` de decisão ou de feature leva as três seções.** Toda proposta com mais de um caminho
+traz a **comparação das opções nos três eixos** antes da recomendação. Quando a direção sugere um
+caminho e pede para ser refutada, a resposta é essa comparação, com a opção dela, a recomendada e
+as melhores que existirem. Nunca é só "concordo, vou fazer".
+
+## Regras que a construção não pode violar
+
+1. **A agenda é do Clinica.** O CRM nunca lê o banco da clínica. Ele chama a ponte
+   (`src/Clinica.Crm.Bridge` **no repositório Clinica** — a cópia daqui é histórica, só para
+   regressão, e não se publica). Marcar usa `AgendaService.AgendarAsync`; cancelar usa
+   `CancelarAsync`, que suspende as guias. Uma regra de agenda reescrita aqui seria uma segunda
+   verdade.
+2. **O mesmo fato tem a mesma palavra nas duas pontas.** A resposta pelo WhatsApp (CRM) e a pelo
+   link do SMS (Clinica) gravam o mesmo contato, com o mesmo vocabulário. Na agenda do balcão,
+   "não vou" e "quero remarcar" aparecem como **"Não vem — remarcar"**, nunca como "Confirmou".
+3. **A mensagem ao paciente diz o que a clínica FEZ.** Ela não anuncia o que ninguém fez. Cancelar
+   ou remarcar pela equipe não manda mensagem sozinho: a secretária revisa e envia.
+4. **Ação com o paciente pede confirmação explícita e é idempotente.** Reservar, confirmar,
+   remarcar e cancelar repetem o mesmo comando quando a resposta se perde. Um segundo clique
+   nunca cria um segundo horário nem cancela duas vezes.
+5. **SMS custa dinheiro.** O texto vai sem acento (GSM-7), em no máximo 3 partes, e cada aviso sai
+   uma vez só. Provedores aceitos: **Zenvia, Twilio ou API própria**, os mesmos do lembrete do
+   Clinica. **A clínica não usa a Infobip para SMS** (decisão de out/2026).
+6. **PARAR vale para os dois canais**, e **nada sai sem configuração**: sem a variável, a feature
+   fica desligada e tudo funciona como antes.
+
+## Comandos
+
+```text
+dotnet build SemDor.Crm.sln -c Debug
+dotnet test SemDor.Crm.sln -c Debug
+node --test tests/*.test.cjs
+```
+
+O `global.json` local pode estar marcado como `skip-worktree` para o SDK deste ambiente. **Nunca
+o commite.**
+
+## Antes de entregar
+
+- Rode as três redes acima contra a árvore que vai ser commitada.
+- Mexeu em contrato com o Clinica (`ClinicContracts.cs`)? O arquivo é **idêntico** nos dois
+  repositórios: campo novo entra no fim do record, com valor padrão. Rode também a suíte
+  `tests/Clinica.Tests/PonteCrm` do Clinica.
+- O documento da feature leva UX · DX · CX e diz o que **não** foi feito, com o motivo.

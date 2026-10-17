@@ -3,6 +3,7 @@ using Clinica.Crm.Contracts;
 namespace Clinica.Crm;
 
 public sealed record SlotRequest(int Version, int AppointmentId, int PatientId, DateTimeOffset From);
+public sealed record StaffCancelRequest(int AppointmentId, int PatientId, string Reason, bool PatientConfirmed);
 public sealed record RescheduleRequest(string OfferId, DateTimeOffset StartsAt, bool PatientConfirmed);
 public sealed record SchedulingView(string Id, int AppointmentId, int PatientId, string State, string Criterion,
     DateTimeOffset[] Slots, DateTimeOffset ExpiresAt, DateTimeOffset? Selected, ClinicRescheduleResult? Result);
@@ -45,6 +46,18 @@ public sealed partial class Store
         offer.State = "submitting";
         c.Audit.Add(new(DateTimeOffset.UtcNow, actor, "Confirmou paciente e solicitou remarcação do horário #" + offer.Appointment.Id + "; aguardando a clínica"));
         Save(db, c); FlowPut(db, "scheduling", offer.Id, offer); return offer;
+    });
+    internal void RecordStaffCancel(string conversationId, string actor, ClinicAppointment appointment, string reason) => Write(db => {
+        var c = Read(db, conversationId);
+        c.Audit.Add(new(DateTimeOffset.UtcNow, actor, "Cancelou na clínica o horário #" + appointment.Id + " (" + reason + "). Nenhuma mensagem enviada ao paciente."));
+        Save(db, c);
+        var snapshot = FlowRead<ClinicSnapshot>(db, "clinic", "snapshot");
+        if (snapshot is not null) FlowPut(db, "clinic", "snapshot", snapshot with { Appointments = snapshot.Appointments.Select(a => a.Id == appointment.Id ? a with { Status = "Cancelado" } : a).ToArray() });
+        // O lembrete planejado deste horário não sai mais: avisar de uma sessão cancelada é a pior mensagem possível.
+        foreach (var job in FlowJobs(db).Where(j => j.Appointment?.Id == appointment.Id && j.Kind is "reminder" or "reschedule" && j.State is "queued" or "planned" or "attention")) {
+            job.State = job.Kind == "reminder" ? "skipped" : "done"; job.Description = "Horário cancelado pela equipe no CRM"; FlowPut(db, "flowjob", job.Id, job);
+        }
+        return true;
     });
     internal SchedulingView FinishReschedule(string offerId, ClinicRescheduleResult? result, string state) => Write(db => {
         var offer = FlowRead<SchedulingOffer>(db, "scheduling", offerId)!;
@@ -101,6 +114,24 @@ public sealed class ClinicScheduling(Store store, AccessPolicy access, IClinicCo
                     : "A resposta da clínica não foi confirmada. Retome o mesmo pedido para conferir o resultado; não crie outra remarcação.");
             }
         } finally { gate.Release(); }
+    }
+    // Cancelar a pedido do paciente é ato da secretária, com motivo, dentro da conversa.
+    // O comando é derivado do horário e da revisão: o segundo clique (ou a resposta perdida)
+    // repete o MESMO cancelamento na clínica, nunca um segundo.
+    public async Task<ClinicCancelResult> Cancel(string id, string actor, StaffCancelRequest input, CancellationToken ct) {
+        RequireEnabled(); var c = access.Require(actor, id);
+        if (c.AgentId != actor || c.Closed) throw new CrmException(409, "Assuma a conversa antes de cancelar.");
+        var reason = (input.Reason ?? "").Trim();
+        if (reason.Length is < 3 or > 300) throw new CrmException(400, "Escreva o motivo do cancelamento.");
+        if (!input.PatientConfirmed) throw new CrmException(400, "Confirme que falou com o paciente antes de cancelar.");
+        var snapshot = await clinic.Snapshot(ct);
+        var appointment = snapshot.Appointments.SingleOrDefault(a => a.Id == input.AppointmentId && a.PatientId == input.PatientId && a.Phone == c.Contact)
+            ?? throw new CrmException(409, "Horário não encontrado para este telefone. Atualize a agenda.");
+        if (appointment.Status != "scheduled") throw new CrmException(409, "Este horário não está mais marcado na clínica.");
+        var command = new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes("cancel:" + appointment.Id + ":" + appointment.Revision))[..16]).ToString("N");
+        var result = await clinic.Cancel(new(command, appointment.Id, appointment.PatientId, appointment.Revision, appointment.Phone, reason, actor), ct);
+        store.RecordStaffCancel(id, actor, appointment, reason);
+        return result;
     }
     public async Task<object> Draft(string id, string actor, string offerId, CancellationToken ct) {
         RequireEnabled(); var c = access.Require(actor, id);
