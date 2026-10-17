@@ -14,7 +14,7 @@ public sealed record RecallCandidate(string Key, int PatientId, string Name, str
     string Modality, DateOnly Reference, int Days, int? CaseId, string Revision, bool Consent,
     string BlockReason, DateTimeOffset? LastContact, DateOnly? NextContact);
 public sealed record RecallSnapshot(DateTimeOffset SyncedAt, RecallCandidate[] Candidates);
-public sealed record RecallNotice(string CommandId, int PatientId, int? CaseId, string MessageId, DateTimeOffset SentAt);
+public sealed record RecallNotice(string CommandId, int PatientId, int? CaseId, string MessageId, DateTimeOffset SentAt, string Channel = "whatsapp");
 
 public sealed record ClinicDispatch(string Id, int PatientId, string Name, string Phone, string Source, string Actor,
     string State, string Detail, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string? Text = null, string? FileName = null, byte[]? File = null, bool Marketing = false, string Channel = "whatsapp", string? Email = null, string? Subject = null);

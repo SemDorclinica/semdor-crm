@@ -70,7 +70,7 @@ Para dois ou três números, `INFOBIP_WHATSAPP_SENDER` aceita números separados
 5. Do telefone pessoal verificado, enviar a palavra-chave `CONFIGURAR_FORA_DO_REPOSITORIO` ao WhatsApp compartilhado fornecido pela Infobip. Confirmar a entrada no CRM antes de habilitar a primeira resposta real.
 6. Validar recebimento, resposta e relatórios no provedor. Confirmar os limites da conta de teste antes de ampliar destinos.
 
-**Limites do piloto:** uma instância por banco, com trava de processo; todos os atendentes cadastrados podem consultar as filas. Só o responsável pode responder, transferir ou encerrar. Antes de usar com pacientes: integrar contas/perfis reais, definir retenção e backup, paginação do histórico e observabilidade. SQLite não está criptografado pela aplicação; proteger pasta, disco e backups. Não há integração com prontuário, agenda, Instagram, Messenger, SMS ou automação de respostas nesta etapa.
+**Limites do piloto:** uma instância por banco, com trava de processo; todos os atendentes cadastrados podem consultar as filas. Só o responsável pode responder, transferir ou encerrar. Antes de usar com pacientes: integrar contas/perfis reais, definir retenção e backup, paginação do histórico e observabilidade. SQLite não está criptografado pela aplicação; proteger pasta, disco e backups. Não há integração com prontuário, agenda, Instagram, Messenger, SMS ou automação de respostas nesta etapa. *(Registro histórico do piloto. Agenda, recall e SMS foram integrados depois — ver [SMS, retornos e captação](crm-sms-retornos-e-captacao.md).)*
 
 ## Validação
 

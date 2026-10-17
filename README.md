@@ -19,6 +19,8 @@ O [plano de evolução profissional](docs/crm-profissional-lacunas-e-evolucao.md
 - Menu de atendimento por opções numeradas e encaminhamento por fila, atendente e especialidade.
 - Consulta da agenda, lembrete de consulta e processamento de respostas explícitas de confirmação/cancelamento.
 - Anexos e modelos aprovados da Infobip; controle de duplicidade e de envios com resultado incerto.
+- **Canal de SMS** na mesma caixa de entrada (Infobip, Zenvia, Twilio ou API própria): respostas, recall por SMS ou WhatsApp com SMS de reserva, PARAR único para os dois canais. [SMS, retornos e captação](docs/crm-sms-retornos-e-captacao.md).
+- **Retornos e captação**: pedidos de ligação ("me liga" no WhatsApp/SMS, formulário do site, telefone, campanha) com prazo, tentativas, resultado, conferência na agenda da clínica e conversão por origem e campanha.
 - Recall integrado ao sistema da clínica, com prazo por modalidade, consentimento, intervalo entre contatos, limite diário, suspensão e histórico.
 - Pedidos de remarcação assistida, botões de confirmação em modelos compatíveis e painel de espera/consumo.
 - Acesso aos atendimentos e anexos por fila, com tarefas próprias e carteira de contatos para atendentes.
@@ -46,7 +48,7 @@ A central usa navegação superior, menu de gestão, acesso a canais e caixa de 
 
 O CRM funciona no navegador e continua em piloto. A leitura da agenda e do recall reais foi validada; a configuração atual de cada automação deve ser conferida em Configurações. Os envios reais estão limitados ao destinatário de teste. Confirmação, cancelamento e registro de recall passaram em PostgreSQL isolado com dados fictícios. A ativação exige modelos aprovados e remetente de produção. A avaliação de qualidade é humana, sem atribuição automática de notas por IA.
 
-Instagram, Facebook Messenger e aplicativo desktop ainda não estão implementados. O projeto não representa paridade integral com o SplitApp.
+O canal de SMS está implementado e desligado até configurar o provedor. Instagram, Facebook Messenger e aplicativo desktop ainda não estão implementados. O projeto não representa paridade integral com o SplitApp.
 
 ## Executar uma demonstração
 

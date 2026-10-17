@@ -26,7 +26,7 @@ public sealed partial class Store {
         return true;
     });
     public Conversation ClinicalConversation(ClinicDispatch row, string sender) => Write(db => {
-        if (!settings.Inboxes.Any(x => x.Sender == sender) || settings.SendRestriction(row.Phone, sender) is {} restriction)
+        if (!settings.KnownSender(sender) || settings.SendRestriction(row.Phone, sender) is {} restriction)
             throw new CrmException(409, "Remetente, destinatário ou envio indisponível nesta instalação.");
         var existing = All(db).SingleOrDefault(c => c.Sender == sender && c.Contact == row.Phone);
         if (existing is not null) return existing;
@@ -40,7 +40,8 @@ public sealed partial class Store {
         if (old is not null) return (c, old, false);
         if (c.Contact != row.Phone || settings.SendRestriction(c.Contact, c.Sender) is not null) throw new CrmException(409, "Destino alterado ou envio suspenso.");
         if (row.Marketing && FlowRead<RecallOptOut>(db, "recall-optout", c.Contact) is not null) throw new CrmException(409, "Paciente pediu para parar os contatos de marketing.");
-        if (message.Template is null && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24)) throw new CrmException(409, "Janela encerrada; configure um modelo aprovado compatível.");
+        if (SmsChannel.Is(c)) message.Text = SmsChannel.Prepare(message.Text);
+        else if (message.Template is null && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24)) throw new CrmException(409, "Janela encerrada; configure um modelo aprovado compatível.");
         if (row.ExpiresAt <= DateTimeOffset.UtcNow) throw new CrmException(409, "Solicitação expirada. Confira o documento e solicite novo envio na clínica.");
         if (c.Messages.Any(m => m.Status == "sending") || FlowMessageInFlight(db, c.Id, "")) throw new CrmException(429, "Outro envio em andamento.");
         using var cmd = db.CreateCommand(); cmd.CommandText = "INSERT OR IGNORE INTO outgoing VALUES($id,$c)";
@@ -101,7 +102,10 @@ public sealed class ClinicalDispatchWorker(Store store, Settings settings, IClin
                         store.TrackDispatch(row, null, result.Status, result.Error ?? "E-mail aceito pelo servidor; entrega não comprovada");
                         continue;
                     }
-                    var from = config["CRM_CLINICAL_SENDER"] ?? (settings.Inboxes.Length == 1 ? settings.Inboxes[0].Sender : "");
+                    // SMS from the Clínico: plain text only (no PDF), no 24h window, same opt-out.
+                    if (row.Channel == "sms" && !settings.Sms.Enabled) throw new CrmException(412, "Configure o canal de SMS no CRM.");
+                    if (row.Channel == "sms" && row.File is not null) throw new CrmException(409, "SMS não envia PDF. Escolha WhatsApp ou e-mail para documentos.");
+                    var from = row.Channel == "sms" ? SmsChannel.Sender : config["CRM_CLINICAL_SENDER"] ?? (settings.Inboxes.Length == 1 ? settings.Inboxes[0].Sender : "");
                     conversation = store.ClinicalConversation(row, from);
                     var message = new Message { Text = row.Text ?? "" };
                     if (row.File is {} bytes) {
@@ -114,7 +118,7 @@ public sealed class ClinicalDispatchWorker(Store store, Settings settings, IClin
                         message.AttachmentId = attachment.Id; message.FileName = attachment.Name; message.Type = "DOCUMENT";
                         message.MediaUrl = media.DeliveryUrl(attachment.Id);
                     }
-                    if (DateTimeOffset.UtcNow - conversation.LastIncoming >= TimeSpan.FromHours(24)) {
+                    if (!SmsChannel.Is(conversation) && DateTimeOffset.UtcNow - conversation.LastIncoming >= TimeSpan.FromHours(24)) {
                         var prefix = row.File is null ? "CRM_CLINICAL_TEMPLATES:" + row.Source : "CRM_CLINICAL_DOCUMENT";
                         var templateName = config[prefix + "_TEMPLATE"];
                         if (string.IsNullOrWhiteSpace(templateName)) throw new CrmException(412, "Fora da janela de atendimento: configure o modelo aprovado para " + row.Source + ".");

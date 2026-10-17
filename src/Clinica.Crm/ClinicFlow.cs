@@ -38,6 +38,7 @@ public sealed class ClinicFlowJob
     public InteractiveMenu? Interactive {get;set;}
     public RecallNotice? RecallNotice {get;set;}
     public int ConfigVersion {get;set;}
+    public string Channel {get;set;}="";
     public string RoutingTopic { get; set; } = "";
     public string RoutingGroup { get; set; } = "";
     public DateTimeOffset? RespondedAt {get;set;}
@@ -193,7 +194,8 @@ public sealed partial class Store
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)||job.Kind=="reminder"&&!config.RemindersEnabled
             ||job.Kind=="human-ack"&&(c.Closed||c.AttendanceMode=="human"))
             throw new CrmException(409,"Automação pausada ou conversa assumida antes do envio.");
-        if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");
+        if(SmsChannel.Is(c)){prepared.Text=SmsChannel.Prepare(SmsChannel.Render(prepared));prepared.Type="TEXT";prepared.Template=null;prepared.Interactive=null;}
+        else if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");
         prepared.Id=job.MessageId;prepared.AgentId="automation";prepared.Direction="out";prepared.At=DateTimeOffset.UtcNow;prepared.Status="sending";
         using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO outgoing VALUES($i,$c)";cmd.Parameters.AddWithValue("$i",prepared.Id);cmd.Parameters.AddWithValue("$c",c.Id);cmd.ExecuteNonQuery();
         if(job.Kind=="ai-reply")c.AiTurnCount++;

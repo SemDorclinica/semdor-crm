@@ -126,12 +126,20 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                     if(job.Kind=="recall") {
                         await SyncRecall(ct);
                         var config=store.RecallConfig();var c=store.Get(job.ConversationId);
-                        var template=(await rich.Templates(c.Sender)).FirstOrDefault(t=>t.Name==config.TemplateName&&t.Language==config.TemplateLanguage&&t.Supported&&t.Parameters==1&&t.Buttons.Length==0);
-                        if(template is null)throw new CrmException(409,"Recall exige modelo aprovado com um parâmetro: primeiro nome. Inclua a opção PARAR no texto aprovado.");
-                        if(!template.Text.Contains("PARAR",StringComparison.OrdinalIgnoreCase))throw new CrmException(409,"O modelo de recall precisa informar a opção PARAR.");
                         var name=job.Recall!.Name.Split(' ',StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()??"Olá";
                         if(name.Length>100||name.Contains('\n')||name.Contains('\r'))throw new CrmException(409,"Nome inválido para o modelo.");
+                        if(SmsChannel.Is(c)) {
+                            if(!config.SmsText.Contains("PARAR",StringComparison.OrdinalIgnoreCase))throw new CrmException(409,"O SMS de recall precisa informar a opção PARAR.");
+                            message=new(){Text=config.SmsText.Replace("{nome}",name)};
+                        } else {
+                        WhatsAppTemplate? template=null;
+                        try{template=(await rich.Templates(c.Sender)).FirstOrDefault(t=>t.Name==config.TemplateName&&t.Language==config.TemplateLanguage&&t.Supported&&t.Parameters==1&&t.Buttons.Length==0);}
+                        catch(CrmException) when(config.Channel=="whatsapp-sms"){}
+                        if((template is null||!template.Text.Contains("PARAR",StringComparison.OrdinalIgnoreCase))&&store.PlanRecallSmsFallback(job,"modelo indisponível")) {store.FinishJob(job.Id,"skipped","Modelo do WhatsApp indisponível; convite reprogramado por SMS");continue;}
+                        if(template is null)throw new CrmException(409,"Recall exige modelo aprovado com um parâmetro: primeiro nome. Inclua a opção PARAR no texto aprovado.");
+                        if(!template.Text.Contains("PARAR",StringComparison.OrdinalIgnoreCase))throw new CrmException(409,"O modelo de recall precisa informar a opção PARAR.");
                         message=new(){Type="TEMPLATE",Template=new(template.Name,template.Language,[name]),Text=template.Text.Replace("{{1}}",name)};
+                        }
                     }
                     if(job.Kind=="reminder")
                     {
@@ -156,6 +164,7 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                     if(job.Kind=="ai-reply"&&resultSend.Status is "failed" or "uncertain")store.AiDeliveryFailed(job);
                     if(job.Kind=="reminder"&&resultSend.Status is "accepted" or "delivered" or "seen" or "simulated")store.PlanSentNotice(job);
                     if(job.Kind=="recall"&&resultSend.Status is "accepted" or "delivered" or "seen" or "simulated")store.PlanRecallNotice(job);
+                    if(job.Kind=="recall"&&resultSend.Status=="failed")store.PlanRecallSmsFallback(job,resultSend.Error??"recusado");
                 }
                 catch(CrmException ex){store.FinishJob(job.Id,"blocked",ex.Message);if(job.Kind=="ai-reply")store.AiDeliveryFailed(job);}
                 catch(Exception)

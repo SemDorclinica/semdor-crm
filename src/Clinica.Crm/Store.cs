@@ -81,14 +81,15 @@ public sealed partial class Store
     });
     public Conversation Start(string actor, NewConversation input) => Write(db =>
     {
-        if(!settings.Inboxes.Any(i=>i.Sender==input.Sender)||string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>120||input.Contact is null||input.Contact.Length is <10 or >15||input.Contact.Any(c=>!char.IsAsciiDigit(c)))throw new CrmException(400,"Preencha nome, telefone com DDI e número de origem válido.");
+        if(!settings.KnownSender(input.Sender)||string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>120||input.Contact is null||input.Contact.Length is <10 or >15||input.Contact.Any(c=>!char.IsAsciiDigit(c)))throw new CrmException(400,"Preencha nome, telefone com DDI e número de origem válido.");
         if(!settings.AllowsRecipient(input.Contact))throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário verificado na Infobip.");
+        if(SmsChannel.Is(input.Sender)&&!SmsChannel.Mobile(input.Contact))throw new CrmException(400,"SMS só chega a celular. Confira o número (DDI, DDD e 9 dígitos).");
         using var cmd=db.CreateCommand();cmd.CommandText="SELECT id FROM conversations WHERE sender=$s AND contact=$c";cmd.Parameters.AddWithValue("$s",input.Sender);cmd.Parameters.AddWithValue("$c",input.Contact);
         if(cmd.ExecuteScalar() is string existing){var previous=Read(db,existing);if(!new AccessPolicy(new WorkspaceStore(settings),this).CanRead(actor,previous))throw new CrmException(403,"Este atendimento está fora das suas filas.");return previous;}
         var profile=new WorkspaceStore(settings).Team().Single(t=>t.Id==actor);
         RequireCapacity(db,actor);
         var c=new Conversation{Sender=input.Sender,Contact=input.Contact,Name=input.Name.Trim(),AgentId=actor,Queue=profile.Queues.First()};
-        c.Audit.Add(new(DateTimeOffset.UtcNow,settings.Agents.Single(a=>a.Id==actor).Name,"Criou um novo atendimento. Aguardando envio de modelo ou mensagem do contato."));Save(db,c);return c;
+        c.Audit.Add(new(DateTimeOffset.UtcNow,settings.Agents.Single(a=>a.Id==actor).Name,SmsChannel.Is(c)?"Criou um atendimento por SMS.":"Criou um novo atendimento. Aguardando envio de modelo ou mensagem do contato."));Save(db,c);return c;
     });
     public static readonly string[] Stages = ["Novo contato", "Em conversa", "Agendamento", "Confirmado", "Concluído"];
     public static readonly string[] Priorities = ["Normal", "Alta", "Urgente"];
@@ -121,14 +122,15 @@ public sealed partial class Store
         var added = 0;
         foreach (var item in batch)
         {
-            if (!settings.Inboxes.Any(i => i.Sender == item.Sender)) throw new CrmException(400, "Remetente não configurado.");
+            if (!settings.KnownSender(item.Sender)) throw new CrmException(400, "Remetente não configurado.");
             using var dedup = db.CreateCommand(); dedup.CommandText = "INSERT OR IGNORE INTO incoming VALUES($s,$m)";
             dedup.Parameters.AddWithValue("$s", item.Sender); dedup.Parameters.AddWithValue("$m", item.Id);
             if (dedup.ExecuteNonQuery() == 0) continue;
             using var lookup = db.CreateCommand(); lookup.CommandText = "SELECT id FROM conversations WHERE sender=$s AND contact=$c";
             lookup.Parameters.AddWithValue("$s", item.Sender); lookup.Parameters.AddWithValue("$c", item.Contact);
             var existingId = lookup.ExecuteScalar() as string;
-            var c = existingId is string id ? Read(db, id) : new Conversation { Sender = item.Sender, Contact = item.Contact, Name = item.Name };
+            var c = existingId is string id ? Read(db, id) : new Conversation { Sender = item.Sender, Contact = item.Contact,
+                Name = SmsChannel.Is(item.Sender) && item.Name == item.Contact ? KnownName(db, item.Contact) ?? item.Name : item.Name };
             var route = existingId is null || c.Closed;
             var boundary = ServiceMetrics.LastClosure(c);
             var firstIncomingInCycle = c.Closed || !c.Messages.Any(m => m.Direction == "in" && (boundary is null || m.At > boundary));
@@ -140,7 +142,7 @@ public sealed partial class Store
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
             if (c.Closed) { c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
-            if (!ApplyHumanRequest(db, c, item) && !ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
+            if (!ApplyCallbackRequest(db, c, item) && !ApplyHumanRequest(db, c, item) && !ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
             if (firstIncomingInCycle && c.Menu is null && c.AttendanceMode != "ai") StartHumanWait(db, c, item.At);
             if (firstIncomingInCycle && c.Menu is null && c.AgentId is null && c.AttendanceMode != "ai" && c.HumanRequestedAt is null
                 && (boundary is null || item.At > boundary)
@@ -212,23 +214,27 @@ public sealed partial class Store
         var c = Read(db, id);
         if (!Guid.TryParseExact(input.Id, "D", out _) || input.Text is null || (string.IsNullOrWhiteSpace(input.Text) && (prepared is null || prepared.Type == "TEXT")) || input.Text.Length > 4096)
             throw new CrmException(400, "Mensagem inválida (limite de 4.096 caracteres).");
+        var sms = SmsChannel.Is(c);
+        if (sms && (input.Template is not null || input.AttachmentId is not null || input.HumanChoice || input.ReplyToId is not null))
+            throw new CrmException(400, "SMS envia somente texto: sem modelos, anexos, botões ou citações.");
+        var text = sms ? SmsChannel.Prepare(input.Text) : input.Text;
         var old = c.Messages.FirstOrDefault(m => m.Direction == "out" && m.Id == input.Id);
         if (old is not null)
         {
             if (input.HumanChoice != (old.Interactive?.Choices.Any(o => o.Id == "HUMAN:" + c.Id) == true)) throw new CrmException(409, "Identificador de envio já utilizado com outro tipo de mensagem.");
-            if (old.AgentId != actor || old.Text != (input.Template is not null ? prepared?.Text : input.Text) || old.AttachmentId != input.AttachmentId || old.ReplyToId != input.ReplyToId || JsonSerializer.Serialize(old.Template) != JsonSerializer.Serialize(input.Template)) throw new CrmException(409, "Identificador de envio já utilizado.");
+            if (old.AgentId != actor || old.Text != (input.Template is not null ? prepared?.Text : text) || old.AttachmentId != input.AttachmentId || old.ReplyToId != input.ReplyToId || JsonSerializer.Serialize(old.Template) != JsonSerializer.Serialize(input.Template)) throw new CrmException(409, "Identificador de envio já utilizado.");
             return (c, old, false);
         }
         Check(c, input.Version); Owner(c, actor);
         if(prepared?.TemplateCategory=="MARKETING" && FlowRead<RecallOptOut>(db,"recall-optout",c.Contact) is not null)
             throw new CrmException(409,"Este contato pediu para não receber marketing e convites de retorno. Mensagens de atendimento continuam disponíveis.");
-        if (prepared?.Template is null && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24))
-            throw new CrmException(409, "A janela de 24 horas terminou. Use um modelo aprovado do WhatsApp.");
+        if (prepared?.Template is null && !sms && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24))
+            throw new CrmException(409, "A janela de 24 horas terminou. Use um modelo aprovado do WhatsApp ou continue por SMS.");
         if (c.Messages.Any(m => m.Status == "sending") || FlowMessageInFlight(db,c.Id,"")) throw new CrmException(409, "Aguarde o envio em andamento.");
         using var cmd = db.CreateCommand(); cmd.CommandText = "INSERT OR IGNORE INTO outgoing VALUES($id,$c)";
         cmd.Parameters.AddWithValue("$id", input.Id); cmd.Parameters.AddWithValue("$c", c.Id);
         if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador já utilizado em outra conversa.");
-        var message = prepared ?? new Message { Text = input.Text };
+        var message = prepared ?? new Message { Text = text };
         message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";
         MarkHumanTaken(db, c);
         c.Messages.Add(message); Save(db, c); return (c, message, true);
@@ -255,6 +261,7 @@ public sealed partial class Store
                     job.State=item.Status;job.Description=item.Status=="seen"?"Leitura confirmada pela Infobip":item.Status=="delivered"?"Entrega confirmada pela Infobip":"A Infobip informou falha na entrega";FlowPut(db,"flowjob",job.Id,job);
                     if(job.Kind=="ai-reply"&&item.Status=="failed"){HandoffAi(db,c,"Falha na entrega da resposta automática",false);Save(db,c);}
                     if(job.Kind=="menu"&&item.Status=="failed"&&c.Menu?.JobId==job.Id){HandoffAi(db,c,"Menu indisponível; recepção precisa continuar",false);Save(db,c);}
+                    if(job.Kind=="recall"&&item.Status=="failed"&&!SmsChannel.Is(c))RecallSmsFallback(db,job,"entrega não concluída");
                 }
             }
         }
