@@ -20,6 +20,11 @@ def hash_senha(senha: str, sal: bytes | None = None) -> str:
     # 0x01 = formato V3; PRF 2 = HMACSHA512; iterações; tamanho do sal (big-endian).
     return base64.b64encode(b'\x01' + struct.pack('>III', 2, ITERACOES, len(sal)) + sal + chave).decode()
 
+def grupo_do_servico(arquivo: Path) -> int:
+    import grp
+    try: return grp.getgrnam('semdor-crm').gr_gid
+    except KeyError: return arquivo.parent.stat().st_gid
+
 def main(argv):
     if len(argv) != 4:
         print(__doc__); return 2
@@ -40,7 +45,14 @@ def main(argv):
     else: contas[posicao] = nova
     temporario = arquivo.with_suffix('.tmp')
     temporario.write_text(json.dumps(contas, ensure_ascii=False, indent=2), encoding='utf-8')
-    os.chmod(temporario, 0o640); temporario.replace(arquivo)
+    os.chmod(temporario, 0o640)
+    # O serviço roda como semdor-crm e lê o arquivo pelo GRUPO: sob sudo o temporário nasce
+    # root:root e o serviço não subiria mais. Herda o dono do arquivo antigo; arquivo novo
+    # nasce root:semdor-crm. Sem root, quem roda já é o dono e nada muda.
+    if os.geteuid() == 0:
+        ref = arquivo.stat() if arquivo.exists() else None
+        os.chown(temporario, ref.st_uid if ref else 0, ref.st_gid if ref else grupo_do_servico(arquivo))
+    temporario.replace(arquivo)
     papel = 'administradora' if contas[0]['Id'] == ident else 'atendente (mude em Equipe)'
     print(f'Conta "{ident}" gravada em {arquivo} — {len(contas)} conta(s); esta é {papel}. Reinicie o serviço.')
     return 0

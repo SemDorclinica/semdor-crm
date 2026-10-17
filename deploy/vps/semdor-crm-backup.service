@@ -6,4 +6,6 @@ Type=oneshot
 User=semdor-crm
 Group=semdor-crm
 UMask=0077
+# /var/backups é root:root; o '+' cria a pasta com privilégio antes de o backup rodar como semdor-crm.
+ExecStartPre=+/usr/bin/install -d -o semdor-crm -g semdor-crm -m 0700 /var/backups/semdor-crm
 ExecStart=/bin/sh /opt/semdor-crm/semdor-crm-backup.sh
