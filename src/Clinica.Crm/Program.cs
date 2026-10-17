@@ -138,7 +138,7 @@ if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
     new { version = string.Join('-', new[] { "index.html", "style.css", "clinic-ui.css", "workspace-ui.css", "flow-editor.css", "flow-editor.js", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
 app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
 {
-    demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled,
+    demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled, whatsappOff = settings.WhatsAppOff,
     agentId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), csrf = csrf.GetAndStoreTokens(ctx).RequestToken,
     agents = ctx.User.Identity?.IsAuthenticated == true || settings.Demo ? settings.Agents.Select(a => new { a.Id, a.Name }) : [],
     inboxes = ctx.User.Identity?.IsAuthenticated == true ? settings.Inboxes : [], queues = Settings.Queues,

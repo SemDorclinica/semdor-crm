@@ -39,8 +39,19 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<BookingReservation> BookingRelease(BookingAction input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/release", input, ct);
     public bool Configured => HasConfiguration(configuration);
     public static bool HasConfiguration(IConfiguration configuration) => Uri.TryCreate(configuration["CRM_CLINIC_URL"],UriKind.Absolute,out var u)
-        && (u.Scheme=="https" || u.Scheme=="http" && u.IsLoopback) && u.UserInfo=="" && u.Query=="" && u.Fragment==""
+        && (u.Scheme=="https" || u.Scheme=="http" && (u.IsLoopback || PrivateHost(u.Host))) && u.UserInfo=="" && u.Query=="" && u.Fragment==""
         && (configuration["CRM_CLINIC_KEY"]?.Length??0)>=32;
+    // A ponte mora noutra VPS, atrás de um túnel WireGuard (out/2026): o túnel cifra, e a ponte
+    // não tem certificado próprio. Por isso http é aceito também para IP de REDE PRIVADA (o do
+    // túnel) — nunca para nome de máquina nem IP público, onde ele iria aberto pela internet.
+    public static bool PrivateHost(string host) {
+        if (!System.Net.IPAddress.TryParse(host.Trim('[', ']'), out var ip)) return false;
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (System.Net.IPAddress.IsLoopback(ip)) return true;
+        var b = ip.GetAddressBytes();
+        if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6) return (b[0] & 0xFE) == 0xFC;
+        return b[0] == 10 || b[0] == 172 && b[1] is >= 16 and <= 31 || b[0] == 192 && b[1] == 168 || b[0] == 100 && b[1] is >= 64 and <= 127;
+    }
     async Task<T> Send<T>(string path,object? body,CancellationToken ct)
     {
         if(!Configured)throw new CrmException(409,"A conexão com a agenda ainda não foi configurada.");

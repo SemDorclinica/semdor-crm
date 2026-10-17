@@ -65,6 +65,13 @@ public sealed class OperationalHealthTests : IDisposable {
         Assert.Contains(report.Checks, c => c.Code == "sending" && c.State == "warning");
         pulse.Stop(WorkerRoutine.Reception); Assert.False(health.Ready()); Assert.Contains(health.Inspect().Alerts, a => a.Code == "RECEPTION_INACTIVE");
     }
+    // Instalação só com SMS e envio ainda pausado: o painel não pode dizer que a central
+    // "atende por SMS" enquanto nenhum SMS sai.
+    [Fact] public async Task SmsOnlyWithSendingPausedStillWarns() {
+        await Live();
+        Assert.Equal("warning", new OperationalHealth(new Settings { Database = settings.Database, Production = true, WhatsAppOff = true, SendEnabled = false }, pulse, clock, fixture.Config()).Inspect().Checks.Single(c => c.Code == "sending").State);
+        Assert.Equal("info", new OperationalHealth(new Settings { Database = settings.Database, Production = true, WhatsAppOff = true, SendEnabled = true }, pulse, clock, fixture.Config()).Inspect().Checks.Single(c => c.Code == "sending").State);
+    }
     [Fact] public async Task MissingDatabaseCannotBeSilentlyRecreatedOrReportedReady() {
         await Live(); var missing = Path.Combine(fixture.Root, "must-not-create.db");
         var report = new OperationalHealth(new() { Database = missing }, pulse, clock, new ConfigurationBuilder().Build());
