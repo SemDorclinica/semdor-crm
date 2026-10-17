@@ -23,6 +23,7 @@ O [plano de evolução profissional](docs/crm-profissional-lacunas-e-evolucao.md
 - Anexos e modelos aprovados da Infobip; controle de duplicidade e de envios com resultado incerto.
 - **Canal de SMS** na mesma caixa de entrada (Zenvia, Twilio ou API própria, o mesmo provedor do lembrete do Clinica): respostas, recall por SMS ou WhatsApp com SMS de reserva, PARAR único para os dois canais. [SMS, confirmações e retornos](docs/crm-sms-retornos-e-captacao.md).
 - **Confirmação sem resposta vira ligação**: lembrete enviado e não respondido a 12 h do horário abre um pedido de retorno para a equipe.
+- **Relacionamento**: as filas que a recepção confere todo dia, lidas do Clinica — sem vir há 15, 20 ou 30 dias, novo no BSV e consulta a renovar —, com ligar, abrir conversa e pôr na fila de ligação ([docs/crm-relacionamento.md](docs/crm-relacionamento.md)).
 - **Retornos e recuperação**: pedidos de ligação ("me liga" no WhatsApp/SMS, formulário do site, telefone, campanha) com prazo, tentativas, resultado, conferência na agenda da clínica e conversão por origem e campanha.
 - Recall integrado ao sistema da clínica, com prazo por modalidade, consentimento, intervalo entre contatos, limite diário, suspensão e histórico.
 - Pedidos de remarcação assistida, botões de confirmação em modelos compatíveis e painel de espera/consumo.

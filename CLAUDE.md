@@ -14,6 +14,8 @@ CRM e o sistema Clinica para atender um paciente. Por isso, do mesmo lugar, elas
 - acompanham a **confirmação** dos horários. O lembrete pergunta se o paciente vem. Quem
   responde já fica resolvido na agenda. **Quem não responde vira ligação**, na fila
   "Retornos e recuperação", com prazo e responsável;
+- conferem, na tela **Relacionamento**, quem não vem há 15, 20 ou 30 dias, quem é novo no BSV e
+  quem tem consulta a renovar — listas lidas do Clinica, nunca recalculadas aqui;
 - **recuperam pacientes**: quem pediu retorno ("me liga"), quem sumiu (recall) e quem chegou por
   telefone, site ou indicação. Para cada um ficam registrados as tentativas, o resultado e a
   conferência na agenda.

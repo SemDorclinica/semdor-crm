@@ -22,7 +22,7 @@
     if (!/^\d+$/.test(p)) return false;
     return p.startsWith('55') ? p.length === 13 && p[4] === '9' && p[2] !== '0' : p.length >= 10 && p.length <= 15;
   }
-  const origins = { confirmacao: 'Sem resposta à confirmação', whatsapp: 'WhatsApp', sms: 'SMS', site: 'Site / formulário', telefone: 'Telefone', campanha: 'Campanha', recall: 'Recall', indicacao: 'Indicação', manual: 'Cadastro manual', total: 'Total' };
+  const origins = { confirmacao: 'Sem resposta à confirmação', whatsapp: 'WhatsApp', sms: 'SMS', site: 'Site / formulário', telefone: 'Telefone', campanha: 'Campanha', recall: 'Recall', indicacao: 'Indicação', relacionamento: 'Relacionamento', manual: 'Cadastro manual', total: 'Total' };
   const results = { answered: 'Atendeu', 'no-answer': 'Não atendeu', voicemail: 'Caixa postal', busy: 'Ocupado', 'wrong-number': 'Número errado' };
   const outcomes = { scheduled: 'Agendou', resolved: 'Resolvido sem agendar', 'no-interest': 'Sem interesse', unreachable: 'Sem contato', 'wrong-number': 'Número errado', duplicate: 'Duplicado' };
   const preferred = { any: 'Qualquer horário', morning: 'Manhã', afternoon: 'Tarde' };

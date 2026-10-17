@@ -51,7 +51,7 @@ public sealed record CallbackSummary(DateTimeOffset From, DateTimeOffset To, int
 
 public sealed partial class Store
 {
-    public static readonly string[] CallbackOrigins = ["confirmacao", "whatsapp", "sms", "site", "telefone", "campanha", "recall", "indicacao", "manual"];
+    public static readonly string[] CallbackOrigins = ["confirmacao", "whatsapp", "sms", "site", "telefone", "campanha", "recall", "indicacao", "relacionamento", "manual"];
     public static readonly string[] CallbackResults = ["answered", "no-answer", "voicemail", "busy", "wrong-number"];
     public static readonly string[] CallbackOutcomes = ["scheduled", "resolved", "no-interest", "unreachable", "wrong-number", "duplicate"];
     public const int CallbackMaxAttempts = 3;

@@ -25,6 +25,7 @@ public interface IClinicConnector
     Task<ClinicRescheduleResult> Reschedule(ClinicReschedule input, CancellationToken ct) => Task.FromException<ClinicRescheduleResult>(new CrmException(409, "Atualize a integração para remarcar."));
     Task<ClinicCancelResult> Cancel(ClinicCancel input, CancellationToken ct) => Task.FromException<ClinicCancelResult>(new CrmException(409, "Atualize a ponte para cancelar pela equipe."));
     Task<RecallSnapshot> Recall(CancellationToken ct)=>Task.FromException<RecallSnapshot>(new CrmException(409,"Atualize a integração para consultar recall."));
+    Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Task.FromException<RelationshipSnapshot>(new CrmException(409,"Atualize a ponte do Clinica para ver o relacionamento."));
     Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a integração para registrar recall."));
 }
 public sealed class ClinicConnector(IConfiguration configuration,HttpClient http) : IClinicConnector
@@ -59,6 +60,7 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
         catch(System.Text.Json.JsonException){return null;}
     }
     public Task<RecallSnapshot> Recall(CancellationToken ct)=>Send<RecallSnapshot>("/crm/recall",null,ct);
+    public Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Send<RelationshipSnapshot>("/crm/relationship",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
     public Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Send<ClinicDispatch[]>("/crm/v1/dispatches?consumer=" + Uri.EscapeDataString(consumer), null, ct);
     public Task<ClinicDispatch> ClaimDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatch>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/claim", new ClinicDispatchClaim(consumer, 2), ct);

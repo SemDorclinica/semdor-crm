@@ -23,6 +23,7 @@ builder.Services.AddSingleton<AccessPolicy>();
 builder.Services.AddSingleton<PatientContext>();
 builder.Services.AddSingleton<ClinicScheduling>();
 builder.Services.AddSingleton<ClinicBooking>();
+builder.Services.AddSingleton<RelationshipBoard>();
 builder.Services.AddSingleton<QualityAudit>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
 builder.Services.AddSingleton<ReceptionSessions>();
@@ -348,6 +349,11 @@ api.MapGet("/channels", () => new {
     whatsapp = settings.Inboxes.Select(i => new { i.Sender, i.Name }),
     sms = new { enabled = settings.Sms.Enabled, sender = SmsChannel.Sender, provider = settings.Sms.Label, from = settings.Sms.From, maxSegments = SmsChannel.MaxSegments },
     leads = settings.LeadToken.Length > 0 });
+// Relacionamento: sem vir há N dias, novo no BSV e consulta a renovar, lidos do Clinica,
+// com o pedido de ligação e a conversa que o CRM já tem para o mesmo telefone.
+api.MapGet("/relationship", (bool? refresh, IClinicConnector clinic, RelationshipBoard board, HttpContext ctx) => board.View(clinic, refresh == true, ctx.RequestAborted));
+api.MapPost("/relationship/call", (RelationshipCallInput input, IClinicConnector clinic, RelationshipBoard board, HttpContext ctx) =>
+    board.Call(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, clinic, input, ctx.RequestAborted));
 api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClinicConnector clinic,ClinicFlowWorker worker)=>{
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     return Results.Ok(new {configured=clinic.Configured,worker.RecallStatus,worker.LastRecallSync,config=store.RecallConfig(),preview=store.RecallPreview(DateTimeOffset.UtcNow),
