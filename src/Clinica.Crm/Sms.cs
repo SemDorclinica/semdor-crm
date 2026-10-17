@@ -76,28 +76,25 @@ public static class SmsChannel
     }
 }
 
-// Provider settings. "infobip" reuses the WhatsApp account (same key, same reports format):
-// one vendor, one contract. Zenvia, Twilio and the generic JSON API are the same choices the
-// Clinica SMS reminders offer, so the clinic can use one provider for both systems.
+// Provider settings. Zenvia, Twilio and the generic JSON API are the same choices the Clinica
+// SMS reminders offer, so the clinic can use one provider (one account, one sender the patient
+// recognises) for both systems. Infobip was offered once and is NOT used by the clinic (out/2026).
 public sealed record SmsOptions(string Provider, string From = "", string Token = "", string Account = "", string Endpoint = "",
     string AuthHeader = "Authorization", string BodyTemplate = SmsOptions.DefaultBody)
 {
     public const string DefaultBody = "{\"to\":\"{telefone}\",\"message\":\"{mensagem}\",\"from\":\"{remetente}\"}";
     public static readonly SmsOptions Off = new("off");
-    public static readonly string[] Providers = ["off", "infobip", "zenvia", "twilio", "generic"];
+    public static readonly string[] Providers = ["off", "zenvia", "twilio", "generic"];
     public bool Enabled => Provider != "off";
-    public static SmsOptions Read(Func<string, string> get, bool demo, string infobipKey)
+    public static SmsOptions Read(Func<string, string> get, bool demo)
     {
         var provider = (get("CRM_SMS_PROVIDER") is { Length: > 0 } p ? p.Trim().ToLowerInvariant() : demo ? "demo" : "off");
         if (demo) return provider == "off" ? Off : new("demo", "SemDor");
-        if (!Providers.Contains(provider)) throw new InvalidOperationException("CRM_SMS_PROVIDER deve ser off, infobip, zenvia, twilio ou generic.");
+        if (!Providers.Contains(provider)) throw new InvalidOperationException("CRM_SMS_PROVIDER deve ser off, zenvia, twilio ou generic.");
         if (provider == "off") return Off;
         var from = get("CRM_SMS_FROM").Trim(); var token = get("CRM_SMS_TOKEN").Trim();
         switch (provider)
         {
-            case "infobip":
-                if (from.Length is 0 or > 15) throw new InvalidOperationException("Configure CRM_SMS_FROM com o remetente de SMS liberado na Infobip.");
-                return new("infobip", from, token.Length > 0 ? token : infobipKey);
             case "zenvia":
                 if (token.Length < 10 || from.Length == 0) throw new InvalidOperationException("A Zenvia exige CRM_SMS_TOKEN e CRM_SMS_FROM.");
                 return new("zenvia", from, token, Endpoint: "https://api.zenvia.com/v2/channels/sms/messages");
@@ -113,7 +110,7 @@ public sealed record SmsOptions(string Provider, string From = "", string Token 
                 return new("generic", from, token, Endpoint: endpoint, AuthHeader: get("CRM_SMS_AUTH_HEADER") is { Length: > 0 } h ? h.Trim() : "Authorization", BodyTemplate: body);
         }
     }
-    public string Label => Provider switch { "infobip" => "Infobip", "zenvia" => "Zenvia", "twilio" => "Twilio", "generic" => "API própria", "demo" => "Demonstração", _ => "Desligado" };
+    public string Label => Provider switch { "zenvia" => "Zenvia", "twilio" => "Twilio", "generic" => "API própria", "demo" => "Demonstração", _ => "Desligado" };
 }
 
 public sealed class SmsSender(Settings settings, HttpClient client)
@@ -126,7 +123,7 @@ public sealed class SmsSender(Settings settings, HttpClient client)
         if (!SmsChannel.Mobile(c.Contact)) return new("failed", "O número não é de celular; SMS não chega a telefone fixo.");
         if (o.Provider == "demo") return new("simulated");
         if (settings.SendRestriction(c.Contact, c.Sender) is { } restriction) return new("failed", restriction);
-        using var request = Build(o, settings.BaseUrl, c.Contact, SmsChannel.ToGsm(SmsChannel.Render(m)), m.Id);
+        using var request = Build(o, c.Contact, SmsChannel.ToGsm(SmsChannel.Render(m)), m.Id);
         try
         {
             using var response = await client.SendAsync(request, ct);
@@ -135,29 +132,16 @@ public sealed class SmsSender(Settings settings, HttpClient client)
                 return (int)response.StatusCode >= 500 || response.StatusCode == System.Net.HttpStatusCode.RequestTimeout
                     ? new("uncertain", "Resposta inconclusiva do provedor de SMS. Confira antes de reenviar.")
                     : new("failed", $"O provedor de SMS recusou o envio (HTTP {(int)response.StatusCode}). {Cut(body)}".Trim());
-            if (o.Provider != "infobip") return new("accepted");
-            using var json = JsonDocument.Parse(body);
-            var result = json.RootElement.GetProperty("messages")[0];
-            var group = result.GetProperty("status").GetProperty("groupName").GetString();
-            return group switch { "REJECTED" or "UNDELIVERABLE" or "EXPIRED" => new("failed", "A Infobip recusou o SMS."),
-                "DELIVERED" => new("delivered"), "PENDING" => new("accepted"), _ => new("uncertain", "Status do SMS ainda não confirmado.") };
+            return new("accepted");
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
         { return new("uncertain", "Não foi possível confirmar o envio do SMS. Confira no provedor antes de tentar novamente."); }
     }
     // Public so tests check the wire format without network.
-    public static HttpRequestMessage Build(SmsOptions o, string infobipBase, string contact, string text, string messageId)
+    public static HttpRequestMessage Build(SmsOptions o, string contact, string text, string messageId)
     {
         switch (o.Provider)
         {
-            case "infobip":
-            {
-                var r = new HttpRequestMessage(HttpMethod.Post, infobipBase.TrimEnd('/') + "/sms/2/text/advanced");
-                r.Headers.Authorization = new AuthenticationHeaderValue("App", o.Token);
-                // Our id goes as the provider message id, so delivery reports find the message.
-                r.Content = JsonContent.Create(new { messages = new[] { new { from = o.From, destinations = new[] { new { to = contact, messageId } }, text } } });
-                return r;
-            }
             case "zenvia":
             {
                 var r = new HttpRequestMessage(HttpMethod.Post, o.Endpoint);

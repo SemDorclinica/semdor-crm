@@ -34,22 +34,13 @@ public sealed class SmsChannelTests : IDisposable
     [Theory] [InlineData("5511987654321", true)] [InlineData("551133334444", false)] [InlineData("5501987654321", false)] [InlineData("447860088970", true)]
     public void OnlyMobilesReceiveSms(string phone, bool expected) => Assert.Equal(expected, SmsChannel.Mobile(phone));
 
-    [Fact] public async Task InfobipRequestUsesTheSameAccountAndOurIdForReports()
-    {
-        using var r = SmsSender.Build(new("infobip", "SemDor", "key"), "https://x.api.infobip.com/", Mobile, "Texto", "id-1");
-        Assert.Equal("https://x.api.infobip.com/sms/2/text/advanced", r.RequestUri!.ToString());
-        Assert.Equal("App key", r.Headers.Authorization!.ToString());
-        using var body = JsonDocument.Parse(await r.Content!.ReadAsStringAsync());
-        var m = body.RootElement.GetProperty("messages")[0];
-        Assert.Equal("SemDor", m.GetProperty("from").GetString());
-        Assert.Equal("id-1", m.GetProperty("destinations")[0].GetProperty("messageId").GetString());
-        Assert.Equal(Mobile, m.GetProperty("destinations")[0].GetProperty("to").GetString());
-    }
+    [Fact] public void InfobipIsNotAnSmsProvider()
+        => Assert.Throws<InvalidOperationException>(() => SmsOptions.Read(k => k == "CRM_SMS_PROVIDER" ? "infobip" : k == "CRM_SMS_FROM" ? "SemDor" : "", false));
     [Fact] public async Task OtherProvidersFollowTheirFormats()
     {
-        using var twilio = SmsSender.Build(new("twilio", "+15550001", "tok", "AC" + new string('a', 32), "https://api.twilio.com/x"), "", Mobile, "Oi", "id");
+        using var twilio = SmsSender.Build(new("twilio", "+15550001", "tok", "AC" + new string('a', 32), "https://api.twilio.com/x"), Mobile, "Oi", "id");
         Assert.Contains("To=%2B" + Mobile, await twilio.Content!.ReadAsStringAsync());
-        using var zenvia = SmsSender.Build(new("zenvia", "semdor", "tok", Endpoint: "https://api.zenvia.com/v2/channels/sms/messages"), "", Mobile, "Oi", "id");
+        using var zenvia = SmsSender.Build(new("zenvia", "semdor", "tok", Endpoint: "https://api.zenvia.com/v2/channels/sms/messages"), Mobile, "Oi", "id");
         Assert.Equal("tok", zenvia.Headers.GetValues("X-API-TOKEN").Single());
         using var filled = JsonDocument.Parse(SmsSender.Fill(SmsOptions.DefaultBody, "5511", "a \"b\"", "", "id"));
         Assert.Equal("+5511", filled.RootElement.GetProperty("to").GetString()); Assert.Equal("a \"b\"", filled.RootElement.GetProperty("message").GetString());

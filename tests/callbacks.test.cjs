@@ -29,6 +29,6 @@ test('filters: late, mine, done and search by phone digits', () => {
 test('phone label and SMS channel card', () => {
   assert.equal(C.phoneLabel('5511987654321'), '(11) 98765-4321');
   const esc = s => String(s);
-  assert.match(C.smsCard({ sms: { enabled: true, provider: 'Infobip' } }, [{ channel: 'sms' }], esc), /Configurado · Infobip/);
+  assert.match(C.smsCard({ sms: { enabled: true, provider: 'Zenvia' } }, [{ channel: 'sms' }], esc), /Configurado · Zenvia/);
   assert.match(C.smsCard({ sms: { enabled: false } }, [], esc), /Não configurado/);
 });

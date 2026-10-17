@@ -160,5 +160,31 @@ public sealed class CallbackTests : IDisposable
         store.DecisionApplied(decision, new ClinicDecisionResult("reschedule-requested", "Agenda"));
         Assert.Single(store.Jobs(), j => j.Kind == "ack"); // only the "recebemos seu pedido de remarcação"
     }
+    // Lembrete enviado e sem resposta perto do horário = alguém da equipe liga.
+    [Fact] public void UnansweredReminderBecomesACallAndClosesItselfWhenThePatientAnswers()
+    {
+        ClinicAppointment Ap(string confirmation, double hours) => new(7, 9, "Rita", Phone, DateTimeOffset.UtcNow.AddHours(hours), "", "", "Dra. Ana", "scheduled", "r", confirmation);
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [Ap("notified", 30), Ap("pending", 5) with { Id = 8 }]));
+        Assert.Equal(0, store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow)); // longe do horário, ou sem lembrete: ainda não
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [Ap("notified", 6)]));
+        Assert.Equal(1, store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow));
+        Assert.Equal(0, store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow)); // um pedido por horário
+        var item = Assert.Single(store.Callbacks());
+        Assert.Equal("confirmacao", item.Origin); Assert.Contains("Não respondeu à confirmação", item.Reason); Assert.True(item.DueAt <= DateTimeOffset.UtcNow.AddHours(6));
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [Ap("responded", 5)]));
+        store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow);
+        item = Assert.Single(store.Callbacks());
+        Assert.Equal("closed", item.State); Assert.Equal("resolved", item.Outcome);
+    }
+    [Fact] public void AnsweredReminderDoesNotCloseACallSomeoneAlreadyStarted()
+    {
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [new(7, 9, "Rita", Phone, DateTimeOffset.UtcNow.AddHours(6), "", "", "", "scheduled", "r", "notified")]));
+        store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow);
+        var item = store.Callbacks().Single();
+        store.RecordAttempt(item.Id, "ana", new(item.Version, "no-answer", null));
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [new(7, 9, "Rita", Phone, DateTimeOffset.UtcNow.AddHours(5), "", "", "", "scheduled", "r", "responded")]));
+        store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow);
+        Assert.Equal("open", store.Callbacks().Single().State);
+    }
     public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
 }

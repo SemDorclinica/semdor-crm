@@ -27,7 +27,7 @@ public sealed class SmsHttpTests : IDisposable
                 ["CRM_DEMO"] = "false", ["CRM_WEBHOOK_PORT"] = "5188", ["CRM_DATA_DIR"] = dir, ["CRM_AGENTS_FILE"] = Path.Combine(dir, "agents.json"),
                 ["INFOBIP_BASE_URL"] = "https://example.api.infobip.com", ["INFOBIP_API_KEY"] = "fake-key-for-tests",
                 ["INFOBIP_WHATSAPP_SENDER"] = "447860088970", ["INFOBIP_TEST_RECIPIENT"] = "5511999990001", ["CRM_WEBHOOK_PASSWORD"] = HookPassword,
-                ["CRM_SMS_PROVIDER"] = "infobip", ["CRM_SMS_FROM"] = "SemDor", ["CRM_LEAD_TOKEN"] = LeadToken
+                ["CRM_SMS_PROVIDER"] = "zenvia", ["CRM_SMS_FROM"] = "SemDor", ["CRM_SMS_TOKEN"] = "fake-zenvia-token", ["CRM_LEAD_TOKEN"] = LeadToken
             }));
         });
     }
@@ -59,7 +59,7 @@ public sealed class SmsHttpTests : IDisposable
         Assert.Equal("sms", callbacks[0].GetProperty("item").GetProperty("origin").GetString());
         var channels = await client.GetFromJsonAsync<JsonElement>("/api/channels");
         Assert.True(channels.GetProperty("sms").GetProperty("enabled").GetBoolean());
-        Assert.Equal("Infobip", channels.GetProperty("sms").GetProperty("provider").GetString());
+        Assert.Equal("Zenvia", channels.GetProperty("sms").GetProperty("provider").GetString());
     }
     [Fact] public async Task TunnelExposesSmsAndLeadWebhooksOnly()
     {

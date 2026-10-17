@@ -78,7 +78,7 @@ public sealed class Settings
         return new Settings { AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = Get("INFOBIP_TEST_RECIPIENT"), WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
-            Agents = agents, Inboxes = inboxes, Sms = SmsOptions.Read(Get, demo, Get("INFOBIP_API_KEY")),
+            Agents = agents, Inboxes = inboxes, Sms = SmsOptions.Read(Get, demo),
             LeadToken = demo ? "demo-lead-token-local-0000000000" : Get("CRM_LEAD_TOKEN") is { Length: >= 24 } lead ? lead : "" };
     }
 }

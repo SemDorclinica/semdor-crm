@@ -312,6 +312,7 @@ api.MapPost("/conversations/{id}/booking/hold", (string id, BookingHoldRequest i
 api.MapPost("/conversations/{id}/booking/{operation}", (string id, string operation, BookingOperationRequest input, HttpContext ctx, ClinicBooking booking) => booking.Operate(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, operation, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/scheduling/slots", async (string id, SlotRequest input, HttpContext ctx, ClinicScheduling scheduling) =>
     await scheduling.Slots(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/scheduling/cancel", (string id, StaffCancelRequest input, HttpContext ctx, ClinicScheduling scheduling) => scheduling.Cancel(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/scheduling/reschedule", async (string id, RescheduleRequest input, HttpContext ctx, ClinicScheduling scheduling) =>
     await scheduling.Reschedule(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
 api.MapGet("/conversations/{id}/scheduling/{offerId}/draft", async (string id, string offerId, HttpContext ctx, ClinicScheduling scheduling) =>

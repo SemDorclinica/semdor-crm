@@ -23,6 +23,7 @@ public interface IClinicConnector
     Task<ClinicDecisionResult> Decide(ClinicDecision command,CancellationToken ct);
     Task<ClinicSlots> Slots(ClinicSlotQuery input, CancellationToken ct) => Task.FromException<ClinicSlots>(new CrmException(409, "Atualize a integração para consultar vagas."));
     Task<ClinicRescheduleResult> Reschedule(ClinicReschedule input, CancellationToken ct) => Task.FromException<ClinicRescheduleResult>(new CrmException(409, "Atualize a integração para remarcar."));
+    Task<ClinicCancelResult> Cancel(ClinicCancel input, CancellationToken ct) => Task.FromException<ClinicCancelResult>(new CrmException(409, "Atualize a ponte para cancelar pela equipe."));
     Task<RecallSnapshot> Recall(CancellationToken ct)=>Task.FromException<RecallSnapshot>(new CrmException(409,"Atualize a integração para consultar recall."));
     Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a integração para registrar recall."));
 }
@@ -46,8 +47,16 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
         req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",configuration["CRM_CLINIC_KEY"]);
         if(body is not null)req.Content=JsonContent.Create(body);
         using var res=await http.SendAsync(req,ct);
-        if(!res.IsSuccessStatusCode)throw new CrmException((int)res.StatusCode==409?409:502,(int)res.StatusCode==409?"A agenda mudou. A recepção precisa conferir este pedido.":"Não foi possível consultar ou atualizar a agenda da clínica.");
+        if((int)res.StatusCode==409)throw new CrmException(409,await ClinicReason(res,ct)??"A agenda mudou. A recepção precisa conferir este pedido.");
+        if(!res.IsSuccessStatusCode)throw new CrmException(502,"Não foi possível consultar ou atualizar a agenda da clínica.");
         return await res.Content.ReadFromJsonAsync<T>(cancellationToken:ct)??throw new CrmException(502,"Resposta inválida da agenda.");
+    }
+    // A ponte diz POR QUE recusou ("a vaga deixou de estar disponível", "não habilitado"):
+    // trocar a frase dela por uma genérica manda a secretária adivinhar o que fazer.
+    static async Task<string?> ClinicReason(HttpResponseMessage res,CancellationToken ct){
+        try{using var doc=System.Text.Json.JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+            return doc.RootElement.TryGetProperty("error",out var e)&&e.GetString() is {Length:>0 and <=300} m?m:null;}
+        catch(System.Text.Json.JsonException){return null;}
     }
     public Task<RecallSnapshot> Recall(CancellationToken ct)=>Send<RecallSnapshot>("/crm/recall",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
@@ -59,6 +68,7 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<ClinicDecisionResult> Decide(ClinicDecision command,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/decision",command,ct);
     public Task<ClinicSlots> Slots(ClinicSlotQuery input, CancellationToken ct) => Send<ClinicSlots>("/crm/v1/appointments/slots", input, ct);
     public Task<ClinicRescheduleResult> Reschedule(ClinicReschedule input, CancellationToken ct) => Send<ClinicRescheduleResult>("/crm/v1/appointments/reschedule", input, ct);
+    public Task<ClinicCancelResult> Cancel(ClinicCancel input, CancellationToken ct) => Send<ClinicCancelResult>("/crm/v1/appointments/cancel", input, ct);
 }
 
 public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessageSender sender,RichMessaging rich,ILogger<ClinicFlowWorker> logger, OperationPulse? pulse = null, IConfiguration? configuration = null) : BackgroundService
@@ -99,6 +109,8 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
             // This only registers history; it never re-submits a WhatsApp message.
             foreach(var sent in store.Jobs().Where(j=>j.Kind is "recall" or "reminder" && j.State is "accepted" or "delivered" or "seen" or "simulated"))
                 if(sent.Kind=="recall")store.PlanRecallNotice(sent);else store.PlanSentNotice(sent);
+            // Vale nos dois regimes: o lembrete pode ter saído pelo SMS do Clinica.
+            store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow);
             var clinicalDispatch = configuration?["CRM_CLINICAL_DISPATCH_ENABLED"] == "true";
             if (!clinicalDispatch) {
                 store.PlanReminders(DateTimeOffset.UtcNow);

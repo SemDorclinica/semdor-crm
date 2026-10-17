@@ -51,7 +51,7 @@ public sealed record CallbackSummary(DateTimeOffset From, DateTimeOffset To, int
 
 public sealed partial class Store
 {
-    public static readonly string[] CallbackOrigins = ["whatsapp", "sms", "site", "telefone", "campanha", "recall", "indicacao", "manual"];
+    public static readonly string[] CallbackOrigins = ["confirmacao", "whatsapp", "sms", "site", "telefone", "campanha", "recall", "indicacao", "manual"];
     public static readonly string[] CallbackResults = ["answered", "no-answer", "voicemail", "busy", "wrong-number"];
     public static readonly string[] CallbackOutcomes = ["scheduled", "resolved", "no-interest", "unreachable", "wrong-number", "duplicate"];
     public const int CallbackMaxAttempts = 3;
@@ -110,6 +110,51 @@ public sealed partial class Store
             MarketingConsent = consent, Version = 1, UpdatedAt = now };
         item.Audit.Add(new(now, actorName, $"Pedido de retorno criado ({origin})"));
         FlowPut(db, "callback", item.Id, item); return item;
+    }
+
+    // ===== QUEM NÃO RESPONDEU AO LEMBRETE VIRA LIGAÇÃO =====
+    // O lembrete (WhatsApp pelo CRM ou SMS pelo Clinica) pergunta se o paciente vem. Quem
+    // respondeu já está resolvido na agenda; quem NÃO respondeu é exatamente quem a equipe
+    // precisa ligar — e até aqui esse caso só existia como um selo "Não confirmou" na agenda
+    // do balcão, sem dono e sem prazo. Faltando ConfirmationCallHours para o horário, o
+    // silêncio abre um pedido de retorno na fila da recepção (um por horário). Se o paciente
+    // responde antes de alguém ligar, o pedido se fecha sozinho: ligar para quem já
+    // confirmou é trabalho jogado fora e incomoda o paciente.
+    public const int ConfirmationCallHours = 12;
+    sealed record NoReplyMark(int AppointmentId, string Revision, string CallbackId);
+    public int PlanUnansweredConfirmations(DateTimeOffset now) => Write(db =>
+    {
+        var snapshot = FlowRead<ClinicSnapshot>(db, "clinic", "snapshot");
+        if (snapshot is null || now - snapshot.SyncedAt > TimeSpan.FromMinutes(10)) return 0;
+        var opened = 0;
+        foreach (var ap in snapshot.Appointments)
+        {
+            var key = "noreply-" + ap.Id;
+            var mark = FlowRead<NoReplyMark>(db, "callback-mark", key);
+            if (mark is not null)
+            {
+                if (ap.Confirmation == "responded" || ap.Status != "scheduled") CloseAnswered(db, mark.CallbackId, now, ap.Status != "scheduled" ? "o horário saiu da agenda" : "o paciente respondeu ao lembrete");
+                continue;
+            }
+            if (ap.Status != "scheduled" || ap.Confirmation != "notified" || ap.StartsAt <= now || ap.StartsAt > now.AddHours(ConfirmationCallHours)) continue;
+            string phone; try { phone = PhoneOf(ap.Phone); } catch (CrmException) { continue; }
+            var when = TimeZoneInfo.ConvertTime(ap.StartsAt, CallbackZone);
+            var due = NextCallWindow(now); if (due > ap.StartsAt) due = now;
+            var item = OpenCallback(db, "Agenda", phone, ap.Name, $"Não respondeu à confirmação de {when:dd/MM 'às' HH:mm}" + (ap.Professional.Length > 0 ? " (" + ap.Professional + ")" : ""),
+                "confirmacao", "", "Recepção", "any", null, false, now, due);
+            FlowPut(db, "callback-mark", key, new NoReplyMark(ap.Id, ap.Revision, item.Id)); opened++;
+        }
+        return opened;
+    });
+    void CloseAnswered(SqliteConnection db, string id, DateTimeOffset now, string why)
+    {
+        var item = FlowRead<CallbackRequest>(db, "callback", id);
+        // Só fecha o que nasceu SÓ do silêncio e ninguém tocou: pedido somado a outro motivo
+        // ("me liga", formulário) ou já com tentativa é trabalho de uma pessoa, não da agenda.
+        if (item is null || item.State != "open" || item.Origin != "confirmacao" || item.Requests > 1 || item.Attempts.Count > 0) return;
+        item.State = "closed"; item.Outcome = "resolved"; item.OutcomeNote = "Fechado sozinho: " + why + "."; item.ClosedAt = now;
+        item.Version++; item.UpdatedAt = now; item.Audit.Add(new(now, "Agenda", "Pedido fechado: " + why));
+        FlowPut(db, "callback", item.Id, item);
     }
 
     public CallbackRequest CreateCallback(string actor, CallbackInput input) => Write(db =>

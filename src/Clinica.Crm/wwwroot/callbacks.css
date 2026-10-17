@@ -1,4 +1,4 @@
-/* Retornos e captação + canal SMS */
+/* Retornos e recuperação + canal SMS */
 .row-channel.sms{font-size:9px;font-weight:700;letter-spacing:.02em;background:#6d4bd8;color:#fff;border-radius:6px;padding:0 3px;line-height:14px}
 .channel-badge.sms-badge{font-weight:700;font-size:13px}
 .callback-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:16px 0}

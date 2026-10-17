@@ -9,6 +9,8 @@ public sealed record ClinicDecisionResult(string Status, string Description);
 public sealed record ClinicSlotQuery(int AppointmentId, int PatientId, string Revision, string Phone, DateTimeOffset From);
 public sealed record ClinicSlots(string Criterion, DateTimeOffset[] StartsAt);
 public sealed record ClinicReschedule(string CommandId, int AppointmentId, int PatientId, string Revision, string Phone, DateTimeOffset StartsAt, string Actor);
+public sealed record ClinicCancel(string CommandId, int AppointmentId, int PatientId, string Revision, string Phone, string Reason, string Actor);
+public sealed record ClinicCancelResult(int AppointmentId, string Status, string[] Warnings);
 public sealed record ClinicRescheduleResult(int AppointmentId, int PatientId, DateTimeOffset Previous, DateTimeOffset StartsAt, string Revision);
 public sealed record RecallCandidate(string Key, int PatientId, string Name, string Phone, string Kind,
     string Modality, DateOnly Reference, int Days, int? CaseId, string Revision, bool Consent,

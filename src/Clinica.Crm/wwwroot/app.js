@@ -6,7 +6,7 @@ const icon=n=>`<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d=
 document.querySelectorAll('[data-icon]').forEach(e=>e.insertAdjacentHTML('afterbegin',icon(e.dataset.icon)));
 const initials=n=>String(n||'?').split(' • ')[0].trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase(), norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const date=v=>new Date(v).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}), time=v=>new Date(v).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-const pages={callbacks:'Retornos e captação',dispatches:'Envios do Clínico',ai:'IA e treinamento',today:'Meu dia',dashboard:'Painel',inbox:'Atendimentos',contacts:'Contatos',pipeline:'Funil de relacionamento',tasks:'Tarefas',quick:'Respostas rápidas',connections:'Canais',automation:'Automação',reports:'Relatórios',team:'Equipe e permissões',quality:'Auditoria de conversas',clinic:'Agenda e confirmações',recall:'Recall de pacientes',operations:'Operação e consumo',settings:'Configurações'};
+const pages={callbacks:'Retornos e recuperação',dispatches:'Envios do Clínico',ai:'IA e treinamento',today:'Meu dia',dashboard:'Painel',inbox:'Atendimentos',contacts:'Contatos',pipeline:'Funil de relacionamento',tasks:'Tarefas',quick:'Respostas rápidas',connections:'Canais',automation:'Automação',reports:'Relatórios',team:'Equipe e permissões',quality:'Auditoria de conversas',clinic:'Agenda e confirmações',recall:'Recall de pacientes',operations:'Operação e consumo',settings:'Configurações'};
 function smsHint(text){const n=SemDorCallbacks.smsCount(text);return `SMS · ${n.chars} caractere(s) sem acento · ${n.parts} parte(s)${n.parts>3?' · encurte para até 3':n.parts>1?' · cada parte é cobrada':''}`;}
 const statuses={received:'Recebida',sending:'Enviando…',simulated:'Simulada',accepted:'Aceita · entrega pendente',delivered:'Entregue ✓✓',seen:'Lida ✓✓',failed:'Falha no envio',uncertain:'Envio não confirmado'};
 let session,conversations=[],data={contacts:[],tasks:[],quickReplies:[]},current=null,filter='all',page='inbox',taskFilter='pending',compose='reply',busy=false,refreshPromise=null,dragId=null,uiVersion=null,editContact,editTask,editQuick,editRule;
@@ -749,11 +749,12 @@ on('refreshClinicalDispatches','click',renderClinicalDispatches);on('clinicalDis
 // Human-operated workflow; these endpoints are never exposed as model tools.
 let schedulingContext = null, schedulingOffer = null;
 document.body.insertAdjacentHTML('beforeend', `<dialog id="schedulingDialog" class="ai-knowledge-dialog" aria-labelledby="schedulingTitle">
-<div class="dialog-heading"><h2 id="schedulingTitle">Remarcar pela clínica</h2><button type="button" data-dismiss="schedulingDialog" aria-label="Fechar remarcação">×</button></div>
+<div class="dialog-heading"><h2 id="schedulingTitle">Remarcar ou cancelar na clínica</h2><button type="button" data-dismiss="schedulingDialog" aria-label="Fechar remarcação">×</button></div>
 <p id="schedulingPatient"></p><p class="muted">Confirme o paciente e o horário combinado. Profissional, sala e modalidade serão preservados. A mensagem ao paciente será preparada para revisão.</p>
 <p id="schedulingStatus" role="status"></p><div id="schedulingHistory"></div>
 <form id="schedulingSearch"><label>Buscar a partir de (horário de Brasília)<input id="schedulingFrom" type="datetime-local" required></label><button type="submit">Consultar vagas</button></form>
 <form id="schedulingConfirm" hidden><p id="schedulingCriterion"></p><label>Novo horário<select id="schedulingSlot" required></select></label><label><input id="schedulingPatientConfirmed" type="checkbox" required> Confirmei o paciente e combinei este horário.</label><button class="primary" type="submit">Confirmar remarcação na clínica</button></form>
+<details id="schedulingCancelBox"><summary>Cancelar este horário</summary><form id="schedulingCancel"><p class="muted">Cancela na agenda da clínica, com o mesmo efeito do balcão (as guias abertas são suspensas). Nenhuma mensagem é enviada ao paciente.</p><label>Motivo<input id="schedulingCancelReason" maxlength="300" required placeholder="Ex.: paciente avisou que não pode vir"></label><label><input id="schedulingCancelConfirmed" type="checkbox" required> Falei com o paciente e ele pediu o cancelamento.</label><button class="danger" type="submit">Cancelar o horário na clínica</button></form></details>
 <p class="muted">Vagas podem mudar. A clínica confere novamente ao confirmar. Se a conexão cair, retome o mesmo pedido abaixo para verificar o resultado.</p></dialog>`);
 
 function schedulingValid() { return schedulingContext && current?.id === schedulingContext.conversationId && own(current) && !current.closed; }
@@ -761,7 +762,7 @@ async function schedulingHistory() {
  const context = schedulingContext;
  const result = await api('conversations/'+context.conversationId+'/scheduling');
  if(schedulingContext!==context)return;
- $('schedulingSearch').hidden=!result.enabled;
+ $('schedulingSearch').hidden=!result.enabled;$('schedulingCancelBox').hidden=!result.enabled;
  $('schedulingStatus').textContent=result.enabled?'Consulta de vagas disponível.':'Remarcação integrada ainda não habilitada nesta instalação. O teste do Luna funciona separadamente.';
  const items=result.items.filter(i=>i.appointmentId===context.appointment.id&&i.state!=='ready');
  html('schedulingHistory',items.map(i=>`<article class="patient-context-card"><strong>${i.state==='completed'?'Remarcação confirmada na clínica':i.state==='conflict'?'Pedido recusado — consulte novas vagas':'Resultado pendente — retome este pedido'}</strong><p>${i.result?esc(clinicTime(i.result.startsAt)):esc(clinicTime(i.selected))}</p>${i.result?`<p class="muted">Nenhuma mensagem enviada automaticamente.</p><button data-scheduling-draft="${esc(i.id)}">Preparar mensagem ao paciente</button>`:i.state!=='conflict'?`<button data-scheduling-retry="${esc(i.id)}">Conferir resultado do pedido</button>`:''}</article>`).join(''));
@@ -773,6 +774,7 @@ async function openScheduling(appointment) {
  $('schedulingPatient').textContent=appointment.name+' · paciente #'+appointment.patientId+' · consulta #'+appointment.id+' · '+clinicTime(appointment.startsAt);
  $('schedulingFrom').value=new Date(Date.now()+86400000-3*3600000).toISOString().slice(0,11)+'09:00';
  $('schedulingConfirm').hidden=true;$('schedulingPatientConfirmed').checked=false;
+ $('schedulingCancelReason').value='';$('schedulingCancelConfirmed').checked=false;$('schedulingCancelBox').open=false;
  if($('patientContextDialog').open)$('patientContextDialog').close();
  $('schedulingDialog').showModal();await schedulingHistory();
 }
@@ -799,6 +801,15 @@ async function sendReschedule(offerId,startsAt,patientConfirmed) {
   if(schedulingContext===context){$('schedulingConfirm').hidden=true;toast('Remarcação registrada na clínica. Prepare e revise a mensagem ao paciente.');}
  } finally {if(schedulingContext===context){await schedulingHistory();await refresh();}}
 }
+submit('schedulingCancel',async()=>{
+ if(!schedulingValid())throw Error('O atendimento mudou. Abra novamente o horário.');
+ const context=schedulingContext;
+ const r=await api('conversations/'+context.conversationId+'/scheduling/cancel',{appointmentId:context.appointment.id,patientId:context.appointment.patientId,reason:$('schedulingCancelReason').value,patientConfirmed:$('schedulingCancelConfirmed').checked});
+ if(schedulingContext!==context)return;
+ $('schedulingDialog').close();
+ toast('Horário cancelado na clínica.'+(r.warnings?.length?' Atenção: '+r.warnings.join(' '):''));
+ await refresh();
+});
 submit('schedulingConfirm',async()=>{if(schedulingOffer)await sendReschedule(schedulingOffer.id,$('schedulingSlot').value,$('schedulingPatientConfirmed').checked);});
 $('schedulingHistory').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!schedulingValid())return;

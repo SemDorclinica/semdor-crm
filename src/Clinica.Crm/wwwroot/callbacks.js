@@ -1,5 +1,5 @@
 'use strict';
-// Retornos e captação: pedidos de ligação (WhatsApp, SMS, site, telefone, campanha) e as
+// Retornos e recuperação: pedidos de ligação (WhatsApp, SMS, site, telefone, campanha) e as
 // ações de canal na conversa (continuar por SMS ou WhatsApp, pedir retorno). As funções
 // puras ficam exportadas para os testes em node; mount() liga a página ao app.
 (function (root, factory) {
@@ -22,7 +22,7 @@
     if (!/^\d+$/.test(p)) return false;
     return p.startsWith('55') ? p.length === 13 && p[4] === '9' && p[2] !== '0' : p.length >= 10 && p.length <= 15;
   }
-  const origins = { whatsapp: 'WhatsApp', sms: 'SMS', site: 'Site / formulário', telefone: 'Telefone', campanha: 'Campanha', recall: 'Recall', indicacao: 'Indicação', manual: 'Cadastro manual', total: 'Total' };
+  const origins = { confirmacao: 'Sem resposta à confirmação', whatsapp: 'WhatsApp', sms: 'SMS', site: 'Site / formulário', telefone: 'Telefone', campanha: 'Campanha', recall: 'Recall', indicacao: 'Indicação', manual: 'Cadastro manual', total: 'Total' };
   const results = { answered: 'Atendeu', 'no-answer': 'Não atendeu', voicemail: 'Caixa postal', busy: 'Ocupado', 'wrong-number': 'Número errado' };
   const outcomes = { scheduled: 'Agendou', resolved: 'Resolvido sem agendar', 'no-interest': 'Sem interesse', unreachable: 'Sem contato', 'wrong-number': 'Número errado', duplicate: 'Duplicado' };
   const preferred = { any: 'Qualquer horário', morning: 'Manhã', afternoon: 'Tarde' };
@@ -49,7 +49,7 @@
     const count = (conversations || []).filter(c => c.channel === 'sms').length;
     return `<article class="connection-card"><span class="channel-badge sms-badge">SMS</span><h2>SMS</h2><p>${sms.enabled
       ? 'Responder, convidar de volta e retornar pedidos por mensagem de texto. Sem janela de 24 horas, somente texto, para celulares.'
-      : 'Configure o provedor (Infobip, Zenvia, Twilio ou API própria) para responder e convidar pacientes por SMS.'}</p><span class="pill ${sms.enabled ? 'green' : 'amber'}">${sms.enabled ? esc('Configurado · ' + sms.provider) : 'Não configurado'}</span><div class="number-item">Conversas por SMS<small>${count ? count + ' atendimento(s)' : 'Aguardando a primeira mensagem'}</small></div></article>`;
+      : 'Configure o provedor (Zenvia, Twilio ou API própria — o mesmo do lembrete do Clinica) para responder e convidar pacientes por SMS.'}</p><span class="pill ${sms.enabled ? 'green' : 'amber'}">${sms.enabled ? esc('Configurado · ' + sms.provider) : 'Não configurado'}</span><div class="number-item">Conversas por SMS<small>${count ? count + ' atendimento(s)' : 'Aguardando a primeira mensagem'}</small></div></article>`;
   }
   function mount(ctx) {
     const { $, esc, html, api, run, toast, agent, date } = ctx;
@@ -167,7 +167,7 @@
       $('askCallback').addEventListener('click', () => run(async () => {
         const c = ctx.current(); if (!c) return;
         await api('callbacks', { name: c.name, phone: c.contact, reason: 'Retorno combinado na conversa', origin: c.channel === 'sms' ? 'sms' : 'whatsapp', campaign: null, queue: c.queue, preferred: 'any', dueAt: null, conversationId: c.id });
-        loaded = 0; toast('Ligação de retorno agendada em Retornos e captação.');
+        loaded = 0; toast('Ligação de retorno agendada em Retornos e recuperação.');
       }));
       $('continueSms').addEventListener('click', () => run(async () => { const c = ctx.current(); if (c) await startConversation({ phone: c.contact, name: c.name }, 'sms'); }));
       $('continueWhatsapp').addEventListener('click', () => run(async () => { const c = ctx.current(); if (c) await startConversation({ phone: c.contact, name: c.name }, ctx.session().inboxes[0].sender); }));

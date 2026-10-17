@@ -1,7 +1,10 @@
-# SMS, retornos e captação no CRM (out/2026)
+# SMS, confirmações, retornos e recuperação no CRM (out/2026)
 
-Pedido da cliente: um canal profissional para **reter, buscar, ganhar e retornar (callback)**
-pacientes, juntando o WhatsApp do CRM com o canal de SMS que entrou no sistema Clinica.
+Pedido da cliente: o CRM é a **mesa de trabalho das secretárias**. Delas saem envio, marcação,
+remarcação, cancelamento e consulta da agenda, sem trocar para o sistema Clinica. O SMS serve
+para o paciente dizer se vem ou não. Quem não responde, a equipe liga. Os pedidos de retorno e
+os leads existem para **recuperar o paciente para a clínica**. **Nada de marketing**: o pedido
+é "coisas simples, mas funcionais".
 
 Este documento descreve o que foi entregue no código, como ligar e o que ainda depende de
 homologação. Não declara implantação em produção.
@@ -13,21 +16,21 @@ homologação. Não declara implantação em produção.
 | Canal SMS na caixa de entrada | `Sms.cs` (`SmsChannel`, `SmsSender`, `ChannelSender`) | SMS vira uma conversa como qualquer outra: fila, responsável, transferência, notas, conclusão e auditoria. Remetente reservado `sms`. |
 | Envio por canal | `ChannelSender : IMessageSender` | Respostas, menus, avisos, recall e envios do Clínico escolhem o fio pelo canal da conversa. Nenhum fluxo antigo mudou de assinatura. |
 | Texto sem acento | `SmsChannel.ToGsm`, `Segments`, `Prepare` | O que sai (e fica gravado) é GSM-7: 160 caracteres por parte. Até 3 partes. A mesma regra de `Clinica.Domain.TextoSms`. |
-| Provedores | `SmsOptions` / `SmsSender.Build` | **Infobip** (a mesma conta do WhatsApp), Zenvia, Twilio e API própria (JSON). |
-| Respostas e entrega | `POST /webhooks/sms/incoming` e `/webhooks/sms/reports` | Infobip, Zenvia, Twilio (formulário) e formato genérico. Mesma autenticação Basic dos webhooks do WhatsApp. |
+| Provedores | `SmsOptions` / `SmsSender.Build` | Zenvia, Twilio e API própria (JSON), os mesmos do lembrete do Clinica. **A Infobip não é usada para SMS.** |
+| Respostas e entrega | `POST /webhooks/sms/incoming` e `/webhooks/sms/reports` | Zenvia, Twilio (formulário) e formato genérico. Mesma autenticação Basic dos webhooks do WhatsApp. |
 | PARAR único | `ApplyRecallResponse` | PARAR/SAIR/STOP por WhatsApp **ou** SMS suspende marketing e convites de retorno do número nos dois canais. |
-| Pedidos de retorno | `Callbacks.cs`, página **Retornos e captação** | Quem pede para a clínica ligar: prazo, responsável, tentativas, resultado e conferência na agenda. |
+| Pedidos de retorno | `Callbacks.cs`, página **Retornos e recuperação** | Quem pede para a clínica ligar: prazo, responsável, tentativas, resultado e conferência na agenda. |
 | "Me liga" automático | `Store.RequestsCallback` | "LIGAR", "me liga", "pode me ligar?", "retorno"… em qualquer canal abre o pedido e avisa o paciente uma vez. |
-| Captação (site/anúncio) | `POST /webhooks/leads` (`X-CRM-Lead-Token`) | Formulário do site cria contato (origem, campanha, etiqueta `lead`) e pedido de retorno. Nada é enviado ao paciente. |
+| Leads (site, telefone, indicação) | `POST /webhooks/leads` (`X-CRM-Lead-Token`) | Formulário do site cria contato (origem, campanha, etiqueta `lead`) e pedido de retorno. Nada é enviado ao paciente. |
 | Recall por SMS | `RecallConfig.Channel` = `whatsapp`, `sms` ou `whatsapp-sms` | Convite de retorno por SMS, ou WhatsApp com SMS quando o modelo não existe ou a entrega falha. |
 | Envios do Clínico por SMS | `ClinicDispatch.Channel = "sms"` | Texto sem PDF; mesmo opt-out e mesma fila. |
+| **Sem resposta → ligar** | `Store.PlanUnansweredConfirmations` | Lembrete enviado (WhatsApp do CRM ou SMS do Clinica) e sem resposta a 12 h do horário abre um pedido de retorno "Não respondeu à confirmação", com prazo na próxima janela útil. Um pedido por horário. Se o paciente responder antes da ligação, ele se fecha sozinho. |
+| **Agenda, marcar e cancelar na conversa** | `ClinicBooking`, `ClinicScheduling`, ponte do Clinica | A secretária consulta a agenda e marca (reserva de 5 min, depois confirmar com o paciente). Também remarca e **cancela com motivo**, tudo pela ponte do Clinica. Ver `agenda-na-conversa.md`. |
 | Indicadores | `GET /api/callbacks/summary` | Por origem e por campanha: pedidos, contato feito, agendaram, horário na agenda, conversão e tempo até a 1ª ligação. |
 
 ## 2. Como liga
 
 1. **Provedor de SMS** (variáveis do ambiente ou do arquivo de credenciais do CRM):
-   - Infobip (recomendado — mesma conta e mesma fatura do WhatsApp): `CRM_SMS_PROVIDER=infobip`,
-     `CRM_SMS_FROM=<remetente liberado>`; a chave é a `INFOBIP_API_KEY` (ou `CRM_SMS_TOKEN`).
    - Zenvia: `CRM_SMS_PROVIDER=zenvia`, `CRM_SMS_TOKEN`, `CRM_SMS_FROM`.
    - Twilio: `CRM_SMS_PROVIDER=twilio`, `CRM_SMS_ACCOUNT`, `CRM_SMS_TOKEN`, `CRM_SMS_FROM`.
    - API própria: `CRM_SMS_PROVIDER=generic`, `CRM_SMS_ENDPOINT` (HTTPS), `CRM_SMS_TOKEN`,
@@ -58,15 +61,27 @@ Sem `CRM_SMS_PROVIDER` o canal fica desligado e tudo funciona como antes.
 
 | Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX |
 |---|---|---|---|
-| Só o provedor do Clinica (Zenvia etc.) | — | dois conjuntos de credenciais | duas faturas, dois remetentes |
-| **Infobip como padrão, os outros como alternativa** (escolhida) | o paciente reconhece o remetente | relatórios de entrega no mesmo formato do WhatsApp | uma conta, um contrato. O Clinica também passou a aceitar a Infobip no lembrete de 24h |
+| Infobip para SMS (proposta anterior) | — | — | **recusada pela direção**: a clínica não vai usá-la |
+| Um provedor para o CRM e outro para o lembrete do Clinica | o paciente recebe SMS de dois remetentes | duas credenciais | duas faturas |
+| **O MESMO provedor do lembrete do Clinica (Zenvia, Twilio ou API própria)** (escolhida) | um remetente que o paciente reconhece | os dois sistemas aceitam os mesmos três | um contrato |
+
+### 3.2-A Quem não responde à confirmação
+
+| Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX |
+|---|---|---|---|
+| Só o selo "Não confirmou" na agenda (como era) | a secretária precisa lembrar de olhar e ligar | nada novo | o horário vazio aparece na hora, sem tempo de remanejar |
+| Mandar um segundo SMS automático | nenhum trabalho | um envio a mais | paga duas vezes e insiste com quem já ignorou o primeiro |
+| **Pedido de retorno a 12 h do horário, fechado sozinho se o paciente responder** (escolhida) | aparece na fila de ligações com prazo, sem ninguém precisar lembrar | uma função sobre o snapshot que já existe, com teste | a vaga é salva ou remanejada a tempo, sem custo de SMS |
+
+O pedido só se fecha sozinho quando nasceu **só** do silêncio e ninguém o tocou. Se ele foi
+somado a um "me liga" ou já tem tentativa, ele é trabalho de uma pessoa e continua aberto.
 
 ### 3.3 "Me liga" vira pedido de retorno, não tarefa genérica
 
 | Opção | 🧑‍💻 UX | 🛠️ DX | 🤝 CX |
 |---|---|---|---|
 | Criar `CrmTask` | some entre as outras tarefas | nada novo | não mede conversão |
-| **Entidade própria com tentativas, prazo e resultado** (escolhida) | fila "Retornos e captação", atrasados primeiro, botão Ligar (`tel:`) | `CallbackRequest` no `workspace`, versão otimista | conversão por origem/campanha e conferência na agenda da clínica |
+| **Entidade própria com tentativas, prazo e resultado** (escolhida) | fila "Retornos e recuperação", atrasados primeiro, botão Ligar (`tel:`) | `CallbackRequest` no `workspace`, versão otimista | conversão por origem/campanha e conferência na agenda da clínica |
 
 Regras: um pedido aberto por telefone (pedir de novo soma, não duplica — e não paga outro SMS de
 aviso); ligação sem resposta reagenda para a próxima janela útil (mínimo 2 h, só dias úteis 8h–18h,
@@ -100,6 +115,9 @@ que o sistema não sabe.
   agenda. A cópia desta pasta é histórica, só para regressão.
 - O **registro do recall** volta ao Clinica com o canal (`RecallNotice.Channel = "sms"`) e a
   ponte o grava como `CanalContato.Sms`.
+- **Marcar, consultar e cancelar pela equipe** usam as rotas `/crm/v1/booking/*` e
+  `/crm/v1/appointments/cancel` da ponte. Marcar liga com `CRM_BOOKING_ENABLED=true`. Remarcar e
+  cancelar ligam com `CRM_SCHEDULING_ENABLED=true`, nas duas pontas.
 - **CANCELAR e REMARCAR** respondidos no WhatsApp chegam à agenda como "Não vem — remarcar"
   (o mesmo selo da resposta pelo link do SMS); o horário só é cancelado sozinho com
   `CRM_CANCEL_ENABLED=true` na ponte. O paciente recebe a frase do que a clínica de fato fez:
@@ -111,9 +129,9 @@ que o sistema não sabe.
 ## 5. O que fica para depois
 
 - Status de entrega de Zenvia e Twilio (eles devolvem o próprio identificador; hoje registramos
-  "aceito"). Infobip e API genérica atualizam entrega.
+  "aceito"). A API genérica atualiza entrega.
 - Discador/telefonia integrada (a ligação sai pelo `tel:` do aparelho).
-- Campanhas segmentadas de promoção pelo CRM: a campanha com consentimento já existe no Clinica.
+- Marketing ou campanha promocional: **fora do escopo do CRM, por decisão da direção**.
 
 ## 6. Validação
 
@@ -124,11 +142,17 @@ transporte falso; nenhum envio real.
 
 ## 7. UX · DX · CX
 
-- 🧑‍💻 **UX** — a recepção trabalha numa caixa só; o selo diz o canal; o contador mostra as
-  partes do SMS antes de enviar; "Retornos e captação" põe os atrasados primeiro com um botão de
-  ligar, e "Continuar por SMS/WhatsApp" fica no painel do contato.
-- 🛠️ **DX** — um roteador de envio, um módulo para SMS e um para retornos; regras puras
-  testadas nos dois lados (C# e JS); nenhum fluxo antigo mudou de contrato.
-- 🤝 **CX** — custo por parte visível e contido (sem acento, até 3 partes, aviso único);
-  um fornecedor possível para tudo (Infobip); conversão por origem e campanha para decidir onde
-  investir; nada é enviado sem configuração, e o paciente sai de tudo com um PARAR.
+- 🧑‍💻 **UX**:
+  - A secretária trabalha numa tela só. Da conversa ela consulta a agenda, marca, remarca e
+    cancela, sem abrir o Clinica.
+  - Quem não respondeu à confirmação chega à fila de ligações sozinho.
+  - O selo diz o canal da conversa, e o contador mostra as partes do SMS antes de enviar.
+- 🛠️ **DX**:
+  - Um roteador de envio, um módulo de SMS e um de retornos.
+  - As regras de agenda continuam no Clinica, atrás da ponte, testadas lá.
+  - Nenhum fluxo antigo mudou de contrato.
+- 🤝 **CX**:
+  - O custo por parte do SMS é visível e contido (sem acento, até 3 partes, aviso único).
+  - Um provedor de SMS para os dois sistemas.
+  - Uma ligação a tempo salva a vaga que ficaria vazia.
+  - Nada é enviado sem configuração, e o paciente sai de tudo com um PARAR.

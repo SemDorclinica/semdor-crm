@@ -63,9 +63,22 @@ public sealed class ClinicSchedulingTests : IDisposable
         await Assert.ThrowsAsync<CrmException>(() => scheduling.Draft(id, "ana", offer.Id, default));
         Assert.Single(store.Get(id).Messages);
     }
+    [Fact] public async Task StaffCancelNeedsReasonAndPatientAndRepeatsTheSameCommand() {
+        await Assert.ThrowsAsync<CrmException>(() => scheduling.Cancel(id, "ana", new(10, 20, " ", true), default));
+        await Assert.ThrowsAsync<CrmException>(() => scheduling.Cancel(id, "ana", new(10, 20, "Paciente pediu", false), default));
+        await Assert.ThrowsAsync<CrmException>(() => scheduling.Cancel(id, "bia", new(10, 20, "Paciente pediu", true), default));
+        Assert.Empty(connector.Cancels);
+        Assert.Equal("cancelled", (await scheduling.Cancel(id, "ana", new(10, 20, "Paciente pediu", true), default)).Status);
+        await scheduling.Cancel(id, "ana", new(10, 20, "Paciente pediu", true), default);
+        Assert.Single(connector.Cancels.Select(c => c.CommandId).Distinct());
+        Assert.Equal("Paciente pediu", connector.Cancels[0].Reason);
+        Assert.Single(store.Get(id).Messages);
+        Assert.Contains(store.Get(id).Audit, a => a.Action.Contains("Cancelou na clínica o horário #10"));
+    }
     sealed class Connector : IClinicConnector {
         public bool Configured => true;
-        public int Calls; public bool Fail; public List<ClinicReschedule> Commands = [];
+        public int Calls; public bool Fail; public List<ClinicReschedule> Commands = []; public List<ClinicCancel> Cancels = [];
+        public Task<ClinicCancelResult> Cancel(ClinicCancel input, CancellationToken ct) { Cancels.Add(input); return Task.FromResult(new ClinicCancelResult(input.AppointmentId, "cancelled", [])); }
         readonly ClinicAppointment appointment = new(10, 20, "Pessoa fictícia", "5511999990001", DateTimeOffset.UtcNow.AddDays(3), "", "", "Profissional", "scheduled", new string('A',64), "pending");
         public Task<ClinicSnapshot> Snapshot(CancellationToken ct) => Task.FromResult(new ClinicSnapshot(DateTimeOffset.UtcNow, [], [appointment]));
         public Task<ClinicSlots> Slots(ClinicSlotQuery input, CancellationToken ct) => Task.FromResult(new ClinicSlots("Vagas de teste", [DateTimeOffset.UtcNow.AddDays(2)]));
