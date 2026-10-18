@@ -73,7 +73,7 @@ public sealed class WorkspaceStore(Settings settings)
     {
         using var cmd=db.CreateCommand();cmd.CommandText="SELECT data FROM workspace WHERE kind='team'";
         var saved=new List<TeamProfile>();using(var rows=cmd.ExecuteReader())while(rows.Read())saved.Add(JsonSerializer.Deserialize<TeamProfile>(rows.GetString(0))!);
-        return settings.Agents.Select((a, i) => saved.FirstOrDefault(t => t.Id == a.Id) ?? new TeamProfile { Id = a.Id, Role = i == 0 ? "admin" : "attendant" }).ToList();
+        return settings.Agents.Select((a, i) => saved.FirstOrDefault(t => t.Id == a.Id) ?? new TeamProfile { Id = a.Id, Role = (settings.ClinicLogin ? a.Admin : i == 0) ? "admin" : "attendant" }).ToList();
     }
     public bool Manager(string actor) => Team().Any(t => t.Id == actor && t.Role is "admin" or "supervisor");
     public void RequireManager(string actor)

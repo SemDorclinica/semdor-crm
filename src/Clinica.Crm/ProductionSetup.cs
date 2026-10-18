@@ -13,7 +13,10 @@ public static class ProductionSetup {
         var keys = PrivateDirectory(config, "CRM_KEYS_DIR", env.ContentRootPath);
         if (Contains(data, keys) || Contains(keys, data)) throw new InvalidOperationException("Separe os diretórios persistentes de dados e chaves.");
         var agents = config["CRM_AGENTS_FILE"];
-        if (string.IsNullOrWhiteSpace(agents) || !Path.IsPathFullyQualified(agents) || Contains(env.ContentRootPath, Path.GetFullPath(agents)))
+        // Com o login do sistema não há arquivo de contas; se houver um, ele continua tendo de
+        // morar fora da aplicação.
+        if (config["CRM_CLINIC_LOGIN"] == "true" && string.IsNullOrWhiteSpace(agents)) { }
+        else if (string.IsNullOrWhiteSpace(agents) || !Path.IsPathFullyQualified(agents) || Contains(env.ContentRootPath, Path.GetFullPath(agents)))
             throw new InvalidOperationException("CRM_AGENTS_FILE deve ficar em configuração privada externa à aplicação.");
         var ui = HttpsOrigin(config["CRM_UI_URL"]); var media = HttpsOrigin(config["CRM_PUBLIC_URL"]);
         var hosts = (config["AllowedHosts"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
