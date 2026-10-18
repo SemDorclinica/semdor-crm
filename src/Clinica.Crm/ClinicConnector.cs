@@ -30,6 +30,8 @@ public interface IClinicConnector
     // O acesso ao CRM é o do sistema (CRM_CLINIC_LOGIN=true): a equipe e a senha vêm da ponte.
     Task<ClinicTeamMember[]> Team(CancellationToken ct)=>Task.FromException<ClinicTeamMember[]>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
     Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
+    // Quem é o paciente da conversa (out/2026): fichas candidatas pelo telefone e pelo nome/documento.
+    Task<ClinicPatientCard[]> Patients(ClinicPatientLookup input,CancellationToken ct)=>Task.FromException<ClinicPatientCard[]>(new CrmException(409,"Atualize a ponte do Clinica para identificar o paciente."));
 }
 
 /// <summary>A resposta da ponte à senha: o membro quando entrou; senão a frase e o código (401/403).</summary>
@@ -37,6 +39,7 @@ public sealed record ClinicLoginResult(ClinicTeamMember? Member, string? Error, 
 public sealed class ClinicConnector(IConfiguration configuration,HttpClient http) : IClinicConnector
 {
     public Task<BookingCatalog> BookingCatalog(BookingCatalogQuery input, CancellationToken ct) => Send<BookingCatalog>("/crm/v1/booking/catalog", input, ct);
+    public Task<ClinicPatientCard[]> Patients(ClinicPatientLookup input, CancellationToken ct) => Send<ClinicPatientCard[]>("/crm/v1/patients/lookup", input, ct);
     public Task<BookingCalendar> BookingCalendar(BookingCalendarQuery input, CancellationToken ct) => Send<BookingCalendar>("/crm/v1/booking/calendar", input, ct);
     public Task<BookingSlots> BookingSlots(BookingQuery input, CancellationToken ct) => Send<BookingSlots>("/crm/v1/booking/slots", input, ct);
     public Task<BookingReservation> BookingHold(BookingHold input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/hold", input, ct);

@@ -189,7 +189,10 @@ public sealed class PatientSelectionTests : IDisposable
         }
         await writes;
     }
-    public void Dispose(){factory.Dispose();SqliteConnection.ClearAllPools();if(Directory.Exists(dir))Directory.Delete(dir,true);}
+    // O host do teste solta o crm.db.lock um instante DEPOIS do Dispose no runner Windows; apagar
+    // a pasta na hora falhava o teste por limpeza, não pelo que ele confere. Tenta por até ~2 s.
+    public void Dispose(){factory.Dispose();SqliteConnection.ClearAllPools();
+        for(var i=0;Directory.Exists(dir);i++){try{Directory.Delete(dir,true);}catch(IOException) when(i<20){Thread.Sleep(100);}}}
     sealed class Loopback : IStartupFilter {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app => {
             app.Use((context,following)=>{context.Connection.RemoteIpAddress=IPAddress.Loopback;return following();});next(app);

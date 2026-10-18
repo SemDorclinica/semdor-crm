@@ -23,7 +23,8 @@
   const footer=create('div','flow-editor-footer');footer.append($('flowSaveStatus'),form.querySelector(':scope > .dialog-actions'));form.append(footer);
   const reminders=form.querySelector('.flow-reminders'),hours=$('receptionHoursForm');
   let active='visual',selected=undefined,nextId=0;
-  function mode(value){active=value;steps.hidden=value!=='visual';reminders.hidden=value!=='reminders';hours.classList.toggle('flow-hours-inactive',value!=='hours');form.classList.toggle('flow-form-inactive',value==='hours');tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.flowtab===value)));}
+  // Sem WhatsApp (out/2026) não há menu nem lembrete do CRM: só o expediente da recepção vale.
+  function mode(value){if(document.body.classList.contains('whatsapp-off'))value='hours';active=value;steps.hidden=value!=='visual';reminders.hidden=value!=='reminders';hours.classList.toggle('flow-hours-inactive',value!=='hours');form.classList.toggle('flow-form-inactive',value==='hours');tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.flowtab===value)));}
   tabs.addEventListener('click',e=>{const b=e.target.closest('[data-flowtab]');if(b)mode(b.dataset.flowtab);});
   function rows(){return [...steps.querySelectorAll('.flow-option')];}
   function select(row){selected=row;for(const item of rows()){const open=item===selected;item.querySelector('.flow-option-fields').hidden=!open;item.querySelector('.flow-option-toggle').setAttribute('aria-expanded',String(open));item.classList.toggle('is-editing',open);}}

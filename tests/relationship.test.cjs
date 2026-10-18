@@ -35,5 +35,5 @@ test('contagem: quem ninguém ligou é quem não tem pedido na fila nem horário
 test('na fila de ligação vence o horário marcado e diz quem está com o pedido', () => {
   assert.equal(R.status(row('absent', 20, { callbackId: 'x', callbackAgent: 'Ana', callbackAttempts: 2 })).text, 'Na fila de ligação · Ana · 2 tentativa(s)');
   assert.equal(R.status(row('absent', 20, { entry: { nextAppointment: 'x' } })).text, 'Horário marcado');
-  assert.equal(R.status(row('absent', 20)).text, 'Ninguém ligou ainda');
+  assert.equal(R.status(row('absent', 20)).text, 'Ainda sem contato');
 });

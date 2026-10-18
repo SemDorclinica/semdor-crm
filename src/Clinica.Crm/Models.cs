@@ -46,6 +46,9 @@ public sealed class Conversation
     public string SpecialtyCode { get; set; } = "";
     public string ServiceGroup { get; set; } = "";
     public string ReceptionTopic { get; set; } = "";
+    // A ficha do Clinica que a recepção conferiu para esta conversa (out/2026). Nulo = não conferida.
+    public int? PatientId { get; set; }
+    public string PatientName { get; set; } = "";
     public List<ServiceResolution> Resolutions { get; set; } = [];
     public PendingMenu? Menu { get; set; }
     public string AttendanceMode { get; set; } = "assisted";

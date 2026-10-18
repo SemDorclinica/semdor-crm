@@ -27,7 +27,7 @@
     for (const r of rows || []) {
       c[r.entry.list] = (c[r.entry.list] || 0) + 1;
       if (r.entry.list === 'absent') { const b = bucketOf(r.entry.days); if (b) c[b]++; }
-      if (!r.callbackId && !r.entry.nextAppointment) c.waiting++;
+      if (!r.callbackId && !r.conversationId && !r.entry.nextAppointment) c.waiting++;
     }
     return c;
   }
@@ -35,7 +35,8 @@
   function status(r) {
     if (r.callbackId) return { tone: 'blue', text: 'Na fila de ligação' + (r.callbackAgent ? ' · ' + r.callbackAgent : '') + (r.callbackAttempts ? ` · ${r.callbackAttempts} tentativa(s)` : '') };
     if (r.entry.nextAppointment) return { tone: 'green', text: 'Horário marcado' };
-    return { tone: 'amber', text: 'Ninguém ligou ainda' };
+    if (r.conversationId) return { tone: 'blue', text: 'Conversa iniciada' };
+    return { tone: 'amber', text: 'Ainda sem contato' };
   }
   function daysLabel(e) {
     if (e.list === 'renew') return e.days < 0 ? `Venceu há ${-e.days} dia(s)` : e.days === 0 ? 'Vence hoje' : `Vence em ${e.days} dia(s)`;
@@ -60,9 +61,9 @@
           <p>${esc(e.detail)}</p><small class="callback-situation">${esc(e.situation)}${e.sessions ? ' · ' + e.sessions + ' sessão(ões) na clínica' : ''}</small>
         </div>
         <div class="callback-actions">
-          ${e.phone ? `<a class="button" href="tel:+${esc(e.phone)}">Ligar</a>` : ''}
-          ${r.callbackId ? '<button type="button" data-relaction="queue">Ver na fila</button>' : e.phone ? '<button type="button" data-relaction="call">Pôr na fila de ligação</button>' : ''}
-          ${r.conversationId ? '<button type="button" class="text-button" data-relaction="conversation">Abrir conversa</button>' : ''}
+          ${/* out/2026: a clínica não usa telefonia pelo CRM — a ação é ESCREVER ao paciente, e ela
+             leva direto à conversa (abre a que existe ou começa uma por SMS). */''}
+          ${e.phone && !e.block ? '<button type="button" class="primary" data-relaction="message">Enviar mensagem</button>' : ''}
         </div></article>`;
     }
     function draw() {
@@ -70,7 +71,7 @@
       document.querySelectorAll('[data-reltab]').forEach(b => { b.classList.toggle('selected', b.dataset.reltab === tab); b.querySelector('small').textContent = data ? String(c[b.dataset.reltab] || 0) : ''; });
       $('relBuckets').hidden = tab !== 'absent';
       document.querySelectorAll('[data-relbucket]').forEach(b => { b.classList.toggle('selected', b.dataset.relbucket === bucket); b.querySelector('small').textContent = data ? String(b.dataset.relbucket === 'all' ? c.absent : c[b.dataset.relbucket]) : ''; });
-      html('relMetrics', [[c.absent, 'Sem vir há 15+ dias', 'E sem horário marcado'], [c['new-bsv'], 'Novos no BSV', 'Indicados ou começaram há até 30 dias'], [c.renew, 'Consultas a renovar', 'Vencidas ou vencendo'], [c.waiting, 'Ninguém ligou ainda', 'Sem pedido na fila e sem horário']]
+      html('relMetrics', [[c.absent, 'Sem vir há 15+ dias', 'E sem horário marcado'], [c['new-bsv'], 'Novos no BSV', 'Indicados ou começaram há até 30 dias'], [c.renew, 'Consultas a renovar', 'Vencidas ou vencendo'], [c.waiting, 'Ainda sem contato', 'Sem conversa e sem horário']]
         .map(([v, t, s]) => `<article class="metric"><div class="metric-top">${esc(t)}</div><strong>${data ? esc(v) : '—'}</strong><small>${esc(s)}</small></article>`).join(''));
       $('relSynced').textContent = data?.syncedAt ? 'Atualizado com a clínica às ' + date(data.syncedAt) : '';
       if (!data) { html('relRows', '<p class="muted">Carregando as listas da clínica…</p>'); return; }
@@ -95,8 +96,9 @@
         $('relCallReason').textContent = r.entry.detail; $('relCallNote').value = ''; $('relCallDialog').showModal(); return;
       }
       run(async () => {
-        if (kind === 'queue') { ctx.showPage('callbacks'); return; }
-        if (kind === 'conversation') { ctx.showPage('inbox'); await ctx.open(r.conversationId); }
+        if (kind !== 'message') return;
+        const id = r.conversationId || (await api('conversations', { sender: 'sms', contact: r.entry.phone, name: r.entry.name })).id;
+        ctx.showPage('inbox'); await ctx.open(id);
       });
     });
     $('relSearch').addEventListener('input', draw);

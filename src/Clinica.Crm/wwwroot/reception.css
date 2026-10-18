@@ -27,7 +27,6 @@ body { background: var(--desk); color: var(--ink); }
 
 /* Cabeçalho: marca, as abas da recepção e a conta. Nada além. */
 .app-header { background: var(--sheet); border-bottom: 1px solid var(--sheet-edge); box-shadow: none; }
-.app-header #navigation { gap: 2px; }
 .app-header #navigation button, .nav-menu>summary {
   font-size: 13.5px; font-weight: 500; color: var(--ink-soft); height: 38px; min-height: 38px;
   padding: 8px 13px; border-radius: 8px;
@@ -113,3 +112,234 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shad
 button[data-page="tasks"], button[data-page="pipeline"], button[data-page="callbacks"], button[data-page="ai"],
 button[data-day-view="tasks"] { display: none !important; }
 .day-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+
+/* Configurações enxutas (out/2026). Com o WhatsApp desligado, o que só existe para ele some:
+   os modelos aprovados na Meta, o lembrete automático do CRM (quem lembra o paciente é o SMS
+   do Clinica — dois lembretes seriam dois SMS cobrados) e a prévia do menu do WhatsApp.
+   "Canais" saiu do rodapé: era a mesma tela que Configurações → Canais e integrações. */
+body.whatsapp-off #setting-tab-templates,
+body.whatsapp-off #setting-templates,
+body.whatsapp-off .surface:has(#flowReminders),
+body.whatsapp-off .flow-phone,
+body.whatsapp-off [data-flowtab="visual"], body.whatsapp-off [data-flowtab="reminders"] { display: none !important; }
+.settings-navigation button strong { color: var(--ink); }
+.settings-navigation button.selected, .settings-navigation button[aria-selected="true"] { background: var(--brand-wash); box-shadow: inset 3px 0 var(--brand); }
+
+/* Sino de avisos da agenda */
+.notice-anchor { position: relative; display: inline-flex; }
+.notice-count { position: absolute; top: -3px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--stop); color: #fff; font-size: 10.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; pointer-events: none; }
+.notice-panel { position: absolute; top: 44px; right: -8px; width: min(420px, calc(100vw - 24px)); max-height: min(70vh, 560px); overflow: auto;
+  background: var(--sheet); border: 1px solid var(--sheet-edge); border-radius: var(--radius); box-shadow: 0 16px 44px #1f2a3d24; z-index: 80; }
+.notice-panel header { position: sticky; top: 0; background: var(--sheet); padding: 14px 16px 10px; border-bottom: 1px solid var(--sheet-rule); display: flex; flex-direction: column; gap: 2px; }
+.notice-panel header small { color: var(--ink-faint); font-size: 11.5px; }
+.notice-panel section { padding: 6px 0; border-bottom: 1px solid var(--sheet-rule); }
+.notice-panel h4 { margin: 6px 16px; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--ink-faint); }
+.notice-item { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; text-align: left;
+  padding: 9px 16px; border: 0; border-radius: 0; background: transparent; }
+.notice-item:hover { background: var(--desk); }
+.notice-item span:nth-child(2) { display: flex; flex-direction: column; min-width: 0; }
+.notice-item strong { color: var(--ink); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice-item small { color: var(--ink-faint); font-size: 11.5px; }
+.notice-go { font-size: 11.5px; color: var(--brand); white-space: nowrap; }
+.notice-empty { padding: 18px 16px; }
+
+/* Faixa do paciente na conversa */
+.patient-strip { display: flex; align-items: center; gap: 12px; padding: 9px 22px; background: #fbfaf7; border-bottom: 1px solid var(--sheet-rule); font-size: 12.5px; color: var(--ink-soft); flex-wrap: wrap; }
+.patient-strip-label { font-size: 10.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--ink-faint); }
+.patient-strip-body { flex: 1; min-width: 200px; line-height: 1.6; }
+.patient-strip-body strong { color: var(--ink); }
+.patient-dialog { width: min(640px, calc(100vw - 24px)); }
+.patient-dialog .search-field { margin: 14px 0; }
+.patient-results { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow: auto; }
+.patient-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 12px 14px; border: 1px solid var(--sheet-edge); border-radius: var(--radius); background: var(--sheet); }
+.patient-card:hover { border-color: var(--brand); background: var(--brand-wash); }
+.patient-card strong { color: var(--ink); font-size: 14px; }
+.patient-card small { color: var(--ink-faint); }
+.patient-next { font-size: 12px; color: var(--ink-soft); line-height: 1.7; }
+
+/* A CASCA DA CENTRAL (out/2026) — barra lateral + barra superior.
+   A recepção olha a central o dia inteiro: a navegação fica PARADA à esquerda, agrupada pelo
+   que ela faz (atender, cuidar dos pacientes, gerir), e a barra de cima diz onde ela está e
+   guarda o que é dela (busca, avisos, disponibilidade, conta). Uma definição por largura:
+   - acima de 1100 px: barra lateral com nomes (236 px);
+   - 761 a 1099 px: barra lateral só com ícones (72 px), o nome na dica;
+   - até 760 px: navegação embaixo, como app de celular, rolando de lado.
+   As alturas são fixas porque a área de trabalho é calculada a partir delas. */
+:root { --workspace-header: 60px; --rail: 236px; --bottom-nav: 0px; }
+.app-header {
+  display: flex !important; align-items: center; gap: 16px; position: fixed !important; top: 0; right: 0; left: var(--rail);
+  height: var(--workspace-header) !important; padding: 0 24px !important; margin: 0; z-index: 60;
+  background: var(--sheet); border-bottom: 1px solid var(--sheet-edge);
+}
+body:has(#navigation[hidden]) .app-header { left: 0; }
+body:has(#navigation[hidden]) #workspace { margin-left: 0 !important; }
+.header-page-title { display: flex !important; flex: 1 1 auto; min-width: 0; align-items: center; }
+.header-page-title span { font-size: 17px; font-weight: 650; color: var(--ink); letter-spacing: -.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app-header .header-tools { flex: none; width: auto !important; margin: 0 !important; gap: 6px; display: flex; align-items: center; }
+.app-header .account { flex: none; }
+.app-header .availability-button { width: auto !important; min-width: 0; flex: none; white-space: nowrap; }
+.app-header .brand {
+  position: fixed; top: 0; left: 0; width: var(--rail); height: var(--workspace-header); z-index: 62;
+  display: flex; align-items: center; padding: 0 20px; background: var(--sheet); border-right: 1px solid var(--sheet-edge); border-bottom: 1px solid var(--sheet-rule);
+}
+body:has(#navigation[hidden]) .app-header .brand { position: static; width: auto; border: 0; padding: 0; }
+.app-header .brand img { width: 120px; height: 38px; object-fit: contain; object-position: left center; }
+.app-header #navigation {
+  position: fixed !important; top: var(--workspace-header); left: 0; bottom: 0; width: var(--rail) !important; height: auto !important;
+  display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 2px !important;
+  padding: 14px 12px 12px !important; margin: 0 !important; background: var(--sheet); border-right: 1px solid var(--sheet-edge);
+  overflow-y: auto; overflow-x: hidden; z-index: 61;
+}
+.app-header #navigation[hidden] { display: none !important; }
+.app-header #navigation:before { display: none !important; }
+.nav-group { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .9px; text-transform: uppercase; color: var(--ink-faint); padding: 16px 12px 6px; }
+.nav-group:first-child { padding-top: 4px; }
+.app-header #navigation button {
+  width: 100%; height: 40px !important; min-height: 40px !important; justify-content: flex-start !important; gap: 12px !important;
+  padding: 0 12px !important; border-radius: 8px !important; font-size: 13.5px !important; font-weight: 500; color: var(--ink-soft) !important;
+  background: transparent; box-shadow: none !important; flex: none; margin: 0 !important;
+}
+.app-header #navigation button .nav-text { display: inline !important; }
+.app-header #navigation button .icon { width: 18px; height: 18px; color: var(--ink-faint); }
+.app-header #navigation button:hover { background: var(--desk) !important; color: var(--ink) !important; }
+.app-header #navigation button.active { background: var(--brand-wash) !important; color: var(--brand) !important; font-weight: 650 !important; box-shadow: inset 3px 0 var(--brand) !important; }
+.app-header #navigation button.active .icon { color: var(--brand); }
+.app-header #navigation .nav-footer { margin-top: auto !important; padding-top: 10px !important; border-top: 1px solid var(--sheet-rule); display: block !important; margin-left: 0 !important; }
+.app-header #navigation .nav-footer button { width: 100% !important; border-top: 0 !important; }
+body:not(.is-manager) [data-management], body:not(.is-manager) .nav-group-management { display: none !important; }
+#workspace { margin-left: var(--rail) !important; padding-top: var(--workspace-header); }
+.page { height: calc(100dvh - var(--workspace-header) - var(--workspace-strip) - var(--bottom-nav)); }
+.contact-panel.is-open { top: calc(var(--workspace-header) + var(--workspace-strip)); }
+
+@media (max-width: 1099px) {
+  :root { --rail: 72px; }
+  .app-header .brand { padding: 0; justify-content: center; }
+  .app-header .brand img { width: 40px; height: 40px; object-fit: cover; object-position: left center; }
+  .nav-group { font-size: 0; padding: 0; margin: 8px 10px; border-top: 1px solid var(--sheet-rule); }
+  .nav-group:first-child { border-top: 0; margin: 0; }
+  .app-header #navigation { padding: 10px !important; }
+  .app-header #navigation button { justify-content: center !important; padding: 0 !important; }
+  .app-header #navigation button .nav-text { display: none !important; }
+  .availability-button #availabilityLabel { display: none; }
+  .account > div { display: none; }
+}
+@media (max-width: 760px) {
+  :root { --rail: 0px; --workspace-header: 56px; --bottom-nav: 62px; }
+  .app-header { left: 0; padding: 0 12px 0 64px !important; gap: 8px; }
+  .app-header .brand { width: 56px; border-right: 0; }
+  .header-page-title span { font-size: 16px; }
+  .workspace-search-trigger { display: none !important; }
+  .account { border-left: 0 !important; padding-left: 0 !important; }
+  .app-header #navigation {
+    top: auto; bottom: 0; right: 0; width: 100% !important; height: var(--bottom-nav) !important;
+    flex-direction: row !important; align-items: center !important; padding: 6px 8px !important; gap: 4px !important;
+    border-right: 0; border-top: 1px solid var(--sheet-edge); overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  }
+  .app-header #navigation::-webkit-scrollbar { display: none; }
+  .nav-group { display: none !important; }
+  .app-header #navigation button { width: auto; min-width: 74px; height: 50px !important; flex-direction: column; justify-content: center !important; gap: 3px !important; padding: 0 8px !important; font-size: 10.5px !important; }
+  .app-header #navigation button .nav-text { display: inline !important; }
+  .app-header #navigation button.active { box-shadow: inset 0 -3px 0 var(--brand) !important; }
+  .app-header #navigation .nav-footer { margin: 0 !important; padding: 0 !important; border: 0; display: flex !important; }
+  .standard-page { padding: 18px 14px 32px; }
+  .page-heading { flex-wrap: wrap; gap: 10px; }
+  .page-heading h1 { font-size: 22px; }
+  .metrics { grid-template-columns: 1fr 1fr !important; }
+  .day-grid, .dashboard-grid, .recall-layout, .form-grid { grid-template-columns: 1fr !important; }
+  .inbox-list { width: 100% !important; flex: 1 1 auto !important; }
+  #page-inbox.has-current .inbox-list { display: none; }
+  .chat-actions { flex-wrap: wrap; gap: 6px; }
+  .patient-strip { padding: 8px 12px; }
+  .notice-panel { position: fixed; top: calc(var(--workspace-header) + 4px); right: 10px; left: 10px; width: auto; }
+  .settings-layout { display: flex !important; flex-direction: column; }
+  .agenda-row { grid-template-columns: 52px minmax(0,1fr); }
+  .agenda-state, .agenda-row > button { grid-column: 2; }
+  .report-filters { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; }
+  table { display: block; overflow-x: auto; }
+}
+
+/* O sino é a porta dos avisos da agenda: ele não some em tela estreita (as camadas antigas o
+   escondiam abaixo de 1100 px, quando ele só servia para ligar notificação do navegador). */
+#notifications { display: inline-flex !important; }
+/* O título da tela já está na barra de cima: a trilha "Central / Atendimentos" da faixa de baixo
+   repetia o mesmo nome (uma resposta por pergunta). Fica só o "Atualizado às" e o botão. */
+.header-page-title:before, .header-page-title span:before { content: none !important; display: none !important; }
+.workspace-strip > div:first-child { visibility: hidden; }
+/* Em tela estreita a logo inteira não cabe e cortada vira um borrão: entra o símbolo. */
+@media (max-width: 1099px) {
+  .app-header .brand img { display: none !important; }
+  .app-header .brand { background: var(--sheet) url('/assets/simbolo-semdor.png') center / 26px auto no-repeat; }
+}
+/* style.css desenha um "♧" ANTES do sino abaixo de 700 px (resto da primeira versão do botão de
+   notificações). O sino já é o SVG: o glifo duplicava o ícone e empurrava os vizinhos. */
+#notifications::before, #notifications::after { content: none !important; display: none !important; }
+.notice-anchor { flex: none; }
+#notifications { width: 34px; min-width: 34px; height: 34px; }
+/* Celular: a barra de baixo mostra os seis destinos do balcão INTEIROS, divididos por igual,
+   com nome curto (data-short) — item cortado na borda parece defeito, e rolagem escondida não
+   se descobre. A gestão é trabalho de mesa: no celular ela não entra na barra. */
+@media (max-width: 760px) {
+  .app-header #navigation { overflow-x: hidden !important; justify-content: space-between; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)) !important; gap: 0 !important; }
+  .app-header #navigation [data-management] { display: none !important; }
+  .app-header #navigation button, .app-header #navigation .nav-footer { flex: 1 1 0 !important; min-width: 0 !important; }
+  .app-header #navigation .nav-footer button { width: 100% !important; }
+  .app-header #navigation button { padding: 0 2px !important; border-radius: 10px !important; }
+  .app-header #navigation button .nav-text { display: none !important; }
+  .app-header #navigation button[data-short]::after { content: attr(data-short); font-size: 10.5px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .app-header #navigation button.active { box-shadow: none !important; }
+}
+@media (max-width: 760px) {
+  /* o fim de toda página precisa passar acima da barra de baixo */
+  .standard-page { padding-bottom: calc(32px + var(--bottom-nav)) !important; }
+  .page { height: calc(100dvh - var(--workspace-header) - var(--workspace-strip) - var(--bottom-nav)) !important; overflow-y: auto; }
+}
+/* Cartões de canal: selo em cima, título embaixo, situação na linha seguinte — nunca um sobre
+   o outro (o selo flutuava ao lado do título e a pílula "Planejado" ficava por cima dele). */
+.connection-card .channel-badge { display: flex !important; float: none !important; margin: 0 0 14px !important; position: static !important; }
+.connection-card .pill { position: static !important; display: inline-flex; margin: 10px 0 6px; }
+.connection-card h2 { clear: both; }
+/* Conversa: a coluna do meio é o assunto. Lista e ficha cedem largura antes dela; o título
+   corta com reticências em vez de passar por baixo dos botões. */
+.chat-heading { gap: 12px; min-width: 0; }
+.chat-title { min-width: 0 !important; overflow: hidden; }
+.chat-title h2, .chat-title > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-title > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.chat-title > div > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.chat-actions { flex-wrap: wrap; justify-content: flex-end; row-gap: 6px; }
+@media (max-width: 1599px) { .inbox-list { width: 320px !important; flex-basis: 320px !important; } .contact-panel { width: 290px; } }
+@media (max-width: 1279px) { .contact-panel:not(.is-open) { display: none; } }
+.notice-panel { z-index: 90; }
+/* Duas regras antigas venciam a casca no celular (out/2026, achadas pelo print da direção):
+   - style.css quebra o cabeçalho em linhas abaixo de 700 px: o título longo ("Agenda e
+     confirmações") empurrava os botões para baixo, por cima da faixa da página;
+   - workspace-ui.css esconde o ::after do item ATIVO (era o sublinhado antigo): justamente o
+     nome curto da barra de baixo — o destino em que a pessoa está ficava só com o ícone. */
+.app-header { flex-wrap: nowrap !important; }
+.header-page-title { min-width: 0 !important; overflow: hidden; }
+.app-header .header-tools, .app-header .account { flex-shrink: 0 !important; }
+@media (max-width: 760px) {
+  .app-header #navigation button.active[data-short]::after { display: block !important; content: attr(data-short) !important; position: static !important; }
+  .app-header #navigation button.active { color: var(--brand) !important; }
+  .attention-button { padding: 4px 6px !important; }
+}
+@media (max-width: 760px) {
+  /* o ::after do ativo herdava o sublinhado antigo (4 px de altura, fundo azul): o nome virava uma barrinha */
+  .app-header #navigation button[data-short]::after { height: auto !important; width: auto !important; background: none !important; border-radius: 0 !important; left: auto !important; bottom: auto !important; line-height: 1.1 !important; }
+  .app-header #navigation button.active { background: var(--brand-wash) !important; }
+}
+
+/* As respostas ao lembrete no topo da agenda (out/2026): um rótulo e três pílulas que filtram.
+   A cor é a do aviso — vermelho não vem, âmbar sem resposta, verde confirmou. */
+.agenda-answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
+.agenda-answers[hidden] { display: none; }
+.agenda-answers-label { font-size: 12.5px; font-weight: 650; color: var(--ink-soft); margin-right: 4px; }
+.agenda-answer { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px;
+  border: 1px solid var(--sheet-edge); background: var(--sheet); color: var(--ink-soft); font-size: 13px; font-weight: 550; cursor: pointer; }
+.agenda-answer i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.agenda-answer.red i { background: var(--stop); } .agenda-answer.amber i { background: var(--warn); } .agenda-answer.green i { background: var(--ok); }
+.agenda-answer b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.agenda-answer:hover:not(:disabled) { background: var(--desk); }
+.agenda-answer[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-wash); color: var(--brand); }
+.agenda-answer:disabled { opacity: .45; cursor: default; }
+.agenda-row .small-button { white-space: nowrap; }

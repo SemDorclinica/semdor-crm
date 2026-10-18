@@ -1,0 +1,198 @@
+// Recepção (out/2026): os avisos do dia e a ficha do paciente da conversa.
+//
+// Avisos: quem confirmou, quem avisou que NÃO VEM e quem não respondeu ao lembrete — a
+// secretária precisa enxergar e correr atrás sem abrir o relacionamento. O sino mostra o
+// número do que pede ação; o navegador avisa uma vez por novidade (se a pessoa permitiu).
+//
+// Ficha do paciente: o telefone não é identidade. A faixa abaixo do título da conversa diz
+// qual ficha do Clinica a recepção conferiu, com a próxima consulta (dia, hora e quem atende)
+// e a resposta ao lembrete; "Identificar" abre a busca pelo telefone, nome ou documento.
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.SemDorReception = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  const kinds = {
+    'not-coming': { label: 'Não vem', tone: 'red', verb: 'avisou que não vem' },
+    'no-answer': { label: 'Sem resposta', tone: 'amber', verb: 'não respondeu ao lembrete' },
+    confirmed: { label: 'Confirmou', tone: 'green', verb: 'confirmou' }
+  };
+  const answerLabel = a => ({ confirmed: 'Confirmou', 'not-coming': 'Avisou que não vem' })[a] || '';
+  /**
+   * A resposta ao lembrete de UMA linha da agenda — a mesma palavra do balcão do Clinica
+   * (regra 2 da casa): "Confirmou", "Não vem — remarcar" e "Não confirmou" (avisado, sem
+   * resposta). Só fala de quem ainda vem; sem lembrete enviado não há selo, porque acusar de
+   * "não confirmou" quem nunca foi avisado seria o selo mentindo.
+   */
+  const rowAnswer = a => {
+    if (!a || a.status !== 'scheduled') return '';
+    if (a.answer === 'not-coming') return 'not-coming';
+    if (a.answer === 'confirmed') return 'confirmed';
+    return a.confirmation === 'notified' ? 'no-answer' : '';
+  };
+  const rowLabel = k => ({ 'not-coming': 'Não vem — remarcar', 'no-answer': 'Não confirmou', confirmed: 'Confirmou' })[k] || '';
+  /** O resumo de um dia: "1 não vem · 3 sem resposta · 2 confirmaram" (só o que existe). */
+  const daySummary = list => {
+    const n = k => (list || []).filter(a => rowAnswer(a) === k).length;
+    return [[n('not-coming'), 'não vem', 'não vêm'], [n('no-answer'), 'sem resposta', 'sem resposta'], [n('confirmed'), 'confirmou', 'confirmaram']]
+      .filter(([q]) => q).map(([q, um, varios]) => `${q} ${q === 1 ? um : varios}`).join(' · ');
+  };
+  const when = iso => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const action = n => n.kind !== 'confirmed';
+  /** Quantos avisos pedem uma ação da recepção (o número do sino). */
+  const pending = list => (list || []).filter(action).length;
+  const firstName = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const dayHour = iso => {
+    const d = new Date(iso), tz = { timeZone: 'America/Sao_Paulo' };
+    return { day: d.toLocaleDateString('pt-BR', { ...tz, weekday: 'long', day: '2-digit', month: '2-digit' }), hour: d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' }) };
+  };
+  /**
+   * A mensagem que a recepção manda para cada aviso, já com nome, dia, hora e quem atende.
+   * É RASCUNHO: entra no campo de resposta para a pessoa revisar e enviar — o CRM nunca manda
+   * sozinho (regra 3 da casa). Sem acento de propósito: SMS com acento custa o triplo.
+   */
+  function draft(n) {
+    const { day, hour } = dayHour(n.startsAt), nome = firstName(n.name), prof = n.professional ? ` com ${n.professional}` : '';
+    const t = {
+      'not-coming': `Ola, ${nome}! Recebemos seu aviso de que nao podera vir ${day} as ${hour}${prof}. Vamos remarcar? Responda com o melhor dia e horario para voce. Clinica SemDor`,
+      'no-answer': `Ola, ${nome}! Lembrando da sua sessao ${day} as ${hour}${prof}. Voce confirma presenca? Responda SIM ou NAO. Clinica SemDor`,
+      confirmed: `Ola, ${nome}! Obrigado por confirmar. Te esperamos ${day} as ${hour}. Clinica SemDor`
+    }[n.kind];
+    return t ? t.normalize('NFD').replace(/[̀-ͯ]/g, '') : '';
+  }
+  /** Avisos que ainda não foram anunciados neste navegador. */
+  const fresh = (list, seen) => (list || []).filter(n => !seen.has(n.id));
+
+  function mount(ctx) {
+    const { $, esc, api, run, toast, open, showPage } = ctx;
+    let notices = [], seen = new Set(), first = true, candidates = [];
+    try { seen = new Set(JSON.parse(localStorage.getItem('semdor.notices.seen') || '[]')); } catch { seen = new Set(); }
+    const remember = () => { try { localStorage.setItem('semdor.notices.seen', JSON.stringify([...seen].slice(-400))); } catch { } };
+
+    async function conversationFor(phone, name) {
+      const c = await api('conversations', { sender: 'sms', contact: phone, name: name || 'Paciente' });
+      return c.id;
+    }
+    async function go(id, phone, name, text) {
+      showPage('inbox'); await open(id || await conversationFor(phone, name));
+      const box = $('replyText');
+      if (text && box && !box.value.trim()) { box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); box.focus(); }
+    }
+    const counts = () => ({ action: pending(notices), 'not-coming': notices.filter(n => n.kind === 'not-coming').length, 'no-answer': notices.filter(n => n.kind === 'no-answer').length, confirmed: notices.filter(n => n.kind === 'confirmed').length });
+    /** A lista "Quem precisa de contato" do Meu dia: os avisos que pedem ação, na ordem de ligar. */
+    function renderToday() {
+      const el = $('todayNotices'); if (!el) return;
+      const list = notices.filter(action).slice(0, 12);
+      el.innerHTML = list.map(n => `<article class="day-row notice-row"><span class="pill ${kinds[n.kind].tone}">${esc(kinds[n.kind].label)}</span>
+        <div><strong>${esc(n.name)}</strong><small>${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></div>
+        <button class="small-button primary" data-notice-today="${esc(n.id)}">Enviar mensagem</button></article>`).join('')
+        || '<div class="day-empty">Ninguém desmarcou nem ficou sem responder ao lembrete.<small>Quem avisar que não vem ou não responder aparece aqui.</small></div>';
+    }
+
+    function drawNotices() {
+      const count = pending(notices);
+      const badge = $('noticeCount'); badge.textContent = count; badge.hidden = !count;
+      $('notifications').title = count ? count + ' aviso(s) da agenda pedem ação' : 'Avisos da agenda';
+      const groups = ['not-coming', 'no-answer', 'confirmed'].map(k => [k, notices.filter(n => n.kind === k)]).filter(([, l]) => l.length);
+      $('noticeList').innerHTML = groups.map(([k, l]) => `<section><h4>${esc(kinds[k].label)} <small>${l.length}</small></h4>${l.map(n => `
+        <button type="button" class="notice-item" data-notice="${esc(n.id)}"><span class="pill ${kinds[k].tone}">${esc(kinds[k].label)}</span>
+        <span><strong>${esc(n.name)}</strong><small>${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></span>
+        <span class="notice-go">Enviar mensagem →</span></button>`).join('')}</section>`).join('')
+        || '<p class="muted notice-empty">Nenhum aviso agora. Respostas aos lembretes aparecem aqui.</p>';
+    }
+    function announce(list) {
+      const novos = fresh(list, seen).filter(action);
+      list.forEach(n => seen.add(n.id)); remember();
+      if (first) { first = false; return; } // a primeira leitura do dia não dispara uma rajada de avisos
+      if (!novos.length) return;
+      const n = novos[0], text = n.name + ' ' + kinds[n.kind].verb + ' · ' + when(n.startsAt);
+      toast(novos.length > 1 ? text + ` (+${novos.length - 1} aviso(s))` : text);
+      if ('Notification' in window && Notification.permission === 'granted')
+        novos.slice(0, 3).forEach(x => new Notification('SemDor · ' + kinds[x.kind].label, { body: x.name + ' ' + kinds[x.kind].verb + ' — ' + when(x.startsAt), tag: x.id }));
+    }
+    async function refreshNotices() {
+      try { notices = await api('notices'); announce(notices); drawNotices(); if (ctx.page?.() === 'today') { renderToday(); ctx.renderToday?.(); } } catch { /* a central continua; o sino tenta na próxima atualização */ }
+    }
+
+    $('notifications').addEventListener('click', async e => {
+      e.stopPropagation();
+      const panel = $('noticePanel'); panel.hidden = !panel.hidden;
+      if (!panel.hidden && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+    });
+    document.addEventListener('click', e => { if (!e.target.closest('#noticePanel')) $('noticePanel').hidden = true; });
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-notice-today]'); if (!b) return;
+      const n = notices.find(x => x.id === b.dataset.noticeToday); if (n) run(() => go(n.conversationId, n.phone, n.name, draft(n)));
+    });
+    $('noticeList').addEventListener('click', e => {
+      const b = e.target.closest('[data-notice]'); if (!b) return;
+      const n = notices.find(x => x.id === b.dataset.notice); if (!n) return;
+      $('noticePanel').hidden = true; run(() => go(n.conversationId, n.phone, n.name, draft(n)));
+    });
+
+    // ---- Ficha do paciente da conversa -------------------------------------------------
+    let shown = null, cardCache = new Map();
+    function visitLine(v) {
+      return `${esc(when(v.startsAt))} · ${esc(v.modality)}${v.professional ? ' com ' + esc(v.professional) : ''}${answerLabel(v.answer) ? ` <span class="pill ${v.answer === 'confirmed' ? 'green' : 'red'}">${esc(answerLabel(v.answer))}</span>` : ''}`;
+    }
+    function strip(c, card) {
+      if (!c.patientId) {
+        const sugestao = card ? `Pelo telefone: <strong>${esc(card.name)}</strong>${card.upcoming[0] ? ' · próxima: ' + visitLine(card.upcoming[0]) : ''} <button type="button" class="small-button primary" data-patient-confirm="${card.id}">É este paciente</button>` : 'Paciente não identificado.';
+        return `<span class="patient-strip-label">Paciente</span><span class="patient-strip-body">${sugestao}</span><button type="button" class="text-button" data-patient-search>Identificar</button>`;
+      }
+      const next = card?.upcoming?.[0];
+      return `<span class="patient-strip-label">Paciente</span><span class="patient-strip-body"><strong>${esc(c.patientName)}</strong>${card ? (next ? ' · próxima consulta: ' + visitLine(next) : ' · sem consulta marcada') : ''}</span>${next ? '<button type="button" class="small-button" data-patient-agenda>Remarcar ou cancelar</button>' : ''}<button type="button" class="text-button" data-patient-search>Trocar</button>`;
+    }
+    async function renderPatient(c) {
+      const el = $('patientStrip'); if (!el) return;
+      if (!c) { el.hidden = true; return; }
+      el.hidden = false; shown = c.id;
+      const key = c.id + ':' + (c.patientId || 0);
+      el.innerHTML = strip(c, cardCache.get(key));
+      if (cardCache.has(key)) return;
+      try {
+        const cards = await api('conversations/' + c.id + '/patients');
+        const card = c.patientId ? cards.find(x => x.id === c.patientId) : (cards.filter(x => x.phoneMatch).length === 1 ? cards.find(x => x.phoneMatch) : null);
+        cardCache.set(key, card || null);
+        if (shown === c.id) el.innerHTML = strip(c, card);
+      } catch { cardCache.set(key, null); }
+    }
+    function drawCandidates() {
+      $('patientResults').innerHTML = candidates.map(p => `<button type="button" class="patient-card" data-patient-pick="${p.id}">
+        <strong>${esc(p.name)}</strong>${p.phoneMatch ? ' <span class="pill blue">mesmo telefone</span>' : ''}
+        <small>${[p.birthDate ? 'Nasc. ' + new Date(p.birthDate + 'T12:00:00').toLocaleDateString('pt-BR') : '', p.documentEnd ? 'Doc. final ' + esc(p.documentEnd) : '', esc(p.insurance || ''), p.lastSession ? 'Última sessão ' + new Date(p.lastSession + 'T12:00:00').toLocaleDateString('pt-BR') + ' (' + esc(p.lastModality) + ')' : ''].filter(Boolean).join(' · ')}</small>
+        ${p.upcoming.length ? `<span class="patient-next">${p.upcoming.map(visitLine).join('<br>')}</span>` : '<span class="patient-next muted">Sem consulta marcada</span>'}
+      </button>`).join('') || '<p class="muted">Nenhuma ficha encontrada. Busque pelo nome ou pelo documento.</p>';
+    }
+    async function search() {
+      const c = ctx.current(); if (!c) return;
+      $('patientResults').innerHTML = '<p class="muted">Buscando no cadastro da clínica…</p>';
+      try { candidates = await api('conversations/' + c.id + '/patients?q=' + encodeURIComponent($('patientQuery').value)); drawCandidates(); }
+      catch (e) { $('patientResults').innerHTML = `<p class="muted" role="alert">${esc(e.message)}</p>`; }
+    }
+    async function link(id) {
+      const c = ctx.current(); if (!c) return;
+      const p = candidates.find(x => x.id === id) || [...cardCache.values()].find(x => x?.id === id);
+      await api('conversations/' + c.id + '/patient', { patientId: id, name: p?.name || '' });
+      cardCache.clear(); $('patientDialog').open && $('patientDialog').close();
+      toast('Paciente identificado: ' + (p?.name || '')); await ctx.reload();
+    }
+    let timer = null;
+    document.addEventListener('click', e => {
+      if (e.target.closest('[data-patient-search]')) { $('patientQuery').value = ''; candidates = []; $('patientDialog').showModal(); run(search); }
+      if (e.target.closest('[data-patient-agenda]')) document.getElementById('openPatientContext')?.click();
+      const confirm = e.target.closest('[data-patient-confirm]'); if (confirm) run(() => link(Number(confirm.dataset.patientConfirm)));
+      const pick = e.target.closest('[data-patient-pick]'); if (pick) run(() => link(Number(pick.dataset.patientPick)));
+    });
+    // "Enviar mensagem" na linha da agenda: abre (ou começa) a conversa e deixa o rascunho do
+    // aviso pronto para revisar — o mesmo texto do sino e do Meu dia.
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-agenda-message]'); if (!b) return;
+      const d = b.dataset;
+      run(() => go(null, d.phone, d.name, draft({ kind: d.kind, name: d.name, startsAt: d.startsAt, professional: d.professional })));
+    });
+    $('patientQuery').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run(search), 350); });
+
+    return { refreshNotices, renderPatient, go, counts, renderToday };
+  }
+  return { kinds, pending, fresh, answerLabel, rowAnswer, rowLabel, daySummary, draft, mount };
+});

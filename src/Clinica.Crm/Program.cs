@@ -21,6 +21,7 @@ builder.Services.AddSingleton<Store>();
 builder.Services.AddSingleton<WorkspaceStore>();
 builder.Services.AddSingleton<AccessPolicy>();
 builder.Services.AddSingleton<PatientContext>();
+builder.Services.AddSingleton<PatientIdentity>();
 builder.Services.AddSingleton<ClinicScheduling>();
 builder.Services.AddSingleton<ClinicBooking>();
 builder.Services.AddSingleton<RelationshipBoard>();
@@ -204,7 +205,7 @@ api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
 });
 api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
     sessions.Touch(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
+api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = c.Messages.Any(m=>m.Direction=="out" && m.Status is "failed" or "uncertain"), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
@@ -308,6 +309,9 @@ api.MapGet("/quality", (HttpContext ctx, QualityAudit audit, Store store) => aud
 api.MapGet("/quality/{id}", (string id, HttpContext ctx, QualityAudit audit, Store store) => audit.Detail(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapPost("/quality", (QualityReview input, HttpContext ctx, QualityAudit audit) => audit.Save(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().ContactWrite(actor,input);return workspace.SaveContact(input, actor, store.List());});
+// Avisos da recepção (out/2026): quem confirmou, quem não vem e quem não respondeu ao lembrete.
+// Toda a equipe vê — é a recepção quem liga, e quem atende entra pelo login do sistema.
+api.MapGet("/notices", (Store store) => ReceptionNotices.From(store.ClinicData(), store.MetricSnapshot().Conversations, DateTimeOffset.UtcNow));
 api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     var hours = manager ? store.Hours() : null;
@@ -321,6 +325,10 @@ api.MapGet("/clinic/specialties", (HttpContext ctx, Store store, WorkspaceStore 
 api.MapPost("/clinic/specialties", (SpecialtyEdit input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.SaveSpecialty(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/clinic/reception-preset", (AttendanceChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.ReceptionPreset(input.Version,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapGet("/conversations/{id}/patients", async (string id, string? q, HttpContext ctx, PatientIdentity identity) =>
+    await identity.Candidates(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, id, q, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/patient", (string id, PatientLink input, HttpContext ctx, PatientIdentity identity) =>
+    identity.Link(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, id, input));
 api.MapGet("/conversations/{id}/clinic-context", (string id,int? patientId,HttpContext ctx,PatientContext context) =>
     context.Get(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,id,DateTimeOffset.UtcNow,patientId));
 api.MapGet("/conversations/{id}/scheduling", (string id, Store store, ClinicScheduling scheduling) => new { enabled = scheduling.Enabled, items = store.SchedulingHistory(id) });

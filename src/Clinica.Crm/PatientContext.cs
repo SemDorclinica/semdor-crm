@@ -11,10 +11,14 @@ public sealed record ContextAppointment(int Id, int PatientId, string Name, Date
 }
 // The agenda needs the phone to open a conversation, but not a bridge revision or patient identifier.
 public sealed record ReceptionAppointment(int Id, string Name, string Phone, DateTimeOffset StartsAt,
-    string SpecialtyCode, string SpecialtyName, string Professional, string Status, string Confirmation)
+    string SpecialtyCode, string SpecialtyName, string Professional, string Status, string Confirmation,
+    string Answer = "", DateTimeOffset? AnsweredAt = null, DateTimeOffset? NotifiedAt = null)
 {
+    // A resposta ao lembrete vai junto: é ela que a agenda do dia mostra na linha (confirmou,
+    // não vem, sem resposta), para a recepção correr atrás assim que abre o dia.
     public static ReceptionAppointment From(ClinicAppointment a) => new(a.Id, a.Name, a.Phone,
-        a.StartsAt, a.SpecialtyCode, a.SpecialtyName, a.Professional, a.Status, a.Confirmation);
+        a.StartsAt, a.SpecialtyCode, a.SpecialtyName, a.Professional, a.Status, a.Confirmation,
+        a.Answer, a.AnsweredAt, a.NotifiedAt);
 }
 public sealed record ContextRecall(int PatientId, string Name, string Kind, string Modality,
     DateOnly Reference, int Days, string Status, string Reason, DateTimeOffset? LastContact, DateOnly? NextContact);

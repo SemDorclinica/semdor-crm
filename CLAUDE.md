@@ -41,6 +41,30 @@ traz a **comparação das opções nos três eixos** antes da recomendação. Qu
 caminho e pede para ser refutada, a resposta é essa comparação, com a opção dela, a recomendada e
 as melhores que existirem. Nunca é só "concordo, vou fazer".
 
+## ⛔ Regras de tela da recepção (out/2026 — decisão da direção)
+
+A secretária usa o CRM com o paciente no telefone. Toda tela nova ou mexida responde às
+regras abaixo, e o PR diz em **UX · DX · CX** como cada uma foi atendida:
+
+1. **Responsivo é requisito, não acabamento.** Toda tela funciona em notebook de 1366 px, em
+   monitor largo e no celular (≤ 760 px): nada cortado, nada que role para o lado sem querer,
+   botão principal sempre alcançável. A camada visual comum é `wwwroot/reception.css`.
+2. **Uma porta por pergunta.** Duas telas que levam ao mesmo lugar viram uma. Antes de criar
+   menu, aba ou atalho, procure a tela que já responde àquilo; se existir, leve até ela.
+3. **Função que saiu, sai inteira.** Quando a direção tira uma função (IA, funil, tarefas,
+   fila de ligações, WhatsApp desligado), ela some do menu, da conversa, das configurações e
+   dos textos de ajuda. Botão que leva a uma função morta é defeito.
+4. **O que pede ação da recepção vira aviso.** Paciente que confirmou, que avisou que não vem
+   ou que não respondeu ao lembrete aparece no sino (`/api/notices`, `ReceptionNotices`) — não
+   só numa tela que alguém precisa lembrar de abrir. As regras do aviso moram num lugar só.
+5. **O telefone não é identidade.** A ficha do paciente da conversa é escolhida e conferida
+   pela recepção (nascimento, fim do documento, consulta marcada); o sistema sugere, nunca
+   decide sozinho quando há mais de uma ficha.
+6. **A ação é escrever, não ligar.** A clínica não usa telefonia pelo CRM: o caminho para
+   falar com o paciente é a conversa (abre a que existe ou começa uma por SMS).
+7. **Relacionamento é de quem trata**: BSV, acupuntura e os dois — quem só fez consulta não
+   entra (a regra mora na ponte, `ClinicRelationshipBridge.Tratamento`).
+
 ## Regras que a construção não pode violar
 
 1. **A agenda é do Clinica.** O CRM nunca lê o banco da clínica. Ele chama a ponte
