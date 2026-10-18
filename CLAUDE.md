@@ -12,13 +12,11 @@ CRM e o sistema Clinica para atender um paciente. Por isso, do mesmo lugar, elas
 - **consultam a agenda**, **marcam**, **remarcam** e **cancelam** horários. Tudo passa pela ponte
   do Clinica, com as regras dele, e nunca por uma cópia das regras;
 - acompanham a **confirmação** dos horários. O lembrete pergunta se o paciente vem. Quem
-  responde já fica resolvido na agenda. **Quem não responde vira ligação**, na fila
-  "Retornos e recuperação", com prazo e responsável;
-- conferem, na tela **Relacionamento**, quem não vem há 15, 20 ou 30 dias, quem é novo no BSV e
-  quem tem consulta a renovar — listas lidas do Clinica, nunca recalculadas aqui;
-- **recuperam pacientes**: quem pediu retorno ("me liga"), quem sumiu (recall) e quem chegou por
-  telefone, site ou indicação. Para cada um ficam registrados as tentativas, o resultado e a
-  conferência na agenda.
+  confirmou, quem avisou que não vem e **quem não respondeu** aparecem no sino, no Meu dia e
+  no topo da agenda, com a mensagem pronta para a secretária revisar e enviar;
+- conferem, na tela **Relacionamento**, quem está em tratamento (BSV, acupuntura e os dois) e
+  não vem há 15, 20 ou 30 dias, quem é novo no BSV e quem tem consulta a renovar — listas lidas
+  do Clinica, nunca recalculadas aqui — e escrevem a cada um pela conversa.
 
 **NÃO é ferramenta de marketing.** Não há disparo em massa, campanha promocional nem funil de
 vendas. Quando alguém pedir uma feature "para divulgar", a resposta é perguntar qual paciente
@@ -82,9 +80,17 @@ regras abaixo, e o PR diz em **UX · DX · CX** como cada uma foi atendida:
    nunca cria um segundo horário nem cancela duas vezes.
 5. **SMS custa dinheiro.** O texto vai sem acento (GSM-7), em no máximo 3 partes, e cada aviso sai
    uma vez só. Provedores aceitos: **Zenvia, Twilio ou API própria**, os mesmos do lembrete do
-   Clinica. **A clínica não usa a Infobip para SMS** (decisão de out/2026).
+   Clinica. **Em produção é a Brevo**, pela API própria (`generic`), com os IPs das duas VPS
+   liberados lá. **A clínica não usa a Infobip para SMS** (decisão de out/2026).
 6. **PARAR vale para os dois canais**, e **nada sai sem configuração**: sem a variável, a feature
    fica desligada e tudo funciona como antes.
+
+## Produção
+
+A instalação real (VPS 2 `191.252.92.246`, Caddy, Brevo, o que está ligado, como publicar com
+`tools/crm-release.py` e o que ficou para depois) está em **`docs/producao-out2026.md`**. A
+metade da clínica (VPS 1, ponte, túnel e os cinco apps) está em
+`Clinica/docs/crm-em-producao-out2026.md`.
 
 ## Comandos
 
