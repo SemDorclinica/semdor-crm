@@ -50,7 +50,9 @@
     const phone = p => globalThis.SemDorCallbacks?.phoneLabel ? globalThis.SemDorCallbacks.phoneLabel(p) : p;
     async function load(refresh) { data = await api('relationship' + (refresh ? '?refresh=true' : '')); loaded = Date.now(); }
     function row(r) {
-      const e = r.entry, s = status(r), msgOk = e.list === 'renew' || e.consent;
+      // out/2026: a direção tirou a trava de consentimento do recall e do relacionamento —
+      // é a clínica falando com o próprio paciente sobre o tratamento dele. PARAR continua valendo.
+      const e = r.entry, s = status(r), msgOk = true;
       const key = esc(e.list + ':' + e.patientId);
       return `<article class="callback-card" data-rel="${key}">
         <div class="callback-main"><strong>${esc(e.name)}</strong> ${e.phone ? `<a class="callback-phone" href="tel:+${esc(e.phone)}">${esc(phone(e.phone))}</a>` : ''}

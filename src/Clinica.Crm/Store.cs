@@ -81,6 +81,9 @@ public sealed partial class Store
     });
     public Conversation Start(string actor, NewConversation input) => Write(db =>
     {
+        // A recepção digita o celular como fala ao telefone: (22) 99942-2253. Sem o 55 o
+        // provedor lê "22" como o DDI de outro país e o SMS não chega a ninguém.
+        input = input with { Contact = BrazilianPhone(input.Contact) };
         if(!settings.KnownSender(input.Sender)||string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>120||input.Contact is null||input.Contact.Length is <10 or >15||input.Contact.Any(c=>!char.IsAsciiDigit(c)))throw new CrmException(400,"Preencha nome, telefone com DDI e número de origem válido.");
         if(!settings.AllowsRecipient(input.Contact))throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário verificado na Infobip.");
         if(SmsChannel.Is(input.Sender)&&!SmsChannel.Mobile(input.Contact))throw new CrmException(400,"SMS só chega a celular. Confira o número (DDI, DDD e 9 dígitos).");
@@ -267,4 +270,11 @@ public sealed partial class Store
         }
         return true;
     });
+    /// <summary>Só dígitos; DDD + número (10 ou 11 dígitos) ganha o 55. O resto passa como veio
+    /// e a validação de sempre decide.</summary>
+    public static string BrazilianPhone(string? phone)
+    {
+        var d = SmsChannel.Digits(phone);
+        return d.Length is 10 or 11 ? "55" + d : d;
+    }
 }
