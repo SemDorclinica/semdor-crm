@@ -76,7 +76,8 @@ public sealed partial class Store
             var prior=jobs.Where(j=>j.Kind=="recall"&&j.Recall?.PatientId==candidate.PatientId).OrderByDescending(j=>j.At).FirstOrDefault();
             var reason=candidate.BlockReason;
             var c=conversations.FirstOrDefault(c=>c.Contact==candidate.Phone&&c.Sender==RecallSender(config));
-            if(reason==""&&!candidate.Consent)reason="Contato não autorizado";
+            // Sem trava de consentimento (out/2026, decisão da direção): o recall é a clínica
+            // retomando o tratamento do próprio paciente. Quem pediu para parar (PARAR) fica de fora.
             if(reason==""&&!Regex.IsMatch(candidate.Phone,"^[0-9]{10,15}$"))reason="Telefone inválido";
             if(reason==""&&config.Channel=="sms"&&!SmsChannel.Mobile(candidate.Phone))reason="Sem celular para SMS";
             if(reason==""&&FlowRead<RecallOptOut>(db,"recall-optout",candidate.Phone) is not null)reason="Paciente pediu para parar";
@@ -116,7 +117,7 @@ public sealed partial class Store
         if(!config.Enabled||config.Version!=job.ConfigVersion||!RecallHours(config,now))throw new CrmException(409,"Recall pausado, alterado ou fora do horário permitido.");
         if(FlowRead<RecallOptOut>(db,"recall-optout",a.Phone) is not null)throw new CrmException(409,"Paciente pediu para parar as mensagens de recall.");
         var snapshot=FlowRead<RecallSnapshot>(db,"recall","snapshot");var latest=snapshot?.Candidates.FirstOrDefault(c=>c.Key==a.Key);
-        if(snapshot is null||now-snapshot.SyncedAt>TimeSpan.FromMinutes(5)||latest is null||latest.Revision!=a.Revision||!latest.Consent||latest.BlockReason!=""
+        if(snapshot is null||now-snapshot.SyncedAt>TimeSpan.FromMinutes(5)||latest is null||latest.Revision!=a.Revision||latest.BlockReason!=""
             ||latest.LastContact>now.AddDays(-config.CooldownDays))throw new CrmException(409,"O recall mudou na clínica. Confira a prévia atualizada.");
         var c=Read(db,job.ConversationId);
         if(c.LastIncoming>job.At)throw new CrmException(409,"Paciente enviou mensagem após o planejamento; equipe deve acompanhar.");
