@@ -14,7 +14,27 @@ public sealed class Settings
     public string TestRecipient { get; init; } = "";
     public string WebhookUser { get; init; } = "crm";
     public string WebhookPassword { get; init; } = "";
-    public Agent[] Agents { get; init; } = [];
+    // Com o login do sistema (CRM_CLINIC_LOGIN=true) a equipe vem da ponte e é relida em
+    // segundo plano (ClinicTeamWorker); por isso a lista pode TROCAR depois da partida. Quem
+    // lê recebe sempre um array inteiro — nunca um que está sendo montado.
+    Agent[] agents = [];
+    public Agent[] Agents { get => Volatile.Read(ref agents); init => agents = value; }
+    public bool ClinicLogin { get; init; }
+    public void ReplaceAgents(Agent[] next)
+    {
+        if (!ClinicLogin) throw new InvalidOperationException("A equipe só troca em segundo plano com o login do sistema.");
+        Volatile.Write(ref agents, next);
+    }
+    /// <summary>Acrescenta quem acabou de entrar e ainda não estava na última leitura da equipe.</summary>
+    public void EnsureAgent(Agent agent)
+    {
+        if (!ClinicLogin) return;
+        while (true) {
+            var atual = Volatile.Read(ref agents);
+            if (atual.Any(a => a.Id == agent.Id)) return;
+            if (Interlocked.CompareExchange(ref agents, [.. atual, agent], atual) == atual) return;
+        }
+    }
     public Inbox[] Inboxes { get; init; } = [];
     public SmsOptions Sms { get; init; } = SmsOptions.Off;
     public string LeadToken { get; init; } = "";
@@ -70,11 +90,16 @@ public sealed class Settings
             || !uri.Host.EndsWith(".api.infobip.com", StringComparison.OrdinalIgnoreCase)
             || !uri.IsDefaultPort || uri.UserInfo != "" || uri.AbsolutePath != "/" || uri.Query != "" || uri.Fragment != ""))
             throw new InvalidOperationException("URL da Infobip inválida.");
+        // Login do sistema: nenhuma conta no CRM — a equipe e a senha vêm da ponte da clínica.
+        var clinicLogin = !demo && config["CRM_CLINIC_LOGIN"] == "true";
+        if (clinicLogin && !ClinicConnector.HasConfiguration(config))
+            throw new InvalidOperationException("CRM_CLINIC_LOGIN=true exige a ponte da clínica configurada (CRM_CLINIC_URL e CRM_CLINIC_KEY).");
         var agents = demo ? new[] { new Agent("ana", "Ana • Recepção"), new Agent("bia", "Bia • Agendamento") }
+            : clinicLogin ? []
             : JsonSerializer.Deserialize<Agent[]>(File.ReadAllText(config["CRM_AGENTS_FILE"]
                 ?? throw new InvalidOperationException("Configure CRM_AGENTS_FILE com contas individuais.")))!;
-        if (agents.Length == 0 || agents.Select(a => a.Id).Distinct().Count() != agents.Length
-            || agents.Any(a => string.IsNullOrWhiteSpace(a.Id) || string.IsNullOrWhiteSpace(a.Name) || (!demo && a.PasswordHash.Length < 40)))
+        if (!clinicLogin && (agents.Length == 0 || agents.Select(a => a.Id).Distinct().Count() != agents.Length
+            || agents.Any(a => string.IsNullOrWhiteSpace(a.Id) || string.IsNullOrWhiteSpace(a.Name) || (!demo && a.PasswordHash.Length < 40))))
             throw new InvalidOperationException("Contas de atendimento inválidas.");
         var inboxes = demo ? new[] { new Inbox("5511000000001", "Recepção • demonstração") }
             : whatsAppOff ? [] : Get("INFOBIP_WHATSAPP_SENDER").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
@@ -89,7 +114,7 @@ public sealed class Settings
         var sms = SmsOptions.Read(Get, demo);
         if (whatsAppOff && !sms.Enabled)
             throw new InvalidOperationException("Sem WhatsApp, configure o canal de SMS (CRM_SMS_PROVIDER): a central precisa de pelo menos um canal.");
-        return new Settings { WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
+        return new Settings { ClinicLogin = clinicLogin, WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = Get("INFOBIP_TEST_RECIPIENT"), WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes, Sms = sms,

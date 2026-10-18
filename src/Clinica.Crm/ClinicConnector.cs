@@ -27,7 +27,13 @@ public interface IClinicConnector
     Task<RecallSnapshot> Recall(CancellationToken ct)=>Task.FromException<RecallSnapshot>(new CrmException(409,"Atualize a integração para consultar recall."));
     Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Task.FromException<RelationshipSnapshot>(new CrmException(409,"Atualize a ponte do Clinica para ver o relacionamento."));
     Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a integração para registrar recall."));
+    // O acesso ao CRM é o do sistema (CRM_CLINIC_LOGIN=true): a equipe e a senha vêm da ponte.
+    Task<ClinicTeamMember[]> Team(CancellationToken ct)=>Task.FromException<ClinicTeamMember[]>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
+    Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
 }
+
+/// <summary>A resposta da ponte à senha: o membro quando entrou; senão a frase e o código (401/403).</summary>
+public sealed record ClinicLoginResult(ClinicTeamMember? Member, string? Error, int Status);
 public sealed class ClinicConnector(IConfiguration configuration,HttpClient http) : IClinicConnector
 {
     public Task<BookingCatalog> BookingCatalog(BookingCatalogQuery input, CancellationToken ct) => Send<BookingCatalog>("/crm/v1/booking/catalog", input, ct);
@@ -69,6 +75,23 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
         try{using var doc=System.Text.Json.JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
             return doc.RootElement.TryGetProperty("error",out var e)&&e.GetString() is {Length:>0 and <=300} m?m:null;}
         catch(System.Text.Json.JsonException){return null;}
+    }
+    public Task<ClinicTeamMember[]> Team(CancellationToken ct)=>Send<ClinicTeamMember[]>("/crm/team",null,ct);
+    // A senha volta como RESULTADO, não como exceção: 401 e 403 são respostas normais da ponte
+    // ("usuário ou senha inválidos", "travado por 5 min", "sem acesso ao CRM") e a frase dela é
+    // o que a secretária precisa ler. Só a ponte fora do ar vira erro de conexão.
+    public async Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)
+    {
+        if(!Configured)throw new CrmException(409,"A conexão com a agenda ainda não foi configurada.");
+        using var req=new HttpRequestMessage(HttpMethod.Post,configuration["CRM_CLINIC_URL"]!.TrimEnd('/')+"/crm/login");
+        req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",configuration["CRM_CLINIC_KEY"]);
+        req.Content=JsonContent.Create(new{login,password});
+        using var res=await http.SendAsync(req,ct);
+        var code=(int)res.StatusCode;
+        if(code is 401 or 403)return new(null,await ClinicReason(res,ct)??"Usuário ou senha inválidos.",code);
+        if(!res.IsSuccessStatusCode)throw new CrmException(502,"Não foi possível conferir o acesso com o sistema da clínica.");
+        var member=await res.Content.ReadFromJsonAsync<ClinicTeamMember>(cancellationToken:ct);
+        return member is {Login.Length:>0,Name.Length:>0}?new(member,null,200):throw new CrmException(502,"Resposta inválida do sistema da clínica.");
     }
     public Task<RecallSnapshot> Recall(CancellationToken ct)=>Send<RecallSnapshot>("/crm/recall",null,ct);
     public Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Send<RelationshipSnapshot>("/crm/relationship",null,ct);

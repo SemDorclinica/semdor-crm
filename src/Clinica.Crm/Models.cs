@@ -1,6 +1,7 @@
 namespace Clinica.Crm;
 
-public sealed record Agent(string Id, string Name, string PasswordHash = "");
+// Admin: com o login do sistema, quem gerencia usuários no Clinica nasce administrador do CRM.
+public sealed record Agent(string Id, string Name, string PasswordHash = "", bool Admin = false);
 public sealed record Inbox(string Sender, string Name);
 public sealed record Incoming(string Id, string Sender, string Contact, string Name,
     string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null);

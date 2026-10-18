@@ -38,6 +38,8 @@ builder.Services.AddHttpClient("openai", c => { c.Timeout = TimeSpan.FromSeconds
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<ClinicTeamWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicTeamWorker>());
 builder.Services.AddSingleton<ClinicalDispatchWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicalDispatchWorker>());
 builder.Services.AddSingleton<ClinicFlowWorker>();
@@ -142,14 +144,31 @@ app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media
     agentId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), csrf = csrf.GetAndStoreTokens(ctx).RequestToken,
     agents = ctx.User.Identity?.IsAuthenticated == true || settings.Demo ? settings.Agents.Select(a => new { a.Id, a.Name }) : [],
     inboxes = ctx.User.Identity?.IsAuthenticated == true ? settings.Inboxes : [], queues = Settings.Queues,
+    clinicLogin = settings.ClinicLogin,
     stages = Store.Stages, priorities = Store.Priorities, development = app.Environment.IsDevelopment(),
     attachmentsEnabled = media.Available, recordingEnabled = media.RecordingAvailable,
     sms = ctx.User.Identity?.IsAuthenticated == true ? new { enabled = settings.Sms.Enabled, provider = settings.Sms.Label } : null,
     leads = ctx.User.Identity?.IsAuthenticated == true && settings.LeadToken.Length > 0
 }));
-app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions) =>
+app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions, IClinicConnector clinic) =>
 {
     await csrf.ValidateRequestAsync(ctx);
+    if (settings.ClinicLogin)
+    {
+        // O MESMO login e senha do sistema: quem confere é a ponte, com o travamento dos apps.
+        // A frase dela (senha errada, travado por 5 min, sem acesso ao CRM) vai inteira à tela.
+        ClinicLoginResult r;
+        try { r = await clinic.Login(input.AgentId ?? "", input.Password ?? "", ctx.RequestAborted); }
+        catch (CrmException) { return Results.Json(new { error = "Não foi possível conferir o acesso com o sistema da clínica. Tente de novo em instantes." }, statusCode: 503); }
+        catch (HttpRequestException) { return Results.Json(new { error = "Não foi possível conferir o acesso com o sistema da clínica. Tente de novo em instantes." }, statusCode: 503); }
+        catch (TaskCanceledException) when (!ctx.RequestAborted.IsCancellationRequested) { return Results.Json(new { error = "Não foi possível conferir o acesso com o sistema da clínica. Tente de novo em instantes." }, statusCode: 503); }
+        if (r.Member is not { } m) return Results.Json(new { error = r.Error ?? "Usuário ou senha inválidos." }, statusCode: r.Status is 403 ? 403 : 401);
+        var membro = new Agent(m.Login, m.Name, Admin: m.Admin);
+        settings.EnsureAgent(membro); // quem entrou antes da próxima releitura da equipe
+        var id = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, membro.Id), new Claim(ClaimTypes.Name, membro.Name),
+            new Claim(ReceptionSessions.ClaimType, sessions.Start(membro.Id))], CookieAuthenticationDefaults.AuthenticationScheme);
+        await ctx.SignInAsync(new ClaimsPrincipal(id)); return Results.Ok();
+    }
     var agent = settings.Agents.FirstOrDefault(a => a.Id == input.AgentId);
     var valid = settings.Demo;
     if (!valid && agent is not null)
