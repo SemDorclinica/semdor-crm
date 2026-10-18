@@ -41,6 +41,8 @@ builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<ClinicTeamWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicTeamWorker>());
+builder.Services.AddSingleton<DailySummaryWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DailySummaryWorker>());
 builder.Services.AddSingleton<ClinicalDispatchWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicalDispatchWorker>());
 builder.Services.AddSingleton<ClinicFlowWorker>();

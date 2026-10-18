@@ -32,6 +32,8 @@ public interface IClinicConnector
     Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
     // Quem é o paciente da conversa (out/2026): fichas candidatas pelo telefone e pelo nome/documento.
     Task<ClinicPatientCard[]> Patients(ClinicPatientLookup input,CancellationToken ct)=>Task.FromException<ClinicPatientCard[]>(new CrmException(409,"Atualize a ponte do Clinica para identificar o paciente."));
+    // O dia do CRM para a direção (out/2026, caminho A): só contagens, gravadas no banco da clínica.
+    Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para receber o resumo diário."));
 }
 
 /// <summary>A resposta da ponte à senha: o membro quando entrou; senão a frase e o código (401/403).</summary>
@@ -99,6 +101,7 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<RecallSnapshot> Recall(CancellationToken ct)=>Send<RecallSnapshot>("/crm/recall",null,ct);
     public Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Send<RelationshipSnapshot>("/crm/relationship",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
+    public Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/summary/daily",summary,ct);
     public Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Send<ClinicDispatch[]>("/crm/v1/dispatches?consumer=" + Uri.EscapeDataString(consumer), null, ct);
     public Task<ClinicDispatch> ClaimDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatch>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/claim", new ClinicDispatchClaim(consumer, 2), ct);
     public Task<ClinicDispatchPermit> SubmitDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatchPermit>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/submit", new ClinicDispatchClaim(consumer, 2), ct);
