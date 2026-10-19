@@ -83,7 +83,7 @@ public sealed class SmsChannelTests : IDisposable
     }
     [Fact] public async Task ChannelSenderRoutesByConversationChannel()
     {
-        var sender = new ChannelSender(new InfobipSender(settings, new HttpClient()), new SmsSender(settings, new HttpClient()));
+        var sender = new ChannelSender(settings, new InfobipSender(settings, new HttpClient()), new MetaCloudSender(settings, new HttpClient()), new SmsSender(settings, new HttpClient()));
         Assert.Equal("simulated", (await sender.Send(new Conversation { Sender = SmsChannel.Sender, Contact = Mobile }, new Message { Text = "Oi" })).Status);
         Assert.Equal("failed", (await sender.Send(new Conversation { Sender = SmsChannel.Sender, Contact = "551133334444" }, new Message { Text = "Oi" })).Status);
         Assert.Equal("failed", (await sender.Send(new Conversation { Sender = SmsChannel.Sender, Contact = Mobile }, new Message { Text = "Oi", AttachmentId = "a" })).Status);

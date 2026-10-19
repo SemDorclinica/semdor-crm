@@ -99,6 +99,9 @@ public sealed class MediaStore(Settings settings, IConfiguration configuration, 
     }
     public bool TrustedIncomingUrl(string? url)
     {
+        // Mídia da Meta: o webhook traz só o ID; o endereço temporário é pedido à Graph API na hora.
+        if (settings.Meta.Enabled && url is not null && url.StartsWith(MetaMidia, StringComparison.Ordinal))
+            return url.Length is > 11 and <= 111 && url[MetaMidia.Length..].All(char.IsAsciiDigit);
         return Uri.TryCreate(url, UriKind.Absolute, out var uri) && Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var origin)
             && uri.Scheme == "https" && uri.Host == origin.Host && uri.IsDefaultPort && uri.UserInfo == "" && uri.Fragment == ""
             && uri.AbsolutePath.StartsWith("/whatsapp/1/senders/", StringComparison.Ordinal) && uri.AbsolutePath.Contains("/media/", StringComparison.Ordinal);
@@ -106,7 +109,7 @@ public sealed class MediaStore(Settings settings, IConfiguration configuration, 
     public async Task<Attachment> Incoming(Conversation c, Message message, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        if (!TrustedIncomingUrl(message.MediaUrl)) throw new CrmException(409, "Este anexo não possui um endereço de mídia compatível da Infobip.");
+        if (!TrustedIncomingUrl(message.MediaUrl)) throw new CrmException(409, "Este anexo não possui um endereço de mídia compatível com o provedor do WhatsApp.");
         // The cache key never becomes a filesystem path supplied by a webhook.
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(c.Id + ":" + message.Id))).ToLowerInvariant();
         var mapping = Path.Combine(DirectoryPath, key + ".cache");
@@ -132,9 +135,30 @@ public sealed class MediaStore(Settings settings, IConfiguration configuration, 
             } finally { downloadSlots.Release(); }
         }
     }
+    const string MetaMidia = "meta-media:";
+
+    /// <summary>
+    /// A Meta entrega a mídia em dois passos: GET /{id} devolve um endereço temporário, e esse
+    /// endereço exige o MESMO token. O host do endereço é conferido (só a CDN da Meta) — o token
+    /// nunca vai para um endereço que outra pessoa escolheu.
+    /// </summary>
+    async Task<string> EnderecoMeta(string mediaId, CancellationToken ct) {
+        using var pedido = new HttpRequestMessage(HttpMethod.Get, settings.Meta.GraphBase + mediaId);
+        pedido.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Meta.Token);
+        using var resposta = await clients.CreateClient("media").SendAsync(pedido, ct);
+        if (!resposta.IsSuccessStatusCode) throw new CrmException(502, "Não foi possível recuperar o arquivo. A mídia pode ter expirado na Meta.");
+        using var doc = System.Text.Json.JsonDocument.Parse(await resposta.Content.ReadAsStringAsync(ct));
+        var url = doc.RootElement.TryGetProperty("url", out var u) ? u.GetString() : null;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https"
+            || !(uri.Host.EndsWith(".fbsbx.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".facebook.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".whatsapp.net", StringComparison.OrdinalIgnoreCase)))
+            throw new CrmException(502, "A Meta devolveu um endereço de mídia inesperado.");
+        return url!;
+    }
+
     async Task<Attachment> Download(Conversation c, Message message, string mapping, CancellationToken ct) {
-        using var request = new HttpRequestMessage(HttpMethod.Get, message.MediaUrl);
-        request.Headers.Authorization = new AuthenticationHeaderValue("App", settings.ApiKey);
+        var meta = message.MediaUrl!.StartsWith(MetaMidia, StringComparison.Ordinal);
+        using var request = new HttpRequestMessage(HttpMethod.Get, meta ? await EnderecoMeta(message.MediaUrl[MetaMidia.Length..], ct) : message.MediaUrl);
+        request.Headers.Authorization = meta ? new AuthenticationHeaderValue("Bearer", settings.Meta.Token) : new AuthenticationHeaderValue("App", settings.ApiKey);
         using var response = await clients.CreateClient("media").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode) throw new CrmException(502, "Não foi possível recuperar o arquivo. A mídia pode ter expirado na Infobip.");
         if (response.Content.Headers.ContentLength > Limit) throw new CrmException(400, "Este arquivo excede 16 MB.");

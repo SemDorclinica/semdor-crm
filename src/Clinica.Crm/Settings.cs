@@ -44,6 +44,8 @@ public sealed class Settings
     // O sinal vem da LEITURA da configuração, nunca de uma lista de números vazia: quem monta
     // Settings à mão (testes, ferramentas) continua com o WhatsApp ligado, que é o de sempre.
     public bool WhatsAppOff { get; init; }
+    /// <summary>A API oficial direta da Meta (Cloud API). Desligada = Infobip (ou WhatsApp desligado).</summary>
+    public MetaCloudOptions Meta { get; init; } = MetaCloudOptions.Off;
     public bool WhatsAppEnabled => !WhatsAppOff;
     public bool KnownSender(string sender) => Inboxes.Any(i => i.Sender == sender) || SmsChannel.Is(sender) && Sms.Enabled;
     public static readonly string[] Queues = ["Recepção", "Agendamento", "Financeiro"];
@@ -85,8 +87,13 @@ public sealed class Settings
         // WhatsApp desligado = NENHUMA das três variáveis da Infobip. Basta uma preenchida para a
         // instalação ser tratada como WhatsApp ligado e as três passarem a ser exigidas: um erro
         // de digitação não pode desligar o canal em silêncio.
-        var whatsAppOff = !demo && baseUrl.Length == 0 && Get("INFOBIP_API_KEY").Length == 0 && Get("INFOBIP_WHATSAPP_SENDER").Length == 0;
-        if (!demo && !whatsAppOff && (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != "https"
+        var infobipOff = baseUrl.Length == 0 && Get("INFOBIP_API_KEY").Length == 0 && Get("INFOBIP_WHATSAPP_SENDER").Length == 0;
+        var meta = demo ? MetaCloudOptions.Off : MetaCloudOptions.Read(Get);
+        // Um provedor por instalação: os dois juntos dariam duas verdades sobre o mesmo envio.
+        if (meta.Enabled && !infobipOff)
+            throw new InvalidOperationException("Configure SÓ um provedor de WhatsApp: as variáveis META_WA_* (API oficial da Meta) ou as INFOBIP_*, nunca as duas.");
+        var whatsAppOff = !demo && infobipOff && !meta.Enabled;
+        if (!demo && !whatsAppOff && !meta.Enabled && (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri) || uri.Scheme != "https"
             || !uri.Host.EndsWith(".api.infobip.com", StringComparison.OrdinalIgnoreCase)
             || !uri.IsDefaultPort || uri.UserInfo != "" || uri.AbsolutePath != "/" || uri.Query != "" || uri.Fragment != ""))
             throw new InvalidOperationException("URL da Infobip inválida.");
@@ -102,21 +109,23 @@ public sealed class Settings
             || agents.Any(a => string.IsNullOrWhiteSpace(a.Id) || string.IsNullOrWhiteSpace(a.Name) || (!demo && a.PasswordHash.Length < 40))))
             throw new InvalidOperationException("Contas de atendimento inválidas.");
         var inboxes = demo ? new[] { new Inbox("5511000000001", "Recepção • demonstração") }
-            : whatsAppOff ? [] : Get("INFOBIP_WHATSAPP_SENDER").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : whatsAppOff ? [] : meta.Enabled ? [new Inbox(meta.Sender, "WhatsApp 1")] : Get("INFOBIP_WHATSAPP_SENDER").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select((n, i) => new Inbox(n, $"WhatsApp {i + 1}")).ToArray();
         if (!whatsAppOff && inboxes.Length == 0 || inboxes.Any(i => i.Sender.Any(c => !char.IsAsciiDigit(c))))
             throw new InvalidOperationException("Configure os remetentes WhatsApp com DDI, apenas dígitos.");
         if (production && !whatsAppOff && (inboxes.Length != 1 || inboxes[0].Sender.Length is < 10 or > 15))
             throw new InvalidOperationException("Produção exige um único remetente WhatsApp, com DDI e 10 a 15 dígitos.");
-        if (!demo && (!whatsAppOff && Get("INFOBIP_API_KEY").Length < 10 || Get("CRM_WEBHOOK_PASSWORD").Length < 24
-            || !production && string.IsNullOrWhiteSpace(Get("INFOBIP_TEST_RECIPIENT"))))
+        // O destinatário de teste do piloto vale para os dois provedores (o nome é o de sempre).
+        var testRecipient = Get("INFOBIP_TEST_RECIPIENT") is { Length: > 0 } tr ? tr : Get("META_WA_TEST_RECIPIENT");
+        if (!demo && (!whatsAppOff && !meta.Enabled && Get("INFOBIP_API_KEY").Length < 10 || Get("CRM_WEBHOOK_PASSWORD").Length < 24
+            || !production && string.IsNullOrWhiteSpace(testRecipient)))
             throw new InvalidOperationException("Configure a chave e a senha de webhook; o piloto também exige destinatário de teste.");
         var sms = SmsOptions.Read(Get, demo);
         if (whatsAppOff && !sms.Enabled)
             throw new InvalidOperationException("Sem WhatsApp, configure o canal de SMS (CRM_SMS_PROVIDER): a central precisa de pelo menos um canal.");
         return new Settings { ClinicLogin = clinicLogin, WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
-            TestRecipient = Get("INFOBIP_TEST_RECIPIENT"), WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
+            TestRecipient = testRecipient, Meta = meta, WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes, Sms = sms,
             LeadToken = demo ? "demo-lead-token-local-0000000000" : Get("CRM_LEAD_TOKEN") is { Length: >= 24 } lead ? lead : "" };
     }
