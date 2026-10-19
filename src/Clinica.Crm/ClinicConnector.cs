@@ -213,6 +213,21 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                         if(values.Any(v=>v.Length>500||v.Contains('\n')||v.Contains('\r')))throw new CrmException(409,"Confira os dados do agendamento antes de enviar o lembrete.");
                         message=new(){Type="TEMPLATE",Template=new(template.Name,template.Language,values,template.Buttons.Length==0?null:[$"CONFIRMAR {job.Token}",$"REMARCAR {job.Token}",$"CANCELAR {job.Token}"]),Text=Regex.Replace(template.Text,@"\{\{(\d+)\}\}",m=>values[int.Parse(m.Groups[1].Value)-1])};
                     }
+                    if(job.Kind=="booked")
+                    {
+                        // Relê a agenda antes de enviar: horário cancelado no meio do caminho não recebe "foi agendada".
+                        var snapshot=await clinic.Snapshot(ct);store.SyncClinic(snapshot);
+                        var ap=snapshot.Appointments.FirstOrDefault(a=>a.Id==job.Appointment!.Id);
+                        if(ap is null||ap.Status!="scheduled"||ap.StartsAt<=DateTimeOffset.UtcNow)
+                        {store.FinishJob(job.Id,"skipped","Horário cancelado ou já passou antes do envio");continue;}
+                        var config=store.FlowConfig();var c=store.Get(job.ConversationId);
+                        var template=(await rich.Templates(c.Sender)).FirstOrDefault(t=>t.Name==config.BookingTemplateName&&t.Language==config.TemplateLanguage&&t.Supported&&t.Parameters==2&&t.Buttons.Length==0);
+                        if(template is null)throw new CrmException(409,"Use um modelo aprovado de texto, sem botões, com 2 campos: nome e data/hora.");
+                        var local=TimeZoneInfo.ConvertTime(ap.StartsAt,TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
+                        string[] values=[ap.Name.Split(' ',StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()??"Olá",local.ToString("dd/MM/yyyy 'às' HH:mm")];
+                        if(values.Any(v=>v.Length>500||v.Contains('\n')||v.Contains('\r')))throw new CrmException(409,"Confira os dados do agendamento antes de enviar.");
+                        message=new(){Type="TEMPLATE",Template=new(template.Name,template.Language,values),Text=Regex.Replace(template.Text,@"\{\{(\d+)\}\}",m=>values[int.Parse(m.Groups[1].Value)-1])};
+                    }
                     var reservation=store.ReserveFlowMessage(job,message);var resultSend=await sender.Send(reservation.Conversation,reservation.Message);
                     store.Complete(job.ConversationId,job.MessageId,resultSend);store.FinishJob(job.Id,resultSend.Status,resultSend.Error??"Mensagem "+resultSend.Status);
                     if(job.Kind=="ai-reply"&&resultSend.Status is "failed" or "uncertain")store.AiDeliveryFailed(job);

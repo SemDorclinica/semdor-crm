@@ -49,7 +49,7 @@ public sealed class ProductionFlowTests : IDisposable {
     public void ReminderPlanningUsesProfilePolicyAndPauseBlocksDelivery(string profile, int expected) {
         fixture.Values["CRM_PROFILE"] = profile; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
         var settings = Settings.Read(fixture.Config(), fixture.Environment()); var store = new Store(settings); var workspace = new WorkspaceStore(settings);
-        var config = store.FlowConfig(); config.RemindersEnabled = true; config.TemplateName = "semdor_ficticio"; store.SaveFlow(config, "ana", workspace);
+        var config = store.FlowConfig(); config.RemindersEnabled = true; config.ReminderHour = 0; config.TemplateName = "semdor_ficticio"; store.SaveFlow(config, "ana", workspace);
         var now = DateTimeOffset.UtcNow;
         store.SyncClinic(new(now, [], [Appointment(1), Appointment(2)])); store.PlanReminders(now); store.PlanReminders(now);
         Assert.Equal(expected, store.Jobs().Count);

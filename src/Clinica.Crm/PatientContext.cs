@@ -78,7 +78,7 @@ public sealed class PatientContext(Store store, AccessPolicy access, IClinicConn
         var activity = snapshot.Jobs.Where(j => selected is not null
             && (j.Appointment?.PatientId == selected || j.Recall?.PatientId == selected || j.RecallNotice?.PatientId == selected)
             && j.Kind is
-            "reminder" or "decision" or "notice" or "reschedule" or "recall" or "recall-notice")
+            "reminder" or "booked" or "decision" or "notice" or "reschedule" or "recall" or "recall-notice")
             .Take(30).Select(j => new ContextActivity(j.Kind, j.State, j.Description, j.At, j.Appointment?.Id)).ToArray();
         var tasks = access.Tasks(actor).Where(t => t.ConversationId == conversationId && !t.Done)
             .OrderBy(t => t.DueAt).Select(t => new ContextTask(t.Id, t.Title, t.AgentId, t.DueAt)).ToArray();
