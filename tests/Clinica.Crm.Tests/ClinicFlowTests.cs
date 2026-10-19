@@ -59,11 +59,21 @@ public sealed class ClinicFlowTests : IDisposable
     [Fact] public void SpecialtyChangeRequiresOwnerOrManagerAndCatalog(){store.Receive([Input("Oi")]);var c=store.List().Single();Assert.Equal(403,Assert.Throws<CrmException>(()=>store.SetSpecialty(c.Id,"bia",c.Version,"ClinicaDaDor",workspace)).Status);c=store.SetSpecialty(c.Id,"ana",c.Version,"ClinicaDaDor",workspace);Assert.Equal("Normal",c.Priority);Assert.Equal(400,Assert.Throws<CrmException>(()=>store.SetSpecialty(c.Id,"ana",c.Version,"unknown",workspace)).Status);}
     [Fact] public async Task CompatibleReminderIsSentOnceAndSourceIsNotified(){var config=Configure(false,true);config.TemplateName="confirmacao_consulta";store.SaveFlow(config,"ana",workspace);var sender=new FakeSender();var clinic=new FakeClinic(Appointment());var worker=new ClinicFlowWorker(store,clinic,sender,new RichMessaging(settings,new HttpClient()),NullLogger<ClinicFlowWorker>.Instance);await worker.Tick(default);await worker.Tick(default);Assert.Equal(1,sender.Count);Assert.Equal("simulated",store.Jobs().Single(j=>j.Kind=="reminder").State);Assert.Equal("done",store.Jobs().Single(j=>j.Kind=="notice").State);var msg=store.List().Single().Messages.Single();Assert.Equal("TEMPLATE",msg.Type);Assert.Contains("CANCELAR ",msg.Text);Assert.Contains("CONFIRMAR ",msg.Text);}
     [Fact] public async Task TwoParameterReminderUsesButtonsWithoutExposingCommandCodes(){var config=Configure(false,true);config.TemplateName="semdor_confirmacao_24h";store.SaveFlow(config,"ana",workspace);var worker=new ClinicFlowWorker(store,new FakeClinic(Appointment()),new FakeSender(),new RichMessaging(settings,new HttpClient()),NullLogger<ClinicFlowWorker>.Instance);await worker.Tick(default);var m=store.List().Single().Messages.Single();Assert.Equal(2,m.Template!.Parameters.Length);Assert.Equal(3,m.Template.ButtonPayloads!.Length);Assert.StartsWith("CONFIRMAR ",m.Template.ButtonPayloads[0]);Assert.DoesNotContain(m.Template.ButtonPayloads[0],m.Text);Assert.Equal("simulated",m.Status);}
+    // A centralização é OPT-IN e separada da fila de envios (out/2026): só ela cala o lembrete e o recall do CRM.
     [Fact] public async Task CentralizedDispatchDoesNotRunCompetingReminderOrRecallSenders() {
+        Configure(false,true);store.SyncClinic(new(DateTimeOffset.UtcNow,[],[Appointment()]));store.PlanReminders(DateTimeOffset.UtcNow);
+        var configuration=new Microsoft.Extensions.Configuration.ConfigurationManager();configuration["CRM_CLINICAL_DISPATCH_ENABLED"]="true";configuration["CRM_CLINICAL_CENTRALIZED_CONTACTS"]="true";
+        var sender=new FakeSender();var worker=new ClinicFlowWorker(store,new FakeClinic(Appointment()),sender,new RichMessaging(settings,new HttpClient()),NullLogger<ClinicFlowWorker>.Instance,configuration:configuration);
+        await worker.Tick(default);Assert.Equal(0,sender.Count);var job=Assert.Single(store.Jobs());Assert.Equal("blocked",job.State);Assert.Contains("centralizados",job.Description);
+    }
+    // Ligar a fila de envios (documentos) NÃO desliga o lembrete do CRM: sem a centralização, o lembrete sai.
+    [Fact] public async Task DocumentDispatchAloneKeepsTheCrmReminder() {
         Configure(false,true);store.SyncClinic(new(DateTimeOffset.UtcNow,[],[Appointment()]));store.PlanReminders(DateTimeOffset.UtcNow);
         var configuration=new Microsoft.Extensions.Configuration.ConfigurationManager();configuration["CRM_CLINICAL_DISPATCH_ENABLED"]="true";
         var sender=new FakeSender();var worker=new ClinicFlowWorker(store,new FakeClinic(Appointment()),sender,new RichMessaging(settings,new HttpClient()),NullLogger<ClinicFlowWorker>.Instance,configuration:configuration);
-        await worker.Tick(default);Assert.Equal(0,sender.Count);Assert.Equal("blocked",Assert.Single(store.Jobs()).State);
+        await worker.Tick(default);var job=Assert.Single(store.Jobs(),j=>j.Kind=="reminder");
+        // O lembrete foi TENTADO (aqui, sem modelo aprovado no teste) — não barrado pela centralização.
+        Assert.DoesNotContain("centralizados",job.Description);Assert.NotEqual("queued",job.State);
     }
     static ClinicAppointment Appointment()=>new(1,1,"Pessoa fictícia","5511999990001",DateTimeOffset.UtcNow.AddHours(23),"ClinicaDaDor","Clínica da Dor","Equipe","scheduled","revision1","pending");
     sealed class FakeSender:IMessageSender{public int Count;public Task<SendResult> Send(Conversation c,Message m){Count++;return Task.FromResult(new SendResult("simulated"));}}

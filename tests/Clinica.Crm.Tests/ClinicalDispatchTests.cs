@@ -102,6 +102,25 @@ public sealed class ClinicalDispatchTests : IDisposable {
         Incoming();clinic.Rows.Add(Row());clinic.DenyPermit=true;await Worker().Tick(default);await Worker().Tick(default);
         Assert.Equal(0,sender.Calls);Assert.Equal("blocked",clinic.Reports.Last().Status);
     }
+    // Documento da clínica fora da janela de 24 h pela API OFICIAL da Meta (out/2026): o modelo
+    // aprovado semdor_documento (UTILITY, cabeçalho DOCUMENT, 1 parâmetro = primeiro nome) é
+    // achado na lista da Meta e o envelope leva o PDF no cabeçalho e o nome no corpo.
+    [Fact] public async Task MetaDocumentTemplateSemdorDocumentoCarriesPdfAndFirstName() {
+        config["CRM_CLINICAL_DOCUMENT_TEMPLATE"]="semdor_documento";
+        var meta=new Settings{Inboxes=settings.Inboxes,Meta=new MetaCloudOptions(true,"token-de-teste","1098765432101",settings.Inboxes[0].Sender,"verificacao-com-24-ou-mais-chars","segredo","v21.0"){WabaId="123456"}};
+        var richMeta=new RichMessaging(meta,new HttpClient(new MetaTemplates()));
+        var pdf=Encoding.UTF8.GetBytes("%PDF-1.7\nfictício\n%%EOF");clinic.Rows.Add(Row(pdf) with { Source="DocumentoClinico" });
+        await new ClinicalDispatchWorker(store,settings,clinic,sender,richMeta,media,config,NullLogger<ClinicalDispatchWorker>.Instance).Tick(default);
+        Assert.Equal(1,sender.Calls);var m=sender.Last!;
+        Assert.Equal("TEMPLATE",m.Type);Assert.True(m.TemplateDocument);Assert.Equal("semdor_documento",m.Template!.Name);
+        Assert.Equal(new[]{"Paciente"},m.Template.Parameters);Assert.Equal(pdf,File.ReadAllBytes(media.FilePath(m.AttachmentId!)));
+        var corpo=JsonSerializer.SerializeToElement(MetaWebhooks.Corpo(new Conversation{Contact=settings.TestRecipient},m));
+        var componentes=corpo.GetProperty("template").GetProperty("components");
+        var doc=componentes[0].GetProperty("parameters")[0].GetProperty("document");
+        Assert.Equal(m.MediaUrl,doc.GetProperty("link").GetString());Assert.Equal("atestado.pdf",doc.GetProperty("filename").GetString());
+        Assert.Equal("Paciente",componentes[1].GetProperty("parameters")[0].GetProperty("text").GetString());
+    }
+    sealed class MetaTemplates:HttpMessageHandler { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken ct)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("""{"data":[{"name":"semdor_documento","language":"pt_BR","status":"APPROVED","category":"UTILITY","components":[{"type":"HEADER","format":"DOCUMENT"},{"type":"BODY","text":"Olá, {{1}}! Segue o documento que a Clínica SemDor preparou para você. Se tiver qualquer dúvida, é só responder esta mensagem."}]}]}""")}); }
     sealed class NoHttp:IHttpClientFactory { public HttpClient CreateClient(string n)=>throw new Exception("No network"); }
     sealed class FakeSender:IMessageSender { public int Calls;public Message? Last;public SendResult Result=new("accepted");public Task<SendResult> Send(Conversation c,Message m){Calls++;Last=m;return Task.FromResult(Result);} }
     sealed class FakeClinic:IClinicConnector {

@@ -153,7 +153,12 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 if(sent.Kind=="recall")store.PlanRecallNotice(sent);else store.PlanSentNotice(sent);
             // Vale nos dois regimes: o lembrete pode ter saído pelo SMS do Clinica.
             store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow);
-            var clinicalDispatch = configuration?["CRM_CLINICAL_DISPATCH_ENABLED"] == "true";
+            // CENTRALIZAR os contatos no Clínico é uma decisão SEPARADA de ligar a fila de envios
+            // (out/2026): ligar CRM_CLINICAL_DISPATCH_ENABLED para mandar documentos não pode
+            // calar o lembrete das 06:00 nem a mensagem de marcação. Só com
+            // CRM_CLINICAL_CENTRALIZED_CONTACTS=true o CRM deixa de planejar lembrete e recall
+            // e bloqueia os que estavam na fila — aí quem pede é o Clínico. Padrão: desligado.
+            var clinicalDispatch = configuration?["CRM_CLINICAL_CENTRALIZED_CONTACTS"] == "true";
             if (!clinicalDispatch) {
                 store.PlanReminders(DateTimeOffset.UtcNow);
                 store.PlanRecall(DateTimeOffset.UtcNow);
