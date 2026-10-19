@@ -117,6 +117,52 @@ public class MetaCloudTests
             comps[2].GetProperty("index").GetString(), comps[2].GetProperty("parameters")[0].GetProperty("payload").GetString()));
     }
 
+    static WhatsAppTemplate Modelo(string json) => RichMessaging.ParseTemplate(RichMessaging.EstruturaDaMeta(Json(json)));
+
+    [Fact]
+    public void Modelo_do_lembrete_da_Meta_chega_com_dois_campos_e_os_tres_botoes_na_ordem()
+    {
+        var t = Modelo("{\"name\":\"semdor_lembrete_sessao\",\"language\":\"pt_BR\",\"status\":\"APPROVED\",\"category\":\"UTILITY\",\"components\":[" +
+            "{\"type\":\"BODY\",\"text\":\"Olá, {{1}}! Sua sessão está marcada para {{2}}. Você confirma?\"}," +
+            "{\"type\":\"BUTTONS\",\"buttons\":[{\"type\":\"QUICK_REPLY\",\"text\":\"Confirmar\"},{\"type\":\"QUICK_REPLY\",\"text\":\"Remarcar\"},{\"type\":\"QUICK_REPLY\",\"text\":\"Cancelar\"}]}]}");
+        Assert.True(t.Supported);
+        Assert.Equal(("semdor_lembrete_sessao", "pt_BR", "UTILITY", 2), (t.Name, t.Language, t.Category, t.Parameters));
+        Assert.Equal(new[] { "Confirmar", "Remarcar", "Cancelar" }, t.Buttons);
+    }
+
+    [Fact]
+    public void Modelo_pendente_de_aprovacao_ou_com_botao_de_link_nao_e_oferecido()
+    {
+        var pendente = Modelo("{\"name\":\"a\",\"language\":\"pt_BR\",\"status\":\"PENDING\",\"category\":\"UTILITY\",\"components\":[{\"type\":\"BODY\",\"text\":\"Olá, {{1}}! Aqui é da Clínica SemDor.\"}]}");
+        var comLink = Modelo("{\"name\":\"b\",\"language\":\"pt_BR\",\"status\":\"APPROVED\",\"category\":\"MARKETING\",\"components\":[{\"type\":\"BODY\",\"text\":\"Olá, {{1}}! Aqui é da Clínica SemDor.\"},{\"type\":\"BUTTONS\",\"buttons\":[{\"type\":\"URL\",\"text\":\"Site\"}]}]}");
+        Assert.False(pendente.Supported);
+        Assert.False(comLink.Supported);
+    }
+
+    [Fact]
+    public void Modelo_com_cabecalho_de_documento_serve_so_para_o_envio_de_PDF()
+    {
+        var t = Modelo("{\"name\":\"semdor_documento\",\"language\":\"pt_BR\",\"status\":\"APPROVED\",\"category\":\"UTILITY\",\"components\":[" +
+            "{\"type\":\"HEADER\",\"format\":\"DOCUMENT\"},{\"type\":\"BODY\",\"text\":\"Olá, {{1}}! Segue o documento da Clínica SemDor.\"}]}");
+        Assert.True(t.DocumentSupported);
+        Assert.False(t.Supported);
+    }
+
+    [Fact]
+    public void A_conta_dos_modelos_e_opcional_mas_so_digitos()
+    {
+        var cheia = new Dictionary<string, string>
+        {
+            ["META_WA_TOKEN"] = "token-de-acesso-de-teste-123", ["META_WA_PHONE_NUMBER_ID"] = "1098765432101", ["META_WA_SENDER"] = "5522999990000",
+            ["META_WA_VERIFY_TOKEN"] = "token-de-verificacao-com-24-ou-mais", ["META_WA_APP_SECRET"] = "segredo-do-app-de-teste"
+        };
+        Assert.Equal("", MetaCloudOptions.Read(k => cheia.GetValueOrDefault(k, "")).WabaId);
+        cheia["META_WA_WABA_ID"] = "1118730531107928";
+        Assert.Equal("1118730531107928", MetaCloudOptions.Read(k => cheia.GetValueOrDefault(k, "")).WabaId);
+        cheia["META_WA_WABA_ID"] = "abc";
+        Assert.Throws<InvalidOperationException>(() => MetaCloudOptions.Read(k => cheia.GetValueOrDefault(k, "")));
+    }
+
     [Fact]
     public void Configuracao_pela_metade_e_recusada_e_nenhuma_variavel_desliga()
     {

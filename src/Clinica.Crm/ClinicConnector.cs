@@ -222,7 +222,7 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 }
                 catch(CrmException ex){store.FinishJob(job.Id,"blocked",ex.Message);if(job.Kind=="ai-reply")store.AiDeliveryFailed(job);}
                 catch(Exception)
-                {store.FinishJob(job.Id,"uncertain","Resultado não confirmado. Confira a agenda ou a Infobip antes de reenviar.");if(job.Kind=="ai-reply")store.AiDeliveryFailed(job);}
+                {store.FinishJob(job.Id,"uncertain","Resultado não confirmado. Confira a agenda e o envio no provedor antes de reenviar.");if(job.Kind=="ai-reply")store.AiDeliveryFailed(job);}
             }
         }
         finally{gate.Release();}

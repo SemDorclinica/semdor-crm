@@ -18,6 +18,7 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
         if (SmsChannel.Is(sender)) return [];
         if (!settings.Inboxes.Any(i => i.Sender == sender)) throw new CrmException(400, "Número não configurado.");
         if (settings.Demo) return [new("semdor_confirmacao_24h", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta na Clínica SemDor está agendada para {{2}}. Confirme sua presença ou escolha uma das opções abaixo.", 2, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("recall_semdor", "pt_BR", "APPROVED", "Olá, {{1}}! Aqui é da Clínica SemDor. Quer conversar sobre um novo agendamento? Para suspender os convites, responda PARAR.", 1, true, ""),new("confirmacao_botoes", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário é {{2}}. {{3}}", 3, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("confirmacao_exemplo", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta está agendada para {{2}}. Podemos confirmar?", 2, true, ""), new("confirmacao_consulta", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário na Clínica SemDor está agendado para {{2}}. {{3}}", 3, true, "")];
+        if (settings.Meta.Enabled) return await TemplatesDaMeta();
         using var request = new HttpRequestMessage(HttpMethod.Get, settings.BaseUrl.TrimEnd('/') + "/whatsapp/2/senders/" + sender + "/templates");
         request.Headers.Authorization = new AuthenticationHeaderValue("App", settings.ApiKey);
         try
@@ -29,6 +30,64 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
         { throw new CrmException(502, "Não foi possível carregar os modelos da Infobip. Tente novamente."); }
+    }
+    /// <summary>
+    /// Os modelos aprovados na conta da Meta (Graph: /{waba}/message_templates), com paginação.
+    /// Cada um passa pela MESMA regra do provedor anterior (<see cref="ParseTemplate"/>), via
+    /// <see cref="EstruturaDaMeta"/>: duas leituras de "modelo suportado" divergiriam na primeira correção.
+    /// </summary>
+    async Task<WhatsAppTemplate[]> TemplatesDaMeta()
+    {
+        var o = settings.Meta;
+        if (o.WabaId.Length == 0) throw new CrmException(412, "Configure META_WA_WABA_ID (a conta do WhatsApp Business) para o CRM listar os modelos aprovados.");
+        var lista = new List<WhatsAppTemplate>();
+        string? url = o.GraphBase + o.WabaId + "/message_templates?fields=name,language,status,category,components&limit=100";
+        try
+        {
+            for (var pagina = 0; url is not null && pagina < 10; pagina++)
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, url);
+                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", o.Token);
+                using var response = await client.SendAsync(request);
+                if (!response.IsSuccessStatusCode) throw new CrmException(502, $"Não foi possível consultar os modelos na Meta (HTTP {(int)response.StatusCode}).");
+                using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                foreach (var t in json.RootElement.GetProperty("data").EnumerateArray())
+                    lista.Add(ParseTemplate(EstruturaDaMeta(t)));
+                url = json.RootElement.TryGetProperty("paging", out var p) && p.TryGetProperty("next", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+                // A paginação só segue dentro da própria Graph API: o token não vai para endereço nenhum que a resposta inventar.
+                if (url is not null && !url.StartsWith("https://graph.facebook.com/", StringComparison.Ordinal)) url = null;
+            }
+            return lista.ToArray();
+        }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
+        { throw new CrmException(502, "Não foi possível carregar os modelos da Meta. Tente novamente."); }
+    }
+
+    /// <summary>
+    /// O modelo da Meta (components: HEADER, BODY, FOOTER, BUTTONS) reescrito na forma
+    /// (structure: header, body, buttons) que <see cref="ParseTemplate"/> já sabe julgar. Puro, com teste.
+    /// </summary>
+    public static JsonElement EstruturaDaMeta(JsonElement t)
+    {
+        object? header = null; string body = ""; var buttons = new List<object>();
+        if (t.TryGetProperty("components", out var comps) && comps.ValueKind == JsonValueKind.Array)
+            foreach (var c in comps.EnumerateArray())
+                switch (Text(c, "type").ToUpperInvariant())
+                {
+                    case "HEADER": header = new { format = Text(c, "format").ToUpperInvariant(), text = Text(c, "text") }; break;
+                    case "BODY": body = Text(c, "text"); break;
+                    case "BUTTONS":
+                        if (c.TryGetProperty("buttons", out var bs) && bs.ValueKind == JsonValueKind.Array)
+                            foreach (var b in bs.EnumerateArray()) buttons.Add(new { type = Text(b, "type").ToUpperInvariant(), text = Text(b, "text") });
+                        break;
+                }
+        var estrutura = new Dictionary<string, object?> { ["body"] = new { text = body }, ["buttons"] = buttons };
+        if (header is not null) estrutura["header"] = header;
+        return JsonSerializer.SerializeToElement(new
+        {
+            name = Text(t, "name"), language = Text(t, "language"), status = Text(t, "status").ToUpperInvariant(),
+            category = Text(t, "category").ToUpperInvariant(), structure = estrutura
+        });
     }
     static string Text(JsonElement e, string key) => e.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
     public static WhatsAppTemplate ParseTemplate(JsonElement t)

@@ -23,6 +23,12 @@ public sealed record MetaCloudOptions(bool Enabled, string Token, string PhoneNu
     public string GraphBase => "https://graph.facebook.com/" + ApiVersion + "/";
 
     /// <summary>
+    /// A conta do WhatsApp Business (WABA) dona dos MODELOS. Opcional para conversar; sem ela o CRM
+    /// não lista modelos, e o lembrete, o recall e o envio fora da janela dizem isso em vez de falhar calados.
+    /// </summary>
+    public string WabaId { get; init; } = "";
+
+    /// <summary>
     /// Desligado = NENHUMA variável META_WA_*. Basta uma preenchida para todas passarem a ser
     /// exigidas: um erro de digitação não pode desligar o canal em silêncio (a regra da Infobip).
     /// </summary>
@@ -39,7 +45,9 @@ public sealed record MetaCloudOptions(bool Enabled, string Token, string PhoneNu
             throw new InvalidOperationException("META_WA_PHONE_NUMBER_ID e META_WA_SENDER são só dígitos (o remetente com DDI, 10 a 15 dígitos).");
         if (get("META_WA_VERIFY_TOKEN").Length < 24 || get("META_WA_APP_SECRET").Length < 16 || get("META_WA_TOKEN").Length < 20)
             throw new InvalidOperationException("Token de verificação (24+), segredo do app e token de acesso da Meta são obrigatórios.");
-        return new(true, get("META_WA_TOKEN"), phoneId, sender, get("META_WA_VERIFY_TOKEN"), get("META_WA_APP_SECRET"), versao);
+        var waba = get("META_WA_WABA_ID");
+        if (!waba.All(char.IsAsciiDigit)) throw new InvalidOperationException("META_WA_WABA_ID é só dígitos (a identificação da conta do WhatsApp Business).");
+        return new(true, get("META_WA_TOKEN"), phoneId, sender, get("META_WA_VERIFY_TOKEN"), get("META_WA_APP_SECRET"), versao) { WabaId = waba };
     }
 }
 
