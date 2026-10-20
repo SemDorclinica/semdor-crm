@@ -38,6 +38,15 @@ public sealed class ClinicFlowTests : IDisposable
         Assert.False(Store.LembreteAindaVale(null,planejado,agora));
         Assert.False(Store.LembreteAindaVale(planejado,planejado,Brasilia(21,15)));                   // já passou
     }
+    [Fact] public async Task ModeloComBotoesDaAgendaNaoSaiAMaoMasSaudacaoSai(){
+        var rich=new RichMessaging(settings,new HttpClient());var c=new Conversation{Sender="sender",Contact="5511999990001",Name="Maria"};
+        // Confirmar/Remarcar/Cancelar ficam presos ao código do horário: só a automação manda.
+        var agenda=new Reply(0,Guid.NewGuid().ToString(),"",Template:new("semdor_confirmacao_24h","pt_BR",["Maria","amanhã às 10:00"]));
+        var erro=await Assert.ThrowsAsync<CrmException>(()=>rich.Prepare(c,"ana",agenda,null!));Assert.Contains("automação da agenda",erro.Message);
+        // Modelo de texto sem botões continua saindo à mão, sem botões inventados.
+        var texto=await rich.Prepare(c,"ana",new Reply(0,Guid.NewGuid().ToString(),"",Template:new("recall_semdor","pt_BR",["Maria"])),null!);
+        Assert.True(texto!.Template!.ButtonPayloads is null or {Length:0});
+    }
     [Fact] public void MensagemAoMarcarSoParaOQueAcabouDeSerMarcado(){
         var agora=Brasilia(19,15);
         Assert.True(Store.AvisaMarcacaoAgora(Sessao(Brasilia(25,9),marcadoEm:agora.AddMinutes(-3)),agora));
