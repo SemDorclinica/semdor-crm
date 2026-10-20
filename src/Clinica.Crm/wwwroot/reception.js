@@ -61,12 +61,18 @@
   }
   /** Avisos que ainda não foram anunciados neste navegador. */
   const fresh = (list, seen) => (list || []).filter(n => !seen.has(n.id));
+  /**
+   * O número do sino (out/2026, visto/lido — a regra do sino do Clinica): quantos avisos que pedem
+   * ação esta atendente ainda NÃO VIU. Abrir o sino vê tudo e o número some; o que ela ainda não
+   * tratou continua destacado lá dentro, porque LIDO é outra marca.
+   */
+  const unseen = (list, seen) => (list || []).filter(n => action(n) && !seen.has(n.id)).length;
+  /** As abas do sino: o que pede ação (não vem, sem resposta) e quem confirmou. */
+  const tabs = list => ({ action: (list || []).filter(action), confirmed: (list || []).filter(n => !action(n)) });
 
   function mount(ctx) {
     const { $, esc, api, run, toast, open, showPage } = ctx;
-    let notices = [], seen = new Set(), first = true, candidates = [];
-    try { seen = new Set(JSON.parse(localStorage.getItem('semdor.notices.seen') || '[]')); } catch { seen = new Set(); }
-    const remember = () => { try { localStorage.setItem('semdor.notices.seen', JSON.stringify([...seen].slice(-400))); } catch { } };
+    let notices = [], seen = new Set(), read = new Set(), announced = new Set(), first = true, candidates = [], tab = 'action', legacy = false;
 
     async function conversationFor(phone, name) {
       const c = await api('conversations', { sender: 'sms', contact: phone, name: name || 'Paciente' });
@@ -82,51 +88,89 @@
     function renderToday() {
       const el = $('todayNotices'); if (!el) return;
       const list = notices.filter(action).slice(0, 12);
-      el.innerHTML = list.map(n => `<article class="day-row notice-row"><span class="pill ${kinds[n.kind].tone}">${esc(kinds[n.kind].label)}</span>
-        <div><strong>${esc(n.name)}</strong><small>${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></div>
-        <button class="small-button primary" data-notice-today="${esc(n.id)}">Enviar mensagem</button></article>`).join('')
+      const ini = t => String(t || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+      el.innerHTML = list.map(n => `<article class="q-row notice-row" data-notice="${esc(n.id)}"><span class="avatar">${esc(ini(n.name))}</span>
+        <div class="q-who"><strong>${esc(n.name)}</strong><small>${esc(kinds[n.kind].verb.charAt(0).toUpperCase() + kinds[n.kind].verb.slice(1))} · ${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></div>
+        <div class="q-acts"><span class="pill ${kinds[n.kind].tone}">${esc(kinds[n.kind].label)}</span><button class="small-button ${n.kind === 'not-coming' ? 'primary' : ''}" data-notice-today="${esc(n.id)}">Escrever</button></div></article>`).join('')
         || '<div class="day-empty">Ninguém desmarcou nem ficou sem responder ao lembrete.<small>Quem avisar que não vem ou não responder aparece aqui.</small></div>';
     }
 
+    const panel = () => $('noticePanel');
+    const isOpen = () => !panel().hidden;
+    function item(n) {
+      const k = kinds[n.kind], unread = !read.has(n.id);
+      return `<button type="button" class="notice-item ${unread ? 'is-unread' : ''}" data-notice="${esc(n.id)}">
+        <span class="notice-mark tone-${k.tone}" aria-hidden="true"></span>
+        <span class="notice-body"><strong>${esc(n.name)}</strong><small><span class="notice-kind tone-${k.tone}">${esc(k.label)}</span> · ${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></span>
+        <span class="notice-go">${n.kind === 'confirmed' ? 'Abrir' : 'Escrever'}</span>${unread ? '<span class="sr-only">(não lido)</span>' : ''}</button>`;
+    }
     function drawNotices() {
-      const count = pending(notices);
-      const badge = $('noticeCount'); badge.textContent = count; badge.hidden = !count;
-      $('notifications').title = count ? count + ' aviso(s) da agenda pedem ação' : 'Avisos da agenda';
-      const groups = ['not-coming', 'no-answer', 'confirmed'].map(k => [k, notices.filter(n => n.kind === k)]).filter(([, l]) => l.length);
-      $('noticeList').innerHTML = groups.map(([k, l]) => `<section><h4>${esc(kinds[k].label)} <small>${l.length}</small></h4>${l.map(n => `
-        <button type="button" class="notice-item" data-notice="${esc(n.id)}"><span class="pill ${kinds[k].tone}">${esc(kinds[k].label)}</span>
-        <span><strong>${esc(n.name)}</strong><small>${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></span>
-        <span class="notice-go">Enviar mensagem →</span></button>`).join('')}</section>`).join('')
-        || '<p class="muted notice-empty">Nenhum aviso agora. Respostas aos lembretes aparecem aqui.</p>';
+      const count = legacy ? pending(notices) : unseen(notices, seen), badge = $('noticeCount'), bell = $('notifications');
+      badge.textContent = count > 99 ? '99+' : count; badge.hidden = !count;
+      bell.title = count ? count + ' aviso(s) novo(s) da agenda' : 'Avisos da agenda';
+      bell.setAttribute('aria-label', bell.title); bell.setAttribute('aria-expanded', String(isOpen()));
+      const t = tabs(notices);
+      $('noticeTabs').innerHTML = [['action', 'Pedem ação', t.action], ['confirmed', 'Confirmaram', t.confirmed]]
+        .map(([id, label, l]) => { const u = l.filter(n => !read.has(n.id)).length; return `<button type="button" role="tab" data-notice-tab="${id}" aria-selected="${tab === id}">${label}<b class="${u ? 'has-unread' : ''}">${l.length}</b></button>`; }).join('');
+      $('noticeReadAll').disabled = legacy || !notices.some(n => !read.has(n.id));
+      const list = t[tab];
+      $('noticeList').innerHTML = list.length ? list.map(item).join('')
+        : `<div class="notice-empty"><strong>${tab === 'action' ? 'Ninguém para chamar agora' : 'Nenhuma confirmação recente'}</strong><small>${tab === 'action' ? 'Quem avisar que não vem ou não responder ao lembrete aparece aqui.' : 'Quem confirmar pelo WhatsApp ou pelo SMS aparece aqui por 48 h.'}</small></div>`;
     }
     function announce(list) {
-      const novos = fresh(list, seen).filter(action);
-      list.forEach(n => seen.add(n.id)); remember();
-      if (first) { first = false; return; } // a primeira leitura do dia não dispara uma rajada de avisos
+      const novos = list.filter(n => action(n) && !seen.has(n.id) && !announced.has(n.id));
+      list.forEach(n => announced.add(n.id));
+      if (first) { first = false; return; } // a primeira leitura não dispara uma rajada de avisos
       if (!novos.length) return;
+      const bell = $('notifications'); bell.classList.remove('is-ringing'); void bell.offsetWidth; bell.classList.add('is-ringing');
+      if (isOpen()) return; // com o sino aberto ela já está vendo: nada de toast nem aviso do sistema
       const n = novos[0], text = n.name + ' ' + kinds[n.kind].verb + ' · ' + when(n.startsAt);
       toast(novos.length > 1 ? text + ` (+${novos.length - 1} aviso(s))` : text);
-      if ('Notification' in window && Notification.permission === 'granted')
+      if ('Notification' in window && Notification.permission === 'granted' && document.hidden)
         novos.slice(0, 3).forEach(x => new Notification('SemDor · ' + kinds[x.kind].label, { body: x.name + ' ' + kinds[x.kind].verb + ' — ' + when(x.startsAt), tag: x.id }));
     }
     async function refreshNotices() {
-      try { notices = await api('notices'); announce(notices); drawNotices(); if (ctx.page?.() === 'today') { renderToday(); ctx.renderToday?.(); } } catch { /* a central continua; o sino tenta na próxima atualização */ }
+      try {
+        try { const st = await api('notices/state'); notices = st.notices || []; seen = new Set(st.seen || []); read = new Set(st.read || []); legacy = false; }
+        catch (e) { if (e?.status !== 404) throw e; notices = await api('notices'); legacy = true; } // servidor antigo: só a contagem
+        announce(notices);
+        if (isOpen()) markSeen(); // chegou aviso com o sino aberto: ela está vendo
+        drawNotices(); if (ctx.page?.() === 'today') { renderToday(); ctx.renderToday?.(); }
+      } catch { /* a central continua; o sino tenta na próxima atualização */ }
+    }
+    async function markSeen() {
+      const ids = notices.map(n => n.id).filter(id => !seen.has(id)); if (!ids.length || legacy) return;
+      ids.forEach(id => seen.add(id)); drawNotices();
+      try { await api('notices/seen', { ids }); } catch { /* fica visto nesta aba; o servidor recebe na próxima abertura */ }
+    }
+    async function markRead(ids) {
+      ids = ids.filter(id => !read.has(id)); if (!ids.length || legacy) return;
+      ids.forEach(id => { read.add(id); seen.add(id); }); drawNotices();
+      try { await api('notices/read', { ids }); } catch { }
+    }
+    function setOpen(next) {
+      const p = panel(); if (p.hidden === !next) return;
+      p.hidden = !next; $('notifications').setAttribute('aria-expanded', String(next));
+      if (next) { markSeen(); requestAnimationFrame(() => p.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true })); }
     }
 
     $('notifications').addEventListener('click', async e => {
-      e.stopPropagation();
-      const panel = $('noticePanel'); panel.hidden = !panel.hidden;
-      if (!panel.hidden && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
+      e.stopPropagation(); setOpen(panel().hidden);
+      if (isOpen() && 'Notification' in window && Notification.permission === 'default') await Notification.requestPermission();
     });
-    document.addEventListener('click', e => { if (!e.target.closest('#noticePanel')) $('noticePanel').hidden = true; });
+    $('notifications').addEventListener('animationend', e => e.currentTarget.classList.remove('is-ringing'));
+    document.addEventListener('click', e => { if (!e.target.closest('#noticePanel, #notifications')) setOpen(false); });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { setOpen(false); $('notifications').focus(); } });
+    $('noticeTabs').addEventListener('click', e => { const b = e.target.closest('[data-notice-tab]'); if (!b) return; tab = b.dataset.noticeTab; drawNotices(); $('noticeTabs').querySelector(`[data-notice-tab="${tab}"]`)?.focus(); });
+    $('noticeReadAll').addEventListener('click', () => run(() => markRead(notices.map(n => n.id))));
     document.addEventListener('click', e => {
       const b = e.target.closest('[data-notice-today]'); if (!b) return;
-      const n = notices.find(x => x.id === b.dataset.noticeToday); if (n) run(() => go(n.conversationId, n.phone, n.name, draft(n)));
+      const n = notices.find(x => x.id === b.dataset.noticeToday); if (n) { markRead([n.id]); run(() => go(n.conversationId, n.phone, n.name, draft(n))); }
     });
     $('noticeList').addEventListener('click', e => {
       const b = e.target.closest('[data-notice]'); if (!b) return;
       const n = notices.find(x => x.id === b.dataset.notice); if (!n) return;
-      $('noticePanel').hidden = true; run(() => go(n.conversationId, n.phone, n.name, draft(n)));
+      setOpen(false); markRead([n.id]); run(() => go(n.conversationId, n.phone, n.name, draft(n)));
     });
 
     // ---- Ficha do paciente da conversa -------------------------------------------------
@@ -140,20 +184,33 @@
         return `<span class="patient-strip-label">Paciente</span><span class="patient-strip-body">${sugestao}</span><button type="button" class="text-button" data-patient-search>Identificar</button>`;
       }
       const next = card?.upcoming?.[0];
-      return `<span class="patient-strip-label">Paciente</span><span class="patient-strip-body"><strong>${esc(c.patientName)}</strong>${card ? (next ? ' · próxima consulta: ' + visitLine(next) : ' · sem consulta marcada') : ''}</span>${next ? '<button type="button" class="small-button" data-patient-agenda>Remarcar ou cancelar</button>' : ''}<button type="button" class="text-button" data-patient-search>Trocar</button>`;
+      return `<span class="patient-strip-label">Paciente</span><span class="patient-strip-body"><strong>${esc(c.patientName)}</strong>${card ? (next ? ' · próxima consulta: ' + visitLine(next) : ' · sem consulta marcada') : ''}</span>${next ? '<button type="button" class="small-button primary" data-patient-agenda>Remarcar</button>' : ''}<button type="button" class="text-button" data-patient-search>Trocar</button>`;
     }
+    /** O cartão da ficha (aba Paciente): quem é, se a recepção conferiu, a próxima sessão e a resposta ao lembrete. */
+    const shortWhen = iso => { const d = new Date(iso), tz = { timeZone: 'America/Sao_Paulo' }; const w = d.toLocaleDateString('pt-BR', { ...tz, weekday: 'short' }).replace('.', ''); return w.charAt(0).toUpperCase() + w.slice(1) + ', ' + d.toLocaleDateString('pt-BR', { ...tz, day: '2-digit', month: '2-digit' }) + ' · ' + d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' }); };
+    const brDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') : '';
+    function sideCard(c, card) {
+      if (!c.patientId && !card) return `<div class="pc-check is-missing">Paciente não identificado<button type="button" class="small-button" data-patient-search>Identificar</button></div>`;
+      const next = card?.upcoming?.[0], ans = next ? rowAnswer({ status: 'scheduled', answer: next.answer, confirmation: next.answer ? 'responded' : '' }) : '';
+      const check = c.patientId ? '<div class="pc-check">Ficha conferida pela recepção</div>' : `<div class="pc-check is-missing">Sugestão pelo telefone: <b>${esc(card.name)}</b><button type="button" class="small-button primary" data-patient-confirm="${card.id}">É este paciente</button></div>`;
+      const nextBox = next ? `<div class="pc-next"><span class="pc-label">Próxima sessão</span><strong class="pc-when">${esc(shortWhen(next.startsAt))}</strong><span class="pc-with">${esc(next.modality || '')}${next.professional ? ' com ' + esc(next.professional) : ''}</span><div class="pc-state">${ans ? `<span class="pill ${kinds[ans].tone}">${esc(rowLabel(ans))}</span>` : '<span class="pill blue">Agendado</span>'}<button type="button" class="small-button primary" data-patient-agenda>Remarcar</button></div></div>`
+        : '<div class="pc-next is-empty"><span class="pc-label">Próxima sessão</span><span class="pc-with">Sem sessão marcada</span><button type="button" class="small-button" data-open-booking>Agendar</button></div>';
+      const facts = card ? [['Nascimento', brDate(card.birthDate)], ['Convênio', card.insurance], ['Última sessão', card.lastSession ? brDate(card.lastSession) + (card.lastModality ? ' · ' + card.lastModality : '') : ''], ['Documento', card.documentEnd ? 'final ' + card.documentEnd : '']].filter(([, v]) => v) : [];
+      return check + nextBox + (facts.length ? `<dl class="pc-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : '') + `<button type="button" class="text-button pc-change" data-patient-search>Trocar ficha</button>`;
+    }
+    const paint = (c, card) => { const el = $('patientStrip'), side = $('patientCard'); if (el) el.innerHTML = strip(c, card); if (side) side.innerHTML = sideCard(c, card); };
     async function renderPatient(c) {
       const el = $('patientStrip'); if (!el) return;
       if (!c) { el.hidden = true; return; }
       el.hidden = false; shown = c.id;
       const key = c.id + ':' + (c.patientId || 0);
-      el.innerHTML = strip(c, cardCache.get(key));
+      paint(c, cardCache.get(key));
       if (cardCache.has(key)) return;
       try {
         const cards = await api('conversations/' + c.id + '/patients');
         const card = c.patientId ? cards.find(x => x.id === c.patientId) : (cards.filter(x => x.phoneMatch).length === 1 ? cards.find(x => x.phoneMatch) : null);
         cardCache.set(key, card || null);
-        if (shown === c.id) el.innerHTML = strip(c, card);
+        if (shown === c.id) paint(c, card);
       } catch { cardCache.set(key, null); }
     }
     function drawCandidates() {
@@ -192,7 +249,15 @@
     });
     $('patientQuery').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run(search), 350); });
 
-    return { refreshNotices, renderPatient, go, counts, renderToday };
+    /** O aviso da agenda de uma conversa (pela conversa ou pelo telefone), para o selo na lista. */
+    function noticeFor(c) {
+      const n = notices.find(x => x.conversationId === c.id) || notices.find(x => x.phone && x.phone === c.contact);
+      if (!n) return null;
+      const d = new Date(n.startsAt), tz = { timeZone: 'America/Sao_Paulo' };
+      const when = d.toLocaleDateString('pt-BR', { ...tz, weekday: 'short' }).replace('.', '') + ' ' + d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' });
+      return { tone: kinds[n.kind].tone, label: kinds[n.kind].label + ' · ' + when };
+    }
+    return { refreshNotices, renderPatient, go, counts, renderToday, noticeFor, notices: () => notices };
   }
-  return { kinds, pending, fresh, answerLabel, rowAnswer, rowLabel, daySummary, draft, mount };
+  return { kinds, pending, fresh, unseen, tabs, answerLabel, rowAnswer, rowLabel, daySummary, draft, mount };
 });

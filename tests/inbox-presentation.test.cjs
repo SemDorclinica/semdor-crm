@@ -50,8 +50,9 @@ test('retorno vencido e espera em expediente permanecem visíveis na fila',()=>{
  assert.ok(markup.includes('Espera acima de 15 min em expediente'));
  assert.ok(!row({waitingSince:'2020-01-01T00:00:00Z',waitingBusinessSeconds:null}).includes('Espera acima'));
  assert.ok(row({deliveryAttention:true}).includes('Falha ou envio não confirmado'));
+ // A IA saiu do produto: conversa que o servidor ainda marca como 'ai' aparece como aguardando a recepção.
  const urgentAi=row({attendanceMode:'ai',priority:'Urgente'});
- assert.ok(urgentAi.includes('IA atendendo'));
+ assert.ok(urgentAi.includes('Aguardando responsável')&&!urgentAi.includes('IA'));
  assert.ok(urgentAi.includes('Urgente'));
  assert.ok(row({closed:true,resolution:{outcome:'scheduled'}}).includes('Consulta agendada'));
 });

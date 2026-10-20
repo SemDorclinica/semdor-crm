@@ -317,6 +317,23 @@ api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore wor
 // Avisos da recepção (out/2026): quem confirmou, quem não vem e quem não respondeu ao lembrete.
 // Toda a equipe vê — é a recepção quem liga, e quem atende entra pelo login do sistema.
 api.MapGet("/notices", (Store store) => ReceptionNotices.From(store.ClinicData(), store.MetricSnapshot().Conversations, DateTimeOffset.UtcNow));
+// O sino com visto/lido (out/2026): os avisos e, de cada um, se ESTA atendente já viu (número do
+// sino) e já leu (destaque). Só as chaves de avisos ativos voltam — o resto é histórico.
+api.MapGet("/notices/state", (HttpContext ctx, Store store, WorkspaceStore workspace) => {
+    var notices = ReceptionNotices.From(store.ClinicData(), store.MetricSnapshot().Conversations, DateTimeOffset.UtcNow);
+    var marks = workspace.NoticeMarks(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    return new { notices, seen = notices.Select(n => n.Id).Where(marks.Seen.Contains).ToArray(), read = notices.Select(n => n.Id).Where(marks.Read.Contains).ToArray() };
+});
+api.MapPost("/notices/seen", (NoticeKeys input, HttpContext ctx, WorkspaceStore workspace) => {
+    var ids = (input.Ids ?? []).Take(200).ToArray();
+    var m = workspace.UpdateNoticeMarks(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, x => x.See(ids));
+    return new { seen = ids.Where(m.Seen.Contains).ToArray() };
+});
+api.MapPost("/notices/read", (NoticeKeys input, HttpContext ctx, WorkspaceStore workspace) => {
+    var ids = (input.Ids ?? []).Take(200).ToArray();
+    var m = workspace.UpdateNoticeMarks(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, x => x.ReadAll(ids));
+    return new { read = ids.Where(m.Read.Contains).ToArray() };
+});
 api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     var hours = manager ? store.Hours() : null;

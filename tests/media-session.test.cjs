@@ -74,7 +74,7 @@ test('leaving the page guards recordings, pending uploads and drafts without sta
   let handler;const c={window:{addEventListener:(name,fn)=>handler=fn},remember(){},drafts:new Map(),pending:new Map(),richDrafts:new Map(),
    busy:kind==='busy',recordingController:{active:kind==='recording'},mediaUploadPending:kind==='upload'?{}:null,attachmentPickerContext:null,
    qualityDirty:false,flowDirty:false,hoursDirty:kind==='hours',aiConfigDirty:false};if(kind==='draft')c.richDrafts.set('one',{attachment:'synthetic'});
-  vm.createContext(c);vm.runInContext(portion("window.addEventListener('beforeunload'",'\nfunction dueMatches'),c);
+  vm.createContext(c);vm.runInContext(portion("window.addEventListener('beforeunload'",'\nfunction renderRules('),c);
   let prevented=false;handler({preventDefault(){prevented=true;}});assert.equal(prevented,kind!=='idle');
  }
 });

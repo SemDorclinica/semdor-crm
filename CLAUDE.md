@@ -46,7 +46,10 @@ regras abaixo, e o PR diz em **UX · DX · CX** como cada uma foi atendida:
 
 1. **Responsivo é requisito, não acabamento.** Toda tela funciona em notebook de 1366 px, em
    monitor largo e no celular (≤ 760 px): nada cortado, nada que role para o lado sem querer,
-   botão principal sempre alcançável. A camada visual comum é `wwwroot/reception.css`.
+   botão principal sempre alcançável. A camada visual comum é `wwwroot/design.css` (tokens,
+   componentes e movimento — redesenho de out/2026, `docs/crm-redesenho-out2026.md`); o que some ou
+   aparece por regra de função continua em `wwwroot/reception.css`. Movimento só pelo `motion.js`,
+   que marca o que é novo — animação presa ao CSS piscaria a cada atualização.
 2. **Uma porta por pergunta.** Duas telas que levam ao mesmo lugar viram uma. Antes de criar
    menu, aba ou atalho, procure a tela que já responde àquilo; se existir, leve até ela.
 3. **Função que saiu, sai inteira.** Quando a direção tira uma função (IA, funil, tarefas,

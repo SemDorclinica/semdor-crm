@@ -98,6 +98,27 @@ public sealed class WorkspaceStore(Settings settings)
     {
         lock (teamLock) { var profile = Team().Single(t => t.Id == actor); profile.Available = available; return Save("team", profile, actor); }
     }
+    /// <summary>As marcas do sino desta atendente (visto e lido). Sem versão nem auditoria: é estado de
+    /// leitura de uma pessoa, não um registro da clínica, e duas abas marcando ao mesmo tempo só somam.</summary>
+    public NoticeMarks NoticeMarks(string actor)
+    {
+        using var db = Open(); using var cmd = db.CreateCommand();
+        cmd.CommandText = "SELECT data FROM workspace WHERE kind='notice-marks' AND id=$id"; cmd.Parameters.AddWithValue("$id", actor);
+        return cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<NoticeMarks>(json) ?? Clinica.Crm.NoticeMarks.Empty : Clinica.Crm.NoticeMarks.Empty;
+    }
+    public NoticeMarks UpdateNoticeMarks(string actor, Func<NoticeMarks, NoticeMarks> change)
+    {
+        if (!settings.Agents.Any(a => a.Id == actor)) throw new CrmException(403, "Atendente inválido.");
+        lock (marksLock)
+        {
+            var next = change(NoticeMarks(actor));
+            using var db = Open(); using var cmd = db.CreateCommand();
+            cmd.CommandText = "INSERT INTO workspace VALUES('notice-marks',$id,$data) ON CONFLICT(kind,id) DO UPDATE SET data=$data";
+            cmd.Parameters.AddWithValue("$id", actor); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(next));
+            cmd.ExecuteNonQuery(); return next;
+        }
+    }
+    readonly object marksLock = new();
     SqliteConnection Open()
     {
         var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = settings.Database, DefaultTimeout = 10 }.ToString());

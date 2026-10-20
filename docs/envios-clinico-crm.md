@@ -38,7 +38,7 @@ O "Enviar ao paciente…" do Clínico (em todas as telas onde um papel é emitid
 
 1. O Clínico grava `EnviosPacienteCrm` com identificador estável, paciente, operador, origem e validade de 24 horas.
 2. A ponte oferece listagem sem texto/PDF, reserva autenticada e registro do resultado em `/crm/v1/dispatches`.
-3. O CRM consulta lotes a cada 15 segundos. Quando o envio está pausado, sincroniza os pedidos para acompanhamento sem reservá-los nem enviá-los.
+3. O CRM consulta lotes a cada minuto com o envio ligado e a cada 10 minutos com ele pausado (out/2026 — eram 15 segundos fixos, 5.760 consultas por dia). Quando a ponte não responde, a espera dobra até 15 minutos e o log registra um aviso por sequência de falhas, não um por tentativa. Pausado, sincroniza os pedidos para acompanhamento sem reservá-los nem enviá-los.
 4. Antes da submissão, reconfere a origem, o canal, a janela, as restrições do piloto e o arquivo. Persiste a reserva local e solicita `/submit` com protocolo 2. Somente uma autorização final positiva permite chamar o provedor; sua resposta perdida não é repetida automaticamente.
 5. Webhooks existentes atualizam aceite, entrega, leitura ou falha no atendimento; o consumidor devolve esses estados à ponte. Um recibo atrasado não regride entrega ou leitura.
 
