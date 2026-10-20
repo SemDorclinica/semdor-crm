@@ -127,8 +127,12 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
             var template = (await Templates(c.Sender)).FirstOrDefault(t => t.Name == selection.Name && t.Language == selection.Language);
             if (template is null || !template.Supported) throw new CrmException(400, "Selecione um modelo de texto aprovado e disponível.");
             // Appointment commands must be issued by the reminder flow with its bound token.
-            if(template.Buttons.Length>0)throw new CrmException(400,"Modelos com botões são enviados pela automação da agenda. Selecione texto simples para envio manual.");
-            if(selection.ButtonPayloads is {Length:>0})throw new CrmException(400,"Este modelo não possui botões.");
+            // Os botões da agenda (Confirmar/Remarcar/Cancelar) só saem pela automação, presos ao código do
+            // horário. Botões de resposta simples ("Sim, pode falar") podem ir à mão: o paciente toca e a
+            // janela de 24 h abre — é assim que a recepção começa uma conversa (out/2026).
+            if(template.Buttons.Any(b=>b.Trim().ToLowerInvariant() is "confirmar" or "remarcar" or "cancelar"))throw new CrmException(400,"Modelos com Confirmar, Remarcar e Cancelar são enviados pela automação da agenda.");
+            if(selection.ButtonPayloads is {Length:>0})throw new CrmException(400,"Os botões deste modelo são preenchidos pelo CRM.");
+            if(template.Buttons.Length>0)selection=selection with{ButtonPayloads=template.Buttons};
             if (selection.Parameters is null || selection.Parameters.Length != template.Parameters || selection.Parameters.Any(p => string.IsNullOrWhiteSpace(p) || p.Length > 500 || p.Contains('\n') || p.Contains('\r')))
                 throw new CrmException(400, "Preencha todos os campos do modelo, com até 500 caracteres e sem quebras de linha.");
             var text = Regex.Replace(template.Text, @"\{\{(\d+)\}\}", m => selection.Parameters[int.Parse(m.Groups[1].Value) - 1]);

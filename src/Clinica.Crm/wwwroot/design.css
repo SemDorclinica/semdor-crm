@@ -655,3 +655,20 @@ body:has(#login:not([hidden])) { background: var(--ground) !important; }
 .login-form > .primary { width: 100% !important; height: 46px; margin-top: 10px !important; justify-content: center !important; font-size: 15px; border-radius: 12px !important; }
 .login-form #demoLoginHint { margin-top: 6px !important; font-size: 12px !important; }
 @media (max-width: 760px) { .login-screen { justify-content: flex-start; padding-top: 12vh !important; } .login-form { padding: 22px 18px 20px !important; border-radius: 18px; } }
+
+/* ---------- Iniciar conversa: a saudação no lugar do campo quando a janela fechou ---------- */
+.composer { grid-template-areas: "start start start" "quick quick quick" "draft draft draft" "tools text send" "hint hint hint"; }
+.start-panel { grid-area: start; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 16px; background: #fff; border: 1px solid var(--line); box-shadow: var(--sh-1); animation: rise .35s var(--ease); }
+.start-panel[hidden] { display: none; }
+.start-head strong { display: block; font-size: 14.5px; } .start-head small { display: block; color: var(--ink-3); font-size: 12.5px; margin-top: 2px; }
+.start-bubble { align-self: flex-end; max-width: min(520px, 100%); background: var(--b-out); border-radius: 12px; border-top-right-radius: 0; padding: 8px 12px 0; font-size: 14px; box-shadow: 0 1px .5px rgba(15, 27, 51, .13); }
+.start-bubble p { margin: 0 0 8px; } .start-topic-mark { color: var(--brand); }
+.start-btn { display: block; text-align: center; padding: 8px; margin: 0 -12px; border-top: 1px solid rgba(15, 27, 51, .08); color: #1d6fd8; font-weight: 650; font-size: 13.5px; }
+.start-row { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.start-topic { flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 650; color: var(--ink-3); }
+.start-topic input { height: 38px; padding: 0 12px; font-size: 13.5px; color: var(--ink); border-radius: 10px; }
+.start-acts { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.start-acts .primary { height: 38px; padding: 0 16px; border-radius: 11px; display: inline-flex; align-items: center; gap: 8px; } .start-acts .primary .icon { width: 16px; height: 16px; }
+.composer.is-start #replyText, .composer.is-start .composer-tools, .composer.is-start .composer-tabs, .composer.is-start #send, .composer.is-start .quick-chips, .composer.is-start #replyHint { display: none !important; }
+@media (max-width: 760px) { .composer { grid-template-areas: "start start start" "quick quick quick" "draft draft draft" "tabs tabs tabs" "tools text send" "hint hint hint"; } .start-acts { width: 100%; } .start-acts .primary { flex: 1; justify-content: center; } }
+.start-head.is-waiting strong { color: var(--ok); } .start-fail { display: block; color: var(--stop); margin-top: 4px; }
