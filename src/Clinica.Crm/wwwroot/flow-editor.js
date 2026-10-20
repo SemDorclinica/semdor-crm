@@ -3,7 +3,7 @@
  function mount({$,snapshot}){
   const form=$('clinicFlowForm'),section=$('page-automation');
   const create=(tag,cls,markup)=>{const el=document.createElement(tag);el.className=cls;if(markup)el.innerHTML=markup;return el;};
-  const tabs=create('div','flow-workspace-tabs','<button type="button" data-flowtab="visual" aria-pressed="true">Atendimento</button><button type="button" data-flowtab="hours" aria-pressed="false">Expediente</button><button type="button" data-flowtab="reminders" aria-pressed="false">Agenda e lembretes</button>');
+  const tabs=create('div','flow-workspace-tabs','<button type="button" data-flowtab="visual" aria-pressed="true">Atendimento</button><button type="button" data-flowtab="hours" aria-pressed="false">Expediente</button><button type="button" data-flowtab="reminders" aria-pressed="false">Lembretes e confirmações</button>');
   tabs.setAttribute('aria-label','Configuração do atendimento');section.querySelector('.page-heading').after(tabs);
   const grid=form.querySelector('.clinic-flow-grid'),phone=grid.querySelector('.flow-phone');
   const steps=create('div','flow-two-steps');

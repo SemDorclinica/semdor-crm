@@ -638,3 +638,20 @@ details[open] > :not(summary) { animation: popin .2s var(--ease); }
   .conversation-context { overflow-x: auto; scrollbar-width: none; } .conversation-context::-webkit-scrollbar { display: none; } .conversation-context > * { flex: none; }
 }
 @media (max-width: 760px) { .chat-actions { min-width: 0 !important; width: auto !important; max-width: none !important; } .conversation-tools { width: 38px !important; min-width: 0 !important; } .conversation-tools-panel { right: 0; left: auto; width: min(320px, calc(100vw - 24px)) !important; } }
+/* ---------- Entrar (out/2026): um cartão no centro, em qualquer largura ---------- */
+body:has(#login:not([hidden])) .app-header { display: none !important; }
+body:has(#login:not([hidden])) { background: var(--ground) !important; }
+.login-screen { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 22px; min-height: 100dvh !important; padding: 24px 16px !important; background: var(--ground) !important; }
+.login-screen[hidden] { display: none !important; }
+.login-art { width: auto !important; padding: 0 !important; background: none !important; display: flex !important; flex-direction: column; align-items: center; text-align: center; color: var(--ink) !important; }
+.login-art img { width: 44px !important; height: auto; margin: 0 0 12px !important; }
+.login-art h1 { font-size: 24px !important; font-weight: 800 !important; letter-spacing: -.02em !important; color: var(--ink) !important; margin: 0 0 4px !important; line-height: 1.2 !important; }
+.login-art p { color: var(--ink-3) !important; font-size: 14px !important; margin: 0; line-height: 1.5 !important; }
+.login-form { width: min(420px, 100%) !important; max-width: 420px !important; padding: 28px 28px 26px !important; margin: 0 !important; background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--sh-2); display: flex; flex-direction: column; gap: 12px; animation: rise .45s var(--ease) both; }
+.login-form h2 { font-size: 20px !important; font-weight: 750 !important; margin: 0 !important; }
+.login-form > .muted { margin: -6px 0 6px !important; font-size: 13px !important; }
+.login-form label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--ink-2); }
+.login-form input, .login-form select { height: 44px; padding: 0 14px; font-size: 15px; border-radius: 12px; width: 100%; }
+.login-form > .primary { width: 100% !important; height: 46px; margin-top: 10px !important; justify-content: center !important; font-size: 15px; border-radius: 12px !important; }
+.login-form #demoLoginHint { margin-top: 6px !important; font-size: 12px !important; }
+@media (max-width: 760px) { .login-screen { justify-content: flex-start; padding-top: 12vh !important; } .login-form { padding: 22px 18px 20px !important; border-radius: 18px; } }
