@@ -60,12 +60,41 @@ public sealed class ClinicalDispatchWorker(Store store, Settings settings, IClin
     readonly SemaphoreSlim gate = new(1, 1);
     public bool Enabled => config["CRM_CLINICAL_DISPATCH_ENABLED"] == "true" && !settings.Demo && settings.SendEnabled && clinic.Configured;
     public string Status { get; private set; } = "Envios do Clínico pausados";
+    // Quanto o CRM pergunta à ponte (out/2026). Eram 15 s fixos, ligada ou pausada, e com a
+    // ponte sem a rota a cada falha uma linha de log: 5.760 consultas e 11.519 avisos em dois
+    // dias. Ligada, o documento sai em até um minuto (quem o pediu no Clínico não está olhando
+    // o relógio); pausada, a lista da tela ainda se atualiza, só que devagar; falhando, a espera
+    // dobra até 15 min — bater numa ponte fora do ar a cada minuto não a traz de volta.
+    public static readonly TimeSpan IntervaloLigada = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan IntervaloPausada = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan EsperaMaxima = TimeSpan.FromMinutes(15);
+
+    /// <summary>A espera até a próxima pergunta: pelo estado da fila e pelas falhas seguidas.</summary>
+    public static TimeSpan ProximaEspera(bool ligada, int falhasSeguidas) {
+        var base_ = ligada ? IntervaloLigada : IntervaloPausada;
+        if (falhasSeguidas <= 0) return base_;
+        var multiplo = Math.Pow(2, Math.Min(falhasSeguidas, 10));
+        var espera = TimeSpan.FromTicks((long)Math.Min(base_.Ticks * multiplo, EsperaMaxima.Ticks));
+        return espera < base_ ? base_ : espera;
+    }
+
     protected override async Task ExecuteAsync(CancellationToken ct) {
+        var falhas = 0;
         while (!ct.IsCancellationRequested) {
-            try { await Tick(ct); }
+            try {
+                await Tick(ct);
+                if (falhas > 0) logger.LogInformation("Envios clínicos: integração de volta depois de {Falhas} tentativa(s).", falhas);
+                falhas = 0;
+            }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception) { Status = "Integração indisponível; solicitações preservadas"; logger.LogWarning("Envios clínicos aguardam integração; dados omitidos."); }
-            try { await Task.Delay(TimeSpan.FromSeconds(15), ct); } catch (OperationCanceledException) { break; }
+            catch (Exception) {
+                Status = "Integração indisponível; solicitações preservadas";
+                // Um aviso por SEQUÊNCIA de falhas, não um por tentativa: o log é para achar a
+                // causa, e a mesma linha repetida milhares de vezes esconde o que mais aconteceu.
+                if (falhas == 0) logger.LogWarning("Envios clínicos aguardam integração; dados omitidos. Novas tentativas espaçadas até {Max} min.", EsperaMaxima.TotalMinutes);
+                falhas++;
+            }
+            try { await Task.Delay(ProximaEspera(Enabled, falhas), ct); } catch (OperationCanceledException) { break; }
         }
     }
     public async Task Tick(CancellationToken ct) {

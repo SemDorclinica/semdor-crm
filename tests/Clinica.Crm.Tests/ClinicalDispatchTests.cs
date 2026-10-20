@@ -65,6 +65,14 @@ public sealed class ClinicalDispatchTests : IDisposable {
         if(allowed) Assert.Equal(new[]{"Ana","amanhã"},ClinicalDispatchWorker.MatchParameters(t,requested));
         else Assert.Throws<CrmException>(()=>ClinicalDispatchWorker.MatchParameters(t,requested));
     }
+    [Fact] public void PollingIsSpacedByStateAndBacksOffOnFailure() {
+        Assert.Equal(TimeSpan.FromMinutes(1), ClinicalDispatchWorker.ProximaEspera(true, 0));
+        Assert.Equal(TimeSpan.FromMinutes(10), ClinicalDispatchWorker.ProximaEspera(false, 0));
+        Assert.Equal(TimeSpan.FromMinutes(2), ClinicalDispatchWorker.ProximaEspera(true, 1));
+        Assert.Equal(TimeSpan.FromMinutes(8), ClinicalDispatchWorker.ProximaEspera(true, 3));
+        Assert.Equal(TimeSpan.FromMinutes(15), ClinicalDispatchWorker.ProximaEspera(true, 50));
+        Assert.Equal(TimeSpan.FromMinutes(15), ClinicalDispatchWorker.ProximaEspera(false, 1));
+    }
     [Fact] public async Task PausedProcessingStillListsRequestsWithoutClaimingOrSending() {
         config["CRM_CLINICAL_DISPATCH_ENABLED"]="false";clinic.Rows.Add(Row());await Worker().Tick(default);
         Assert.Equal("queued",Assert.Single(store.ClinicalDispatches()).State);Assert.Equal(0,clinic.Claims);Assert.Equal(0,sender.Calls);
