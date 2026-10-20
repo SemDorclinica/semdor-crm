@@ -338,7 +338,7 @@ api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker wo
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     var hours = manager ? store.Hours() : null;
     var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
-    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), assistantMode=store.AiConfiguration().Mode, assistantSuspended=settings.AiSuspended,
+    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), sectors=store.SectorList(), assistantMode=store.AiConfiguration().Mode, assistantSuspended=settings.AiSuspended,
         appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).Select(ReceptionAppointment.From).ToArray(), config=manager?store.FlowConfig():null,
         receptionHours=hours is null?null:new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)},
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });

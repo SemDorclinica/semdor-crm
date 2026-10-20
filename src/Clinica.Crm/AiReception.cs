@@ -251,7 +251,7 @@ public sealed partial class Store
         if (!new AccessPolicy(new WorkspaceStore(settings), this).CanRead(actor, c)) throw new CrmException(403, "Atendimento fora das suas filas.");
         if (c.Closed || c.AgentId is not null && c.AgentId != actor) throw new CrmException(409, "Esta conversa já tem outro responsável ou está encerrada.");
         if (c.Messages.Any(m => m.Status == "sending")) throw new CrmException(409, "Aguarde o envio em andamento.");
-        if (c.AgentId != actor) RequireCapacity(db,actor,c.Id);
+        if (c.AgentId != actor) { RequireSectorTurn(db,c,actor); RequireCapacity(db,actor,c.Id); }
         c.AgentId = actor; MarkHumanTaken(db, c);
         c.Audit.Add(new(DateTimeOffset.UtcNow, actor, "Assumiu o controle humano; respostas automáticas suspensas")); Save(db, c); return c;
     });

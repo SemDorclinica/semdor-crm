@@ -15,7 +15,7 @@ public sealed record InteractiveMenu(string Body, InteractiveChoice[] Choices)
     }
 
     public object Content() => UsesList
-        ? new { body = new { text = Body }, action = (object)new { title = "Escolher atendimento", sections = new[] {
+        ? new { body = new { text = Body }, action = (object)new { title = "Ver opções", sections = new[] {
             new { title = SectionTitle, rows = Choices.Select(c => new { id = c.Id, title = c.Title, description = c.Description }).ToArray() } } } }
         : new { body = new { text = Body }, action = (object)new { buttons = Choices.Select(c => new { type = "REPLY", id = c.Id, title = c.Title }).ToArray() } };
 }

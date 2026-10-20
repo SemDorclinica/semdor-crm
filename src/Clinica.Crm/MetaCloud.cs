@@ -192,7 +192,7 @@ public static class MetaWebhooks
         {
             corpo["type"] = "interactive";
             corpo["interactive"] = menu.UsesList
-                ? new { type = "list", body = new { text = menu.Body }, action = (object)new { button = "Escolher atendimento", sections = new[] {
+                ? new { type = "list", body = new { text = menu.Body }, action = (object)new { button = "Ver opções", sections = new[] {
                     new { title = menu.SectionTitle, rows = menu.Choices.Select(x => new { id = x.Id, title = x.Title, description = x.Description }).ToArray() } } } }
                 : new { type = "button", body = new { text = menu.Body }, action = (object)new { buttons = menu.Choices.Select(x => new { type = "reply", reply = new { id = x.Id, title = x.Title } }).ToArray() } };
         }

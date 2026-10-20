@@ -3,13 +3,13 @@ using Microsoft.Data.Sqlite;
 namespace Clinica.Crm;
 
 public sealed partial class Store {
-    bool AssignSpecialtyOwner(SqliteConnection db, Conversation c, MenuOption option, List<Conversation>? workload = null) {
+    bool AssignSpecialtyOwner(SqliteConnection db, Conversation c, MenuOption option, List<Conversation>? workload = null, string? except = null) {
         var now = presenceClock.GetUtcNow();
         if (!ReceptionSchedule.Status(Hours(db), now).Open) return false;
         var members = (option.CoverAgentIds ?? []).Append(option.AgentId ?? "").ToHashSet(StringComparer.Ordinal);
         var connected = ReceptionSessions.ConnectedActors(db, now);
         workload ??= All(db);
-        var eligible = TeamProfiles(db).Where(p => members.Contains(p.Id) && p.Available
+        var eligible = TeamProfiles(db).Where(p => members.Contains(p.Id) && p.Id != except && p.Available
             && !p.DaysOff.Contains(ReceptionSchedule.LocalDate(now)) && connected.Contains(p.Id)
             && !Capacity(p, workload, c.Id).Reached).ToArray();
         var owner = eligible.FirstOrDefault(p => p.Id == option.AgentId)
@@ -30,21 +30,18 @@ public sealed partial class Store {
             var config = FlowConfig(db);
             if (!config.MenuEnabled || !config.RouteBySpecialty) return 0;
             if (!ReceptionSchedule.Status(Hours(db), presenceClock.GetUtcNow()).Open
-                || !All(db).Any(c => !c.Closed && c.AgentId is null && c.Menu is null
-                    && c.AttendanceMode == "waiting-human" && c.HandoffReason == "Especialidade escolhida pelo paciente")) return 0;
+                || !All(db).Any(WaitingForSector)) return 0;
         }
         return Write(db => {
             var config = FlowConfig(db);
             if (!config.MenuEnabled || !config.RouteBySpecialty) return 0;
-            var options = config.Options.Concat(config.Submenus.SelectMany(p => p.Options))
-                .Where(o => o.SubmenuId is null).ToArray();
             var changed = 0;
             var conversations = All(db);
-            foreach (var c in conversations.Where(c => !c.Closed && c.AgentId is null && c.Menu is null
-                && c.AttendanceMode == "waiting-human" && c.HandoffReason == "Especialidade escolhida pelo paciente")
+            foreach (var c in conversations.Where(WaitingForSector)
                 .OrderBy(c => WaitingSince(c) ?? c.UpdatedAt).ThenBy(c => c.Id, StringComparer.Ordinal).Take(100)) {
-                var option = options.FirstOrDefault(o => o.Label == c.ReceptionTopic && o.SpecialtyCode == c.SpecialtyCode);
-                if (option is not null && AssignSpecialtyOwner(db, c, option, conversations)) { Save(db, c); changed++; }
+                // Quem passou a conversa para o setor não a recebe de volta sozinha.
+                var except = c.HandoffReason == SectorTransferred ? c.Transfers.LastOrDefault(t => t.Status == "released")?.From : null;
+                if (SectorOf(config, c) is { } option && AssignSpecialtyOwner(db, c, option, conversations, except)) { Save(db, c); changed++; }
             }
             return changed;
         });

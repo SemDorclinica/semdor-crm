@@ -188,7 +188,7 @@ public sealed partial class Store
         {
             case "claim":
                 if (c.Closed || c.AgentId is not null) throw new CrmException(409, "Esta conversa já tem responsável ou está encerrada.");
-                RequireCapacity(db,actor,c.Id);
+                RequireSectorTurn(db,c,actor); RequireCapacity(db,actor,c.Id);
                 c.AgentId = actor; MarkHumanTaken(db, c); note = "Assumiu o atendimento humano; respostas automáticas suspensas"; break;
             case "transfer":
                 Owner(c, actor);

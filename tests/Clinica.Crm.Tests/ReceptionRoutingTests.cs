@@ -24,26 +24,24 @@ public sealed class ReceptionRoutingTests : IDisposable {
         store.Complete(r.Conversation.Id, r.Message.Id, new("simulated")); store.FinishJob(j.Id, "simulated", "Teste"); return j;
     }
     [Theory]
-    [InlineData("1", "Tratamento para Dor", "ClinicaDaDor")]
-    [InlineData("2", "Acupuntura", "Acupuntura")]
-    [InlineData("3", "Bloqueios", "ClinicaDaDor")]
-    [InlineData("4", "Infiltrações", "ClinicaDaDor")]
-    [InlineData("5", "Endocrinologia", "Endocrinologia")]
-    [InlineData("6", "Psiquiatria", "Psiquiatria")]
-    [InlineData("7", "Geriatria", "Geriatria")]
-    [InlineData("8", "Ginecologia", "Ginecologia")]
-    [InlineData("9", "Outros", "")]
-    public void SemDorPresetRoutesEveryChoiceDirectlyWithoutChoosingAClinic(string key, string label, string specialty) {
+    [InlineData("1", "Clínica SemDor", "ClinicaDaDor", "Clínica SemDor")]
+    [InlineData("2", "SemDor Acupuntura", "Acupuntura", "Clínica SemDor")]
+    [InlineData("3", "Clínica Mater Yang", "", "Clínica Mater Yang")]
+    [InlineData("4", "Outras especialidades", "", "Outras especialidades")]
+    public void Menu_dos_quatro_setores_encaminha_cada_escolha_direto(string key, string label, string specialty, string group) {
         var config = store.ReceptionPreset(0, "ana", workspace);
-        Assert.Empty(config.Submenus); Assert.Equal(9, config.Options.Length);
-        Assert.Contains("Clínica SemDor", config.Greeting);
+        Assert.Empty(config.Submenus); Assert.Equal(4, config.Options.Length);
+        Assert.StartsWith("Olá, seja bem-vindo(a)!", config.Greeting);
         Assert.All(config.Options, option => Assert.Null(option.SubmenuId));
         store.Receive([Input("Gostaria de saber os horários.")]); var menu = SendNext();
-        Assert.True(menu.Interactive!.UsesList); Assert.Equal(9, menu.Interactive.Choices.Length);
+        Assert.True(menu.Interactive!.UsesList); Assert.Equal(4, menu.Interactive.Choices.Length);
+        Assert.Contains("3. Clínica Mater Yang\n_Infertilidade e suplementação para gestação._", menu.Text);
+        Assert.Contains("1. Clínica SemDor\n_Clínica da dor, bloqueio simpático venoso e infiltrações._", menu.Text);
+        Assert.DoesNotContain("HUMANO", menu.Text);
         var selected = config.Options.Single(option => option.Key == key);
         var choice = Input(menu.Interactive.Choices[Array.IndexOf(config.Options, selected)].Id);
         store.Receive([choice, choice]); var c = store.List().Single();
-        Assert.Equal("Clínica SemDor", c.ServiceGroup); Assert.Equal(label, c.ReceptionTopic);
+        Assert.Equal(group, c.ServiceGroup); Assert.Equal(label, c.ReceptionTopic);
         Assert.Equal(specialty, c.SpecialtyCode); Assert.Null(c.Menu);
         Assert.Equal("waiting-human", c.AttendanceMode);
         Assert.Single(store.Jobs().Where(job => job.Kind == "menu"));
@@ -55,11 +53,12 @@ public sealed class ReceptionRoutingTests : IDisposable {
         config.Submenus[0] = config.Submenus[0] with { Options = [new("1", "Acupuntura", "Agendamento", "bia", "Acupuntura")] };
         config = store.SaveFlow(config, "ana", workspace);
         config = store.ReceptionPreset(config.Version, "ana", workspace);
-        var acupuncture = config.Options.Single(option => option.Label == "Acupuntura");
+        // A opção mudou de nome ("SemDor Acupuntura"), mas a especialidade é a mesma: a responsável fica.
+        var acupuncture = config.Options.Single(option => option.Label == "SemDor Acupuntura");
         Assert.Equal("Agendamento", acupuncture.Queue); Assert.Equal("bia", acupuncture.AgentId);
         Assert.Equal("Acupuntura", acupuncture.SpecialtyCode);
         Assert.Empty(config.Submenus);
-        Assert.DoesNotContain(config.Options, option => option.Label.Contains("Mater Yang") || option.Label == "Outras Especialidades");
+        Assert.Contains(config.Options, option => option.Label == "Clínica Mater Yang" && option.Group == "Clínica Mater Yang");
     }
     [Fact] public void HierarchyRoutesSpecialtyForSharedHumanReceptionWithoutDuplicateWebhookReplies() {
         Configure(); var first = Input("Boa noite, qual horário?"); store.Receive([first, first]);
