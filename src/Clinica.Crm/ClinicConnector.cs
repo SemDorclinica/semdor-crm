@@ -205,7 +205,7 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                         // Re-read the source before sending: moved/cancelled appointments invalidate the old reminder.
                         var snapshot=await clinic.Snapshot(ct);store.SyncClinic(snapshot);
                         var ap=snapshot.Appointments.FirstOrDefault(a=>a.Id==job.Appointment!.Id);
-                        if(ap is null||ap.Status!="scheduled"||ap.Revision!=job.Appointment!.Revision||ap.StartsAt<=DateTimeOffset.UtcNow||ap.Confirmation!="pending")
+                        if(!Store.LembreteAindaVale(ap,job.Appointment!,DateTimeOffset.UtcNow))
                         {store.FinishJob(job.Id,"skipped","Horário alterado, já respondido ou cancelado na clínica");continue;}
                         var config=store.FlowConfig();var c=store.Get(job.ConversationId);
                         var template=(await rich.Templates(c.Sender)).FirstOrDefault(t=>t.Name==config.TemplateName&&t.Language==config.TemplateLanguage&&t.Supported&&(t.Parameters==3||t.Parameters==2&&t.Buttons.SequenceEqual(new[]{"Confirmar","Remarcar","Cancelar"},StringComparer.OrdinalIgnoreCase)));
