@@ -55,7 +55,8 @@
       // é a clínica falando com o próprio paciente sobre o tratamento dele. PARAR continua valendo.
       const e = r.entry, s = status(r), msgOk = true;
       const key = esc(e.list + ':' + e.patientId);
-      return `<article class="callback-card" data-rel="${key}">
+      const ini = String(e.name || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+      return `<article class="callback-card" data-rel="${key}" data-key="${key}" data-initials="${esc(ini)}">
         <div class="callback-main"><strong>${esc(e.name)}</strong> ${e.phone ? `<a class="callback-phone" href="tel:+${esc(e.phone)}">${esc(phone(e.phone))}</a>` : ''}
           <div class="callback-tags"><span class="pill">${esc(daysLabel(e))}</span>${e.insurance ? `<span class="pill">${esc(e.insurance)}</span>` : ''}<span class="pill ${s.tone}">${esc(s.text)}</span>${e.nextAppointment ? `<span class="pill green">Na agenda: ${esc(date(e.nextAppointment))}</span>` : ''}${!msgOk ? '<span class="pill amber" title="Sem autorização de comunicação no cadastro: fale por ligação">Só ligação</span>' : ''}${e.block ? `<span class="pill red">${esc(e.block)}</span>` : ''}</div>
           <p>${esc(e.detail)}</p><small class="callback-situation">${esc(e.situation)}${e.sessions ? ' · ' + e.sessions + ' sessão(ões) na clínica' : ''}</small>
@@ -63,7 +64,7 @@
         <div class="callback-actions">
           ${/* out/2026: a clínica não usa telefonia pelo CRM — a ação é ESCREVER ao paciente, e ela
              leva direto à conversa (abre a que existe ou começa uma por SMS). */''}
-          ${e.phone && !e.block ? '<button type="button" class="primary" data-relaction="message">Enviar mensagem</button>' : ''}
+          ${e.phone && !e.block ? '<button type="button" class="primary" data-relaction="message">Escrever</button>' : ''}
         </div></article>`;
     }
     function draw() {

@@ -88,9 +88,10 @@
     function renderToday() {
       const el = $('todayNotices'); if (!el) return;
       const list = notices.filter(action).slice(0, 12);
-      el.innerHTML = list.map(n => `<article class="day-row notice-row"><span class="pill ${kinds[n.kind].tone}">${esc(kinds[n.kind].label)}</span>
-        <div><strong>${esc(n.name)}</strong><small>${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></div>
-        <button class="small-button primary" data-notice-today="${esc(n.id)}">Enviar mensagem</button></article>`).join('')
+      const ini = t => String(t || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+      el.innerHTML = list.map(n => `<article class="q-row notice-row" data-notice="${esc(n.id)}"><span class="avatar">${esc(ini(n.name))}</span>
+        <div class="q-who"><strong>${esc(n.name)}</strong><small>${esc(kinds[n.kind].verb.charAt(0).toUpperCase() + kinds[n.kind].verb.slice(1))} · ${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></div>
+        <div class="q-acts"><span class="pill ${kinds[n.kind].tone}">${esc(kinds[n.kind].label)}</span><button class="small-button ${n.kind === 'not-coming' ? 'primary' : ''}" data-notice-today="${esc(n.id)}">Escrever</button></div></article>`).join('')
         || '<div class="day-empty">Ninguém desmarcou nem ficou sem responder ao lembrete.<small>Quem avisar que não vem ou não responder aparece aqui.</small></div>';
     }
 
@@ -183,20 +184,33 @@
         return `<span class="patient-strip-label">Paciente</span><span class="patient-strip-body">${sugestao}</span><button type="button" class="text-button" data-patient-search>Identificar</button>`;
       }
       const next = card?.upcoming?.[0];
-      return `<span class="patient-strip-label">Paciente</span><span class="patient-strip-body"><strong>${esc(c.patientName)}</strong>${card ? (next ? ' · próxima consulta: ' + visitLine(next) : ' · sem consulta marcada') : ''}</span>${next ? '<button type="button" class="small-button" data-patient-agenda>Remarcar ou cancelar</button>' : ''}<button type="button" class="text-button" data-patient-search>Trocar</button>`;
+      return `<span class="patient-strip-label">Paciente</span><span class="patient-strip-body"><strong>${esc(c.patientName)}</strong>${card ? (next ? ' · próxima consulta: ' + visitLine(next) : ' · sem consulta marcada') : ''}</span>${next ? '<button type="button" class="small-button primary" data-patient-agenda>Remarcar</button>' : ''}<button type="button" class="text-button" data-patient-search>Trocar</button>`;
     }
+    /** O cartão da ficha (aba Paciente): quem é, se a recepção conferiu, a próxima sessão e a resposta ao lembrete. */
+    const shortWhen = iso => { const d = new Date(iso), tz = { timeZone: 'America/Sao_Paulo' }; const w = d.toLocaleDateString('pt-BR', { ...tz, weekday: 'short' }).replace('.', ''); return w.charAt(0).toUpperCase() + w.slice(1) + ', ' + d.toLocaleDateString('pt-BR', { ...tz, day: '2-digit', month: '2-digit' }) + ' · ' + d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' }); };
+    const brDate = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('pt-BR') : '';
+    function sideCard(c, card) {
+      if (!c.patientId && !card) return `<div class="pc-check is-missing">Paciente não identificado<button type="button" class="small-button" data-patient-search>Identificar</button></div>`;
+      const next = card?.upcoming?.[0], ans = next ? rowAnswer({ status: 'scheduled', answer: next.answer, confirmation: next.answer ? 'responded' : '' }) : '';
+      const check = c.patientId ? '<div class="pc-check">Ficha conferida pela recepção</div>' : `<div class="pc-check is-missing">Sugestão pelo telefone: <b>${esc(card.name)}</b><button type="button" class="small-button primary" data-patient-confirm="${card.id}">É este paciente</button></div>`;
+      const nextBox = next ? `<div class="pc-next"><span class="pc-label">Próxima sessão</span><strong class="pc-when">${esc(shortWhen(next.startsAt))}</strong><span class="pc-with">${esc(next.modality || '')}${next.professional ? ' com ' + esc(next.professional) : ''}</span><div class="pc-state">${ans ? `<span class="pill ${kinds[ans].tone}">${esc(rowLabel(ans))}</span>` : '<span class="pill blue">Agendado</span>'}<button type="button" class="small-button primary" data-patient-agenda>Remarcar</button></div></div>`
+        : '<div class="pc-next is-empty"><span class="pc-label">Próxima sessão</span><span class="pc-with">Sem sessão marcada</span><button type="button" class="small-button" data-open-booking>Agendar</button></div>';
+      const facts = card ? [['Nascimento', brDate(card.birthDate)], ['Convênio', card.insurance], ['Última sessão', card.lastSession ? brDate(card.lastSession) + (card.lastModality ? ' · ' + card.lastModality : '') : ''], ['Documento', card.documentEnd ? 'final ' + card.documentEnd : '']].filter(([, v]) => v) : [];
+      return check + nextBox + (facts.length ? `<dl class="pc-facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : '') + `<button type="button" class="text-button pc-change" data-patient-search>Trocar ficha</button>`;
+    }
+    const paint = (c, card) => { const el = $('patientStrip'), side = $('patientCard'); if (el) el.innerHTML = strip(c, card); if (side) side.innerHTML = sideCard(c, card); };
     async function renderPatient(c) {
       const el = $('patientStrip'); if (!el) return;
       if (!c) { el.hidden = true; return; }
       el.hidden = false; shown = c.id;
       const key = c.id + ':' + (c.patientId || 0);
-      el.innerHTML = strip(c, cardCache.get(key));
+      paint(c, cardCache.get(key));
       if (cardCache.has(key)) return;
       try {
         const cards = await api('conversations/' + c.id + '/patients');
         const card = c.patientId ? cards.find(x => x.id === c.patientId) : (cards.filter(x => x.phoneMatch).length === 1 ? cards.find(x => x.phoneMatch) : null);
         cardCache.set(key, card || null);
-        if (shown === c.id) el.innerHTML = strip(c, card);
+        if (shown === c.id) paint(c, card);
       } catch { cardCache.set(key, null); }
     }
     function drawCandidates() {
@@ -235,7 +249,15 @@
     });
     $('patientQuery').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => run(search), 350); });
 
-    return { refreshNotices, renderPatient, go, counts, renderToday };
+    /** O aviso da agenda de uma conversa (pela conversa ou pelo telefone), para o selo na lista. */
+    function noticeFor(c) {
+      const n = notices.find(x => x.conversationId === c.id) || notices.find(x => x.phone && x.phone === c.contact);
+      if (!n) return null;
+      const d = new Date(n.startsAt), tz = { timeZone: 'America/Sao_Paulo' };
+      const when = d.toLocaleDateString('pt-BR', { ...tz, weekday: 'short' }).replace('.', '') + ' ' + d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' });
+      return { tone: kinds[n.kind].tone, label: kinds[n.kind].label + ' · ' + when };
+    }
+    return { refreshNotices, renderPatient, go, counts, renderToday, noticeFor, notices: () => notices };
   }
   return { kinds, pending, fresh, unseen, tabs, answerLabel, rowAnswer, rowLabel, daySummary, draft, mount };
 });

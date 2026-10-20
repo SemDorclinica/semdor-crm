@@ -70,7 +70,8 @@ test('painel usa o primeiro início de espera pendente em vez da última entrada
  const now=Date.now(),c={...conversation(),agentId:null,waitingSince:new Date(now-20*60000).toISOString(),lastIncoming:new Date(now-60000).toISOString(),awaitingMenu:false};
  const h=harness([c,{...c,id:'menu',awaitingMenu:true,waitingSince:null},{...c,id:'ai',attendanceMode:'ai',waitingSince:null}]);h.context.renderDashboard();
  assert.match(h.rendered.attention,/1 atendimento\(s\) aguardando resposta humana.*Maior espera: 20 min/);
- assert.match(h.rendered.metrics,/<strong>1<\/strong><small>Na recepção, sem responsável/);
+ // out/2026: o painel virou os blocos da visão geral; a conversa sem responsável conta como atendimento do período.
+ assert.ok(h.rendered.dashBento.includes("Conversas atendidas"));assert.ok(h.rendered.dashBento.includes('Atendimentos por dia'));
 });
 
 test('média em expediente distingue zero medido de calendário desconhecido e exige amostra válida',()=>{

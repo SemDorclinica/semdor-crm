@@ -80,3 +80,44 @@ Com `prefers-reduced-motion`, tudo fica parado. Sem o arquivo, a central funcion
   fica para uma limpeza à parte.
 - Não há fonte própria: a CSP e a regra "sem nada externo" mantêm a fonte do sistema (Segoe UI
   Variable no Windows da recepção).
+
+## Segunda etapa (20/10, tarde): fiel aos mockups aprovados
+
+A direção aprovou os mockups (`.impeccable/mocks/proposta`, computador e telefone) e pediu o CRM
+**literalmente igual**. O que entrou:
+
+- **Fundação:** a fonte Figtree servida pelo próprio CRM (`assets/fontes`, licença OFL — a CSP
+  continua `'self'`); um conjunto só de ícones (Lucide); e o `morph.js`, que troca na tela só o
+  que mudou nos blocos que se atualizam sozinhos (lista, mensagens, agenda, Meu dia, métricas):
+  nada pisca, o foco e a rolagem ficam, e o que entrou ganha `.is-new` para a animação.
+- **Casca:** barra lateral clara com selo colorido por módulo, cartão da conta no pé, busca larga
+  no topo com a frase de contexto de cada tela.
+- **Atendimento:** lista com abas segmentadas, chips de canal, situação da agenda em cada linha
+  (`reception.js noticeFor`); conversa com janela de 24 h em horas restantes, cabeçalho com uma ação
+  só (Transferir, Ficha e Auditar no "⋯"), respostas rápidas acima do campo, campo em pílula com
+  Responder/Nota e enviar redondo; ficha em abas Paciente · Agenda · Histórico com o cartão da
+  próxima sessão (`reception.js sideCard`).
+- **Meu dia:** saudação com quantas pessoas precisam dela, quatro números (inclusive "confirmaram
+  amanhã" com a barra verde/âmbar), "Quem chamar agora" em fila, a agenda de hoje com o traço
+  "agora" e quem espera resposta com o tempo.
+- **Agenda:** barra com o dia, setas e "Hoje"; visões **Lista** e **Por profissional** (grade com
+  uma coluna por pessoa, sessões pelo horário, cor pela resposta ao lembrete, traço "agora" e o
+  detalhe ao clicar); semana em cartões com a ocupação; o status da conexão virou um ponto.
+- **Pacientes:** Relacionamento e Contatos com o mesmo cabeçalho de abas (Sem vir · Novo no BSV ·
+  Consulta a renovar · Contatos) e as listas em cartões com avatar e "Escrever".
+- **Visão geral:** indicadores com linha dos últimos dias, atendimentos por dia (WhatsApp × SMS),
+  lembretes → presença, equipe agora e o mapa de quando os pacientes escrevem — tudo calculado do
+  que já vem para a tela (conversas, agenda, equipe); período de hoje a 30 dias.
+- **Auditoria:** cada conversa num cartão com as cinco notas (cordial, entendeu, orientou, resolveu,
+  continuidade) e "Revisar".
+- **Mais (celular):** a conta com a disponibilidade, os destinos que não cabem na barra de baixo e
+  as automações ligadas ou não. A barra de baixo tem cinco destinos: recepção (Conversas · Meu dia
+  · Agenda · Pacientes · Mais) e gestão (Conversas · Agenda · Visão geral · Auditoria · Mais).
+- **Sem IA:** nenhum rótulo, botão ou card de assistente ficou na tela (inclusive na Operação).
+
+### O que não é literal, e por quê
+- O mapa "quando os pacientes escrevem" usa a última mensagem de cada conversa (é o que a lista
+  traz). A taxa de confirmação e o funil usam os lembretes e respostas da agenda sincronizada.
+- A duração das sessões na grade é fixa (50 min): a ponte não traz a duração.
+- As telas de gestão que o mockup não desenhou (Operação, Relatórios, Configurações) herdaram os
+  tokens, mas não foram redesenhadas peça por peça.
