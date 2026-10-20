@@ -6,6 +6,41 @@ public sealed record ReceptionNotice(string Id, string Kind, int AppointmentId, 
     DateTimeOffset StartsAt, string Professional, string Specialty, DateTimeOffset At, string? ConversationId);
 
 /// <summary>
+/// O que ESTA atendente já viu e já leu no sino (out/2026 — a mesma regra do sino do Clinica,
+/// <c>MarcasDoSino</c>): o número do sino contava as pendências e nunca sumia.
+/// <list type="bullet">
+/// <item><b>Visto</b> é o NÚMERO do sino: abrir o sino vê tudo o que está nele, e o número some.</item>
+/// <item><b>Lido</b> é o DESTAQUE dentro do sino: sai ao clicar no aviso ou em "Marcar todas como lidas".</item>
+/// </list>
+/// Por CHAVE do aviso (<see cref="ReceptionNotice.Id"/> — tipo e horário), nunca por "lido até tal
+/// hora": quem não respondeu e depois avisou que não vem é uma chave nova, logo notícia nova.
+/// Fica no servidor, por atendente, para valer em qualquer computador da recepção.
+/// </summary>
+public sealed record NoticeMarks(IReadOnlyList<string> Seen, IReadOnlyList<string> Read)
+{
+    /// <summary>Teto de cada conjunto: sai o mais antigo, que deixou de ser aviso há muito.</summary>
+    public const int Cap = 500;
+    public static NoticeMarks Empty { get; } = new([], []);
+
+    /// <summary>Abrir o sino: tudo o que está nele passa a visto.</summary>
+    public NoticeMarks See(IEnumerable<string> ids) => this with { Seen = Add(Seen, ids) };
+    /// <summary>Clicar no aviso ou "Marcar todas como lidas": lido implica visto.</summary>
+    public NoticeMarks ReadAll(IEnumerable<string> ids) { var list = ids.ToList(); return new(Add(Seen, list), Add(Read, list)); }
+    /// <summary>Quantos destes ainda não foram vistos — o número do sino.</summary>
+    public int Unseen(IEnumerable<string> ids) => ids.Distinct().Count(id => !Seen.Contains(id));
+
+    static IReadOnlyList<string> Add(IReadOnlyList<string> current, IEnumerable<string> more)
+    {
+        var list = current.ToList(); var set = new HashSet<string>(list);
+        foreach (var id in more) if (!string.IsNullOrWhiteSpace(id) && id.Length <= 80 && set.Add(id)) list.Add(id);
+        return list.Count > Cap ? list.Skip(list.Count - Cap).ToList() : list;
+    }
+}
+
+/// <summary>As chaves que a tela marca como vistas ou lidas.</summary>
+public sealed record NoticeKeys(string[] Ids);
+
+/// <summary>
 /// Os avisos da recepção (out/2026): o que o paciente respondeu ao lembrete da agenda e quem
 /// não respondeu, para a secretária ENXERGAR e correr atrás — antes isso só aparecia na tela de
 /// relacionamento. A leitura vem da agenda que a ponte sincroniza (a resposta é classificada

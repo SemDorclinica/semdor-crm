@@ -2,7 +2,7 @@
    A central é a mesa da secretária: ela olha de relance, com o paciente no telefone.
    Por isso: um azul só (o da marca), cinzas quentes de papel, hierarquia por peso e não por
    cor, e a agenda lida como uma folha do dia — hora à esquerda, pessoa no meio, situação à
-   direita. O que saiu do produto (IA, funil, tarefas, fila de retornos) some aqui também. */
+   direita. */
 
 :root {
   --desk: #f6f5f2;          /* o balcão: fundo quente, não cinza de painel */
@@ -101,16 +101,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shad
 /* O histórico da automação é diagnóstico da gestão, não leitura do balcão. */
 .clinic-journal { display: none; }
 
-/* O que saiu do produto (out/2026): IA, funil, tarefas e a fila de retornos. As telas
-   continuam no código para não quebrar caminhos antigos; o balcão não as vê mais. */
-#aiSuggest, #aiOfferHuman, #aiAttendanceBanner, #aiSuggestionPanel, #aiReturnToAi, #aiViewHistory,
-.day-tasks,
-#contactPanel label:has(#detailStage), #contactPanel label:has(#detailPriority),
-#contactPanel .contact-section:has(#addContactTask),
-#contactPanel .contact-section:has(#detailStage),
-[data-relaction="call"], [data-relaction="queue"],
-button[data-page="tasks"], button[data-page="pipeline"], button[data-page="callbacks"], button[data-page="ai"],
-button[data-day-view="tasks"] { display: none !important; }
+/* O que saiu do produto (out/2026): IA, funil, tarefas e a fila de retornos saíram do HTML e do
+   app.js — não há mais nada a esconder aqui. O "Meu dia" ficou com três quadros. */
 .day-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
 
 /* Configurações enxutas (out/2026). Com o WhatsApp desligado, o que só existe para ele some:

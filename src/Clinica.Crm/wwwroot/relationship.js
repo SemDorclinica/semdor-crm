@@ -1,7 +1,7 @@
 'use strict';
 // Relacionamento: as filas que a secretária confere todo dia — quem não vem há 15, 20, 30
 // dias; quem é novo no BSV; quem tem consulta a renovar. As listas vêm do Clinica (ninguém
-// recalcula "sumido" aqui); daqui sai a ligação, a conversa e o pedido na fila de retorno.
+// recalcula "sumido" aqui); daqui sai a conversa com o paciente.
 // As funções puras ficam exportadas para os testes em node; mount() liga a página ao app.
 (function (root, factory) {
   const api = factory();
@@ -47,7 +47,7 @@
     const { $, esc, html, api, run, toast, date } = ctx;
     const section = $('page-relationship');
     if (!section) return { render() {} };
-    let data = null, tab = 'absent', bucket = 'all', loaded = 0, loading = null, pending = null;
+    let data = null, tab = 'absent', bucket = 'all', loaded = 0, loading = null;
     const phone = p => globalThis.SemDorCallbacks?.phoneLabel ? globalThis.SemDorCallbacks.phoneLabel(p) : p;
     async function load(refresh) { data = await api('relationship' + (refresh ? '?refresh=true' : '')); loaded = Date.now(); }
     function row(r) {
@@ -90,26 +90,14 @@
       const b = e.target.closest('[data-relbucket]'); if (b) { bucket = b.dataset.relbucket; draw(); return; }
       const a = e.target.closest('[data-relaction]'); if (!a) return;
       const r = find(a.closest('[data-rel]').dataset.rel); if (!r) return;
-      const kind = a.dataset.relaction;
-      if (kind === 'call') {
-        pending = r; $('relCallTitle').textContent = 'Pôr ' + r.entry.name + ' na fila de ligação';
-        $('relCallReason').textContent = r.entry.detail; $('relCallNote').value = ''; $('relCallDialog').showModal(); return;
-      }
+      if (a.dataset.relaction !== 'message') return;
       run(async () => {
-        if (kind !== 'message') return;
         const id = r.conversationId || (await api('conversations', { sender: 'sms', contact: r.entry.phone, name: r.entry.name })).id;
         ctx.showPage('inbox'); await ctx.open(id);
       });
     });
     $('relSearch').addEventListener('input', draw);
     $('relRefresh').addEventListener('click', () => run(async () => { await load(true); draw(); toast('Listas atualizadas com a clínica.'); }));
-    $('relCallForm').addEventListener('submit', e => {
-      e.preventDefault(); const r = pending; if (!r) return;
-      run(async () => {
-        await api('relationship/call', { list: r.entry.list, patientId: r.entry.patientId, note: $('relCallNote').value });
-        $('relCallDialog').close(); pending = null; toast('Na fila de ligação de Retornos e recuperação.'); await load(false); draw();
-      });
-    });
     return { render };
   }
   return { tabs, buckets, bucketOf, filterRows, counts, status, daysLabel, mount };

@@ -42,3 +42,8 @@ data/
 backups/
 uploads/
 media/
+
+# Esboços e páginas de decisão do design (a decisão fica em PRODUCT.md e .impeccable/surfaces)
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/hook.cache.json
