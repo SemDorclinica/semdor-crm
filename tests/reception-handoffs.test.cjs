@@ -44,3 +44,16 @@ test('painel da gestão apresenta total e origem, escapa conteúdo e informa lim
 test('sem pendências, o painel não oferece transferências nem afirma presença física',()=>{
  const h=harness();h.context.renderHandoffs({total:0,limit:100,conversations:[]});assert.equal(h.elements.handoffsCount.textContent,'0');assert.equal(h.elements.handoffsLimit.textContent,'');assert.match(h.rendered.handoffConversations,/nesta checagem/);assert.doesNotMatch(h.rendered.handoffConversations,/data-open/);
 });
+test('transferir para um setor manda o setor, põe a equipe dele primeiro e não pede aceite',async()=>{
+ const h=harness();h.context.clinicData={sectors:[{label:'Clínica Mater Yang',description:'Infertilidade',queue:'Recepção',agentId:'clara',members:['clara']}]};
+ h.context.current.agentId='ana';h.events['transfer:click']();assert.equal(h.elements.targetSectorField.hidden,false);
+ assert.deepEqual(h.choices.targetSector.values,[['Clínica Mater Yang','Clínica Mater Yang · Infertilidade']]);
+ h.elements.targetSector.value='Clínica Mater Yang';h.events['targetSector:change']();
+ assert.equal(h.choices.targetAgent.values[0][0],'clara');assert.match(h.choices.targetAgent.values[0][1],/^★ /);assert.match(h.choices.targetAgent.empty,/Equipe de Clínica Mater Yang/);
+ assert.match(h.elements.transferAvailability.textContent,/Vai agora para clara.*10 min/);
+ await h.submits.transferForm();assert.equal(h.calls[0].body.sector,'Clínica Mater Yang');assert.equal(h.calls[0].body.agentId,null);
+});
+test('sem setores configurados, o campo Setor some e a transferência segue como antes',async()=>{
+ const h=harness();h.context.current.agentId='ana';h.events['transfer:click']();assert.equal(h.elements.targetSectorField.hidden,true);
+ await h.submits.transferForm();assert.equal(h.calls[0].body.sector,null);
+});

@@ -11,24 +11,23 @@ public sealed partial class Store {
         config.RouteBySpecialty = true;
         var previous = config.Options.Concat(config.Submenus.SelectMany(page => page.Options))
             .Where(option => option.SubmenuId is null).ToArray();
-        config.Greeting = "Olá! Seja bem-vindo(a) à Clínica SemDor! Para direcionar seu atendimento, escolha a especialidade ou serviço abaixo.";
+        // Os quatro setores pedidos pela direção (out/2026), cada um com a sua equipe: a mesma mensagem
+        // do CRM antigo, com a acupuntura separada da clínica da dor.
+        config.Greeting = "Olá, seja bem-vindo(a)!\n\nPara direcionarmos seu atendimento corretamente, informe qual opção deseja:";
         config.Options = [
-            Option("1", "Tratamento para Dor", "ClinicaDaDor"),
-            Option("2", "Acupuntura", "Acupuntura"),
-            Option("3", "Bloqueios", "ClinicaDaDor"),
-            Option("4", "Infiltrações", "ClinicaDaDor"),
-            Option("5", "Endocrinologia", "Endocrinologia"),
-            Option("6", "Psiquiatria", "Psiquiatria"),
-            Option("7", "Geriatria", "Geriatria"),
-            Option("8", "Ginecologia", "Ginecologia"),
-            Option("9", "Outros", "")
+            Option("1", "Clínica SemDor", "ClinicaDaDor", "Clínica da dor, bloqueio simpático venoso e infiltrações", "Clínica SemDor"),
+            Option("2", "SemDor Acupuntura", "Acupuntura", "Acupuntura na Clínica SemDor", "Clínica SemDor"),
+            Option("3", "Clínica Mater Yang", "", "Infertilidade e suplementação para gestação", "Clínica Mater Yang"),
+            Option("4", "Outras especialidades", "", "Geriatria, ginecologia, psiquiatria e endocrinologia", "Outras especialidades")
         ];
         config.Submenus = [];
         return SaveFlow(config, actor, workspace);
-        MenuOption Option(string key, string label, string code) {
-            var old = previous.FirstOrDefault(option => NormalizeReceptionText(option.Label) == NormalizeReceptionText(label));
+        // Quem já respondia pelo setor continua respondendo: pelo mesmo texto ou pela mesma especialidade.
+        MenuOption Option(string key, string label, string code, string description, string group) {
             var specialty = Specialties().Any(s => s.Active && s.Code == code) ? code : "";
-            return new(key, label, old?.Queue ?? "Recepção", old?.AgentId, specialty, CoverAgentIds: old?.CoverAgentIds);
+            var old = previous.FirstOrDefault(option => NormalizeReceptionText(option.Label) == NormalizeReceptionText(label))
+                ?? (specialty.Length > 0 ? previous.FirstOrDefault(option => option.SpecialtyCode == specialty && (option.AgentId is not null || option.CoverAgentIds is { Length: > 0 })) : null);
+            return new(key, label, old?.Queue ?? "Recepção", old?.AgentId, specialty, Description: description, CoverAgentIds: old?.CoverAgentIds, Group: group);
         }
     }
     void ValidateReceptionMenu(ClinicFlowConfig config) {
@@ -43,7 +42,7 @@ public sealed partial class Store {
         foreach (var options in pages.Values) {
             if (options.Length is < 1 or > 9 || options.Select(o => o.Key).Distinct().Count() != options.Length || options.Any(o =>
                 !Regex.IsMatch(o.Key ?? "", "^[1-9]$") || string.IsNullOrWhiteSpace(o.Label) || o.Label.Length > 80 ||
-                o.Description is null || o.Description.Length > 72 || !Settings.Queues.Contains(o.Queue) ||
+                o.Description is null || o.Description.Length > 72 || (o.Group ?? "").Length > 40 || !Settings.Queues.Contains(o.Queue) ||
                 o.AgentId is not null && !settings.Agents.Any(a => a.Id == o.AgentId) ||
                 o.CoverAgentIds is { } covers && (covers.Length > settings.Agents.Length || covers.Distinct().Count() != covers.Length
                     || covers.Any(id => !settings.Agents.Any(a => a.Id == id)) || o.SubmenuId is not null && covers.Length > 0) ||
@@ -66,8 +65,12 @@ public sealed partial class Store {
         var greeting = (page?.Greeting ?? config.Greeting).Trim();
         var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "menu" };
         if (pageId == "root") greeting = ReceptionGreeting(db,job,greeting);
-        var body = (hint is null ? "" : hint + "\n\n") + greeting + "\n\nPara falar com a recepção, escreva HUMANO.";
-        var text = body + "\n\n" + string.Join("\n", options.Select(o => o.Key + " — " + o.Label));
+        // A lista vai no próprio texto, como no CRM antigo: quem não toca no botão responde com o número.
+        var list = string.Join("\n\n", options.Select(o => o.Key + ". " + o.Label
+            + (string.IsNullOrWhiteSpace(o.Description) ? "" : "\n_" + o.Description.Trim().TrimEnd('.') + "._")));
+        var body = (hint is null ? "" : hint + "\n\n") + greeting + "\n\n" + list;
+        if (body.Length > 1024) body = body[..1024]; // limite do texto da mensagem interativa da Meta
+        var text = body;
         job.Text = text; job.ConfigVersion = config.Version;
         if (config.InteractiveMenuEnabled) job.Interactive = InteractiveMenu.Create(body, options, job.Id) with {
             ForceList = config.AlwaysUseList, SectionTitle = page?.Title ?? "Escolha o atendimento"
@@ -94,7 +97,8 @@ public sealed partial class Store {
             var prefix = "MENU:" + pending.JobId + ":";
             if (text.StartsWith("MENU:", StringComparison.Ordinal) && !text.StartsWith(prefix, StringComparison.Ordinal)) return true;
             var choice = text.StartsWith(prefix, StringComparison.Ordinal) ? text[prefix.Length..] : text;
-            var option = pending.Options.FirstOrDefault(o => o.Key == choice || NormalizeReceptionText(o.Label) == NormalizeReceptionText(choice));
+            var option = pending.Options.FirstOrDefault(o => o.Key == choice || NormalizeReceptionText(o.Label) == NormalizeReceptionText(choice))
+                ?? (choice.StartsWith("MENU:", StringComparison.Ordinal) ? null : SectorMatcher.Find(choice, pending.Options));
             if (option is null) {
                 if (pending.InvalidAttempts >= 1) { HandoffAi(db, c, "Paciente precisa de ajuda para escolher o atendimento"); return true; }
                 ShowReceptionMenu(db, c, config, pending.PageId, "Escolha uma opção da lista abaixo.");
@@ -107,18 +111,21 @@ public sealed partial class Store {
                 if (pending.PageId == "root") c.ServiceGroup = option.Label;
                 ShowReceptionMenu(db, c, config, nextPage); return true;
             }
-            if (pending.PageId == "root" && config.Submenus.Length == 0) c.ServiceGroup = "Clínica SemDor";
-            c.Queue = option.Queue; c.AgentId = null; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label; c.Menu = null;
-            c.AttendanceMode = "waiting-human"; c.HandoffReason = "Especialidade escolhida pelo paciente";
-            StartHumanWait(db,c,DateTimeOffset.UtcNow,true);
-            if (config.RouteBySpecialty) AssignSpecialtyOwner(db, c, option);
-            else if (option.AgentId is {} id && EligibleTeam(db,c).Any(p => p.Id == id)) {
-                c.AgentId = id; MarkHumanTaken(db, c);
+            // A clínica escolhida numa etapa anterior continua sendo a do atendimento.
+            var group = pending.PageId == "root" ? "" : c.ServiceGroup;
+            if (config.RouteBySpecialty) RouteToSector(db, c, option, SectorChosen);
+            else {
+                c.Queue = option.Queue; c.AgentId = null; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label; c.Menu = null;
+                c.ServiceGroup = string.IsNullOrWhiteSpace(option.Group) ? "Clínica SemDor" : option.Group;
+                c.AttendanceMode = "waiting-human"; c.HandoffReason = SectorChosen;
+                StartHumanWait(db,c,DateTimeOffset.UtcNow,true);
+                if (option.AgentId is {} id && EligibleTeam(db,c).Any(p => p.Id == id)) { c.AgentId = id; MarkHumanTaken(db, c); }
             }
+            if (group.Length > 0) c.ServiceGroup = group;
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", config.RouteBySpecialty
                 ? $"Escolheu {option.Label}; " + (c.AgentId is null ? "aguardando responsável disponível" : "encaminhado ao responsável")
                 : $"Escolheu {c.ServiceGroup} / {option.Label}; aguardando a equipe em {c.Queue}"));
-            var ack = EnqueueText(db, c, "route", "Certo! A recepção vai continuar seu atendimento sobre " + option.Label + " por aqui.");
+            var ack = EnqueueText(db, c, "route", "Certo! Seu atendimento foi encaminhado para *" + option.Label + "*. Em instantes nossa equipe continua por aqui.");
             ack.ConfigVersion = config.Version; ack.RoutingTopic = c.ReceptionTopic; ack.RoutingGroup = c.ServiceGroup; FlowPut(db, "flowjob", ack.Id, ack);
             return true;
         }
@@ -127,11 +134,15 @@ public sealed partial class Store {
         c.ServiceGroup = ""; c.ReceptionTopic = ""; c.SpecialtyCode = ""; ShowReceptionMenu(db, c, config, "root"); return true;
     }
     static bool ReceptionJobCurrent(ClinicFlowJob job, Conversation c, ClinicFlowConfig config) {
-        if (!config.MenuEnabled || c.Closed || c.AgentId is not null) return false;
+        if (!config.MenuEnabled || c.Closed) return false;
         if (job.ConfigVersion > 0 && config.Version != job.ConfigVersion) return false;
+        // O "encaminhado" sai mesmo quando a responsável já recebeu a conversa (o paciente sabe que foi
+        // ouvido), mas não depois que alguém da equipe escreveu.
+        if (job.RoutingTopic.Length > 0) return c.Menu is null && c.HandoffReason == SectorChosen
+            && c.ReceptionTopic == job.RoutingTopic && c.ServiceGroup == job.RoutingGroup
+            && !c.Messages.Any(m => m.Direction == "out" && m.AgentId is not null && m.At > job.At);
+        if (c.AgentId is not null) return false;
         if (job.Kind == "menu") return c.AttendanceMode is not ("waiting-human" or "human") && c.Menu?.JobId == job.Id;
-        if (job.RoutingTopic.Length > 0) return c.Menu is null && c.AttendanceMode == "waiting-human" && c.HandoffReason == "Especialidade escolhida pelo paciente"
-            && c.ReceptionTopic == job.RoutingTopic && c.ServiceGroup == job.RoutingGroup;
         return c.AttendanceMode is not ("waiting-human" or "human");
     }
 }

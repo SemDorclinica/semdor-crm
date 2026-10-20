@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 
 namespace Clinica.Crm;
 
-public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false, string? SubmenuId = null, string Description = "", string[]? CoverAgentIds = null);
+public sealed record MenuOption(string Key, string Label, string Queue, string? AgentId, string SpecialtyCode, bool Human = false, string? SubmenuId = null, string Description = "", string[]? CoverAgentIds = null, string Group = "");
 public sealed record MenuPage(string Id, string Title, string Greeting, MenuOption[] Options);
 public sealed class ClinicFlowConfig : WorkspaceItem
 {

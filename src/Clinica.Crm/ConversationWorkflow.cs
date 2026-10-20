@@ -3,7 +3,9 @@ using System.Security.Claims;
 
 namespace Clinica.Crm;
 
-public sealed record TransferRequest(int Version, string Id, string? AgentId, string Queue, string? Note = null);
+/// <param name="Sector">Setor do menu (o texto da opção) para onde a conversa vai. Sem atendente, a
+/// conversa sai na hora e é entregue à equipe do setor; com atendente, o setor vale quando ela aceitar.</param>
+public sealed record TransferRequest(int Version, string Id, string? AgentId, string Queue, string? Note = null, string? Sector = null);
 public sealed record TransferDecision(string? Reason = null);
 public sealed record FollowupChange(int Version, string State, DateTimeOffset? ResumeAt = null);
 public sealed record PinNoteChange(int Version, string NoteId, bool Pinned);
@@ -19,6 +21,7 @@ public sealed class ConversationTransfer {
     public DateTimeOffset At { get; set; }
     public DateTimeOffset? DecidedAt { get; set; }
     public string Reason { get; set; } = "";
+    public string Sector { get; set; } = "";
 }
 public sealed record TransferPreview(string Id, string ConversationId, string Name, string From, string To, string Queue, string Context, DateTimeOffset At);
 public sealed record ConversationAttention(string ConversationId, string Name, string Kind, DateTimeOffset? At);
@@ -50,7 +53,8 @@ public sealed partial class Store {
         var context = (input.Note ?? "").Trim();
         var previous = c.Transfers.SingleOrDefault(t => t.Id == input.Id);
         if (previous is not null) {
-            if (previous.RequestedBy != actor || previous.To != (input.AgentId ?? "") || previous.Queue != input.Queue || previous.Context != context)
+            if (previous.RequestedBy != actor || previous.To != (input.AgentId ?? "") || previous.Queue != input.Queue || previous.Context != context
+                || previous.Sector != (input.Sector ?? ""))
                 throw new CrmException(409, "Identificador de transferência já utilizado.");
             return c;
         }
@@ -63,7 +67,23 @@ public sealed partial class Store {
         if (c.Transfers.Any(t => t.Status == "pending")) throw new CrmException(409, "Já existe uma transferência aguardando aceite. Cancele antes de solicitar outra.");
         if (!Settings.Queues.Contains(input.Queue) || context.Length > 2000) throw new CrmException(400, "Confira a fila e o contexto opcional de até 2.000 caracteres.");
         if (c.Messages.Any(m => m.Status == "sending") || FlowMessageInFlight(db, c.Id, "")) throw new CrmException(409, "Aguarde o envio em andamento.");
-        if (input.AgentId is null) {
+        MenuOption? sector = null;
+        if (!string.IsNullOrEmpty(input.Sector)) {
+            sector = Sectors(FlowConfig(db)).FirstOrDefault(o => o.Label == input.Sector) ?? throw new CrmException(400, "Escolha um setor do menu de atendimento.");
+            if (sector.Queue != input.Queue) throw new CrmException(400, "Confira o setor de destino.");
+        }
+        if (input.AgentId is null && sector is not null) {
+            // Regra de transferência: para o setor, sem aceite. A equipe dele recebe pela mesma regra do menu
+            // (responsável, depois cobertura); quem passou não recebe de volta sozinha.
+            var from = c.AgentId;
+            c.Transfers.Add(new() { Id = input.Id, From = from, RequestedBy = actor, SourceQueue = c.Queue, Queue = input.Queue, Sector = sector.Label,
+                Context = context, Status = "released", At = presenceClock.GetUtcNow(), DecidedAt = presenceClock.GetUtcNow() });
+            if (context.Length > 0) c.Notes.Add(new(Guid.NewGuid().ToString(), "Encaminhamento para " + sector.Label + ": " + context, actor, presenceClock.GetUtcNow()));
+            CancelReceptionAutomation(db, c); CancelAi(db, c);
+            RouteToSector(db, c, sector, SectorTransferred, except: from);
+            c.Audit.Add(new(presenceClock.GetUtcNow(), WorkflowActor(actor), "Encaminhou para o setor " + sector.Label
+                + (c.AgentId is null ? ", aguardando a equipe do setor" : ", entregue a " + WorkflowActor(c.AgentId))));
+        } else if (input.AgentId is null) {
             c.Transfers.Add(new() { Id = input.Id, From = c.AgentId, RequestedBy = actor, SourceQueue = c.Queue, Queue = input.Queue,
                 Context = context, Status = "released", At = presenceClock.GetUtcNow(), DecidedAt = presenceClock.GetUtcNow() });
             if (context.Length > 0) c.Notes.Add(new(Guid.NewGuid().ToString(), "Encaminhamento à fila: " + context, actor, presenceClock.GetUtcNow()));
@@ -74,7 +94,7 @@ public sealed partial class Store {
             if (input.AgentId == c.AgentId || !TeamProfiles(db).Any(p => p.Id == input.AgentId && p.Queues.Contains(input.Queue)))
                 throw new CrmException(400, "Escolha outro atendente habilitado na fila de destino.");
             RequireCapacity(db, input.AgentId, c.Id);
-            c.Transfers.Add(new() { Id = input.Id, From = c.AgentId, RequestedBy = actor, To = input.AgentId, SourceQueue = c.Queue, Queue = input.Queue, Context = context, At = presenceClock.GetUtcNow() });
+            c.Transfers.Add(new() { Id = input.Id, From = c.AgentId, RequestedBy = actor, To = input.AgentId, SourceQueue = c.Queue, Queue = input.Queue, Sector = sector?.Label ?? "", Context = context, At = presenceClock.GetUtcNow() });
             c.Audit.Add(new(presenceClock.GetUtcNow(), WorkflowActor(actor), "Solicitou transferência para " + WorkflowActor(input.AgentId) + " / " + input.Queue + "; aguardando aceite"));
         }
         Save(db, c); return c;
@@ -97,6 +117,10 @@ public sealed partial class Store {
             if (c.Messages.Any(m => m.Status == "sending") || FlowMessageInFlight(db, c.Id, "")) throw new CrmException(409, "Aguarde o envio em andamento antes de aceitar.");
             RequireCapacity(db, actor, c.Id);
             c.AgentId = actor; c.Queue = t.Queue; c.Menu = null; c.AttendanceMode = "human";
+            if (t.Sector.Length > 0 && Sectors(FlowConfig(db)).FirstOrDefault(o => o.Label == t.Sector) is { } sector) {
+                c.ReceptionTopic = sector.Label; c.SpecialtyCode = sector.SpecialtyCode;
+                c.ServiceGroup = string.IsNullOrWhiteSpace(sector.Group) ? "Clínica SemDor" : sector.Group;
+            }
             CancelReceptionAutomation(db, c); CancelAi(db, c);
             if (t.Context.Length > 0) c.Notes.Add(new(Guid.NewGuid().ToString(), "Transferência: " + t.Context, t.RequestedBy, presenceClock.GetUtcNow()));
         }

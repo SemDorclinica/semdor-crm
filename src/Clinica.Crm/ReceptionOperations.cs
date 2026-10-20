@@ -14,6 +14,7 @@ public sealed record TeamCapacity(string Id, int Active, int Limit, int? Remaini
 
 public static class ReceptionSchedule {
     static readonly TimeZoneInfo Zone = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+    public static DateTimeOffset Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Zone);
     public static DateOnly LocalDate(DateTimeOffset at) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, Zone).DateTime);
     public static ReceptionHoursStatus Status(ReceptionHours hours, DateTimeOffset at) {
         if (!hours.Enabled) return new(false, true, null, Zone.Id);
