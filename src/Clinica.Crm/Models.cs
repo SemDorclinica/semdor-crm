@@ -5,7 +5,8 @@ public sealed record Agent(string Id, string Name, string PasswordHash = "", boo
 public sealed record Inbox(string Sender, string Name);
 public sealed record Incoming(string Id, string Sender, string Contact, string Name,
     string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null);
-public sealed record Receipt(string Id, string Status);
+/// <summary>Relatório de entrega do provedor. Reason: o motivo da falha, em português, quando o provedor diz (out/2026).</summary>
+public sealed record Receipt(string Id, string Status, string? Reason = null);
 public sealed record Change(int Version, string? AgentId, string? Queue, string? Note = null);
 public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null, bool HumanChoice = false);
 public sealed record TemplateSelection(string Name, string Language, string[] Parameters, string[]? ButtonPayloads = null);

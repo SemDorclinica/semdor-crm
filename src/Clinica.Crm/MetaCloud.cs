@@ -72,6 +72,34 @@ public static class MetaWebhooks
     }
 
     /// <summary>
+    /// O motivo da falha que a Meta manda no status "failed" (errors[0]), traduzido para a recepção
+    /// saber o que fazer. Os códigos mais comuns têm frase própria; o resto vai com o título da Meta.
+    /// O código fica entre parênteses para quem for conferir no painel.
+    /// </summary>
+    public static string MotivoDaFalha(JsonElement status)
+    {
+        if (!status.TryGetProperty("errors", out var errs) || errs.ValueKind != JsonValueKind.Array || errs.GetArrayLength() == 0) return "O WhatsApp informou falha na entrega.";
+        var e = errs[0]; var code = e.TryGetProperty("code", out var k) && k.TryGetInt32(out var n) ? n : 0;
+        var titulo = Str(e, "title"); var detalhe = e.TryGetProperty("error_data", out var d) ? Str(d, "details") : "";
+        var frase = code switch
+        {
+            131026 => "O número não recebe mensagens do WhatsApp (sem WhatsApp, versão antiga ou não aceitou os termos). Fale por SMS.",
+            131049 => "A Meta segurou a mensagem para não cansar o paciente com modelos seguidos. Tente mais tarde ou fale por SMS.",
+            131047 => "A janela de 24 h fechou; só modelo aprovado pode iniciar a conversa.",
+            131050 => "O paciente pediu para não receber mensagens desta empresa no WhatsApp.",
+            131051 => "Tipo de mensagem não suportado.",
+            131053 => "O arquivo não pôde ser enviado (formato ou tamanho).",
+            130472 => "A Meta não entregou por um teste dela com este número. Fale por SMS.",
+            131042 => "Problema de pagamento na conta da Meta.",
+            131031 => "A conta do WhatsApp foi bloqueada ou restrita pela Meta.",
+            132000 or 132001 or 132005 or 132007 or 132012 or 132015 or 132016 => "O modelo da Meta não pôde ser usado (" + (titulo.Length > 0 ? titulo : "modelo inválido") + ").",
+            _ => "O WhatsApp informou falha na entrega" + (titulo.Length > 0 ? ": " + titulo : "") + "."
+        };
+        var extra = code is 131026 or 131049 or 131047 or 131050 or 130472 ? "" : (detalhe.Length > 0 && detalhe.Length <= 200 ? " " + detalhe : "");
+        return (frase + extra + (code > 0 ? $" (código {code})" : "")).Trim();
+    }
+
+    /// <summary>
     /// O envelope {"object":"whatsapp_business_account","entry":[{"changes":[{"value":{...}}]}]} →
     /// mensagens recebidas e relatórios. Mensagem de OUTRO número da conta é ignorada (o CRM só
     /// atende o remetente configurado), e o status sem o nosso id não é casado (não é nosso).
@@ -100,7 +128,7 @@ public static class MetaWebhooks
                     {
                         var nosso = Str(s, "biz_opaque_callback_data");
                         var estado = Str(s, "status") switch { "delivered" => "delivered", "read" => "seen", "failed" => "failed", _ => "" };
-                        if (nosso.Length is > 0 and <= 300 && estado != "") relatorios.Add(new(nosso, estado));
+                        if (nosso.Length is > 0 and <= 300 && estado != "") relatorios.Add(new(nosso, estado, estado == "failed" ? MotivoDaFalha(s) : null));
                     }
             }
         }
