@@ -28,6 +28,16 @@ public sealed class ClinicFlowTests : IDisposable
         Assert.False(Store.PedeConfirmacaoAgora(sessao,Brasilia(21,13,30),6)); // começa em menos de 1 h
         Assert.True(Store.PedeConfirmacaoAgora(sessao,Brasilia(20,15),0));    // modo 24 h antes continua valendo
     }
+    [Fact] public void PedidoDeConfirmacaoSaiMesmoParaQuemRecebeuOSmsDaVespera(){
+        var agora=Brasilia(21,6);var planejado=Sessao(Brasilia(21,14));
+        Assert.True(Store.LembreteAindaVale(planejado,planejado,agora));
+        Assert.True(Store.LembreteAindaVale(planejado with{Confirmation="notified"},planejado,agora)); // o SMS não é resposta
+        Assert.False(Store.LembreteAindaVale(planejado with{Confirmation="responded"},planejado,agora));
+        Assert.False(Store.LembreteAindaVale(planejado with{Revision="revision2"},planejado,agora));   // remarcado no caminho
+        Assert.False(Store.LembreteAindaVale(planejado with{Status="Cancelado"},planejado,agora));
+        Assert.False(Store.LembreteAindaVale(null,planejado,agora));
+        Assert.False(Store.LembreteAindaVale(planejado,planejado,Brasilia(21,15)));                   // já passou
+    }
     [Fact] public void MensagemAoMarcarSoParaOQueAcabouDeSerMarcado(){
         var agora=Brasilia(19,15);
         Assert.True(Store.AvisaMarcacaoAgora(Sessao(Brasilia(25,9),marcadoEm:agora.AddMinutes(-3)),agora));

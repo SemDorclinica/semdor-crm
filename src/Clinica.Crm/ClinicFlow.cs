@@ -160,6 +160,16 @@ public sealed partial class Store
     }
 
     /// <summary>
+    /// Na hora de ENVIAR o pedido de confirmação, relida a agenda: o horário ainda é o mesmo (revisão),
+    /// continua marcado e futuro, e ninguém respondeu. "notified" (o SMS da véspera saiu) ainda recebe —
+    /// a mesma regra de <see cref="PedeConfirmacaoAgora"/>; antes, o envio descartava todo paciente
+    /// que tinha recebido o SMS, e o WhatsApp do dia não saía para ninguém. Puro, com teste.
+    /// </summary>
+    public static bool LembreteAindaVale(ClinicAppointment? atual, ClinicAppointment planejado, DateTimeOffset now) =>
+        atual is not null && atual.Status == "scheduled" && atual.Revision == planejado.Revision && atual.StartsAt > now
+        && atual.Confirmation is "pending" or "notified";
+
+    /// <summary>
     /// A mensagem ao marcar sai para o horário marcado há no máximo 2 horas (pela hora da marcação na
     /// clínica) e ainda futuro. A janela é o que impede a primeira ligação de mandar mensagem para a
     /// agenda inteira de 32 dias. Sem a hora da marcação (ponte antiga), nada sai. Puro, com teste.
