@@ -703,13 +703,31 @@ function renderToday(){
  $('todayClinicSync').classList.toggle('overdue',stale);
 }
 // "Mais" (celular): a conta, os destinos que não cabem na barra de baixo e as automações (só leitura; ajusta em Configurações).
-function renderMore(){const cfg=clinicData.config||{},me=profile(),mgr=canManage(),link=(p,ic,t,sub='')=>`<button type="button" class="more-row" data-page="${p}"><span class="more-ic">${icon(ic)}</span><span class="more-t">${esc(t)}</span>${sub?`<small>${esc(sub)}</small>`:''}${icon('right')}</button>`,sw=(on,ic,t,sub='')=>`<div class="more-row is-static"><span class="more-ic">${icon(ic)}</span><span class="more-t">${esc(t)}</span>${sub?`<small>${esc(sub)}</small>`:''}<span class="more-switch ${on?'on':''}" role="img" aria-label="${on?'Ligado':'Desligado'}"></span></div>`;
+function renderMore(){const cfg=clinicData.config||{},me=profile(),mgr=canManage(),link=(p,ic,t,sub='')=>`<button type="button" class="more-row" data-page="${p}"><span class="more-ic">${icon(ic)}</span><span class="more-t">${esc(t)}</span>${sub?`<small>${esc(sub)}</small>`:''}${icon('right')}</button>`,sw=(on,ic,t,sub='',key='')=>`<div class="more-row is-static"><span class="more-ic">${icon(ic)}</span><span class="more-t">${esc(t)}</span>${sub?`<small>${esc(sub)}</small>`:''}<button type="button" class="more-switch ${on?'on':''}" role="switch" aria-checked="${!!on}" aria-label="${esc(t)}: ${on?'ligado':'desligado'}" data-more-toggle="${key}"></button></div>`;
  html('moreBody',`<div class="more-card"><div class="more-row is-static"><span class="avatar">${esc(initials($('operator').textContent))}</span><span class="more-t"><strong>${esc($('operator').textContent)}</strong><small>${esc($('mode').textContent)}</small></span><button type="button" class="more-avail ${me?.available===false?'':'on'}" data-more-availability aria-label="${me?.available===false?'Indisponível — tocar para ficar disponível':'Disponível — tocar para pausar'}"></button></div></div>
  <h4>Atendimento</h4><div class="more-card">${mgr?link('today','home','Meu dia')+link('relationship','heart','Pacientes'):link('contacts','card','Contatos')}${mgr?link('reports','trend','Relatórios')+link('operations','clock','Operação'):''}</div>
- ${mgr?`<h4>Automação</h4><div class="more-card">${sw(cfg.remindersEnabled,'bell','Pedido de confirmação',cfg.remindersEnabled?String(cfg.reminderHour||6).padStart(2,'0')+':00':'')}${sw(cfg.bookingEnabled,'calendar','Mensagem ao marcar')}${link('settings','settings','Ajustar automações')}</div>`:''}
+ ${mgr?`<h4>Automação</h4><div class="more-card">${sw(cfg.remindersEnabled,'bell','Pedido de confirmação',cfg.remindersEnabled?String(cfg.reminderHour||6).padStart(2,'0')+':00':'desligado','reminders')}${sw(cfg.bookingEnabled,'calendar','Mensagem ao marcar',cfg.bookingEnabled?'':'desligada','booking')}<button type="button" class="more-row" data-open-reminders><span class="more-ic">${icon('settings')}</span><span class="more-t">Ajustar modelos e horário</span>${icon('right')}</button></div>`:''}
  <h4>Configurações</h4><div class="more-card">${link('quick','zap','Respostas salvas')}${mgr?link('team','users','Equipe e acessos')+link('connections','chat','Canais'):''}${link('settings','settings','Todas as configurações')}</div>
  <button type="button" class="more-logout" data-more-logout>${icon('logout')}Sair</button>`);}
-document.addEventListener('click',e=>{if(e.target.closest('[data-more-availability]'))$('availability').click();if(e.target.closest('[data-more-logout]'))$('logout').click();});
+document.addEventListener('click',e=>{if(e.target.closest('[data-more-availability]'))$('availability').click();if(e.target.closest('[data-more-logout]'))$('logout').click();
+ const t=e.target.closest('[data-more-toggle]');if(t)run(()=>toggleAutomation(t.dataset.moreToggle));
+ if(e.target.closest('[data-open-reminders]'))openReminderSettings();});
+// Abre direto a parte dos lembretes nas configurações (ela ficava no fim do formulário da automação).
+function openReminderSettings(){showPage('settings',true,'automation');setTimeout(()=>{document.querySelector('[data-flowtab=reminders]')?.click();$('flowReminders')?.closest('.flow-reminders')?.scrollIntoView({behavior:'smooth',block:'start'});},50);}
+document.addEventListener('click',e=>{if(e.target.closest('[data-open-reminder-settings]'))openReminderSettings();});
+/**
+ * Liga ou desliga o pedido de confirmação / a mensagem ao marcar a partir do celular (página Mais).
+ * Ao LIGAR sem modelo escolhido, usa o modelo aprovado da Meta que tem o formato certo (nome + horário
+ * e os botões Confirmar/Remarcar/Cancelar; para marcar, 2 campos sem botões). Nada de hora ou
+ * remetente muda aqui — isso continua em Configurações.
+ */
+async function toggleAutomation(key){if(!canManage())throw Error('Disponível para a gestão.');const c=clinicData.config;if(!c)throw Error('A agenda ainda não foi carregada.');
+ const next={...c};
+ if(key==='reminders'){next.remindersEnabled=!c.remindersEnabled;if(next.remindersEnabled&&!/^[a-z0-9_]{1,100}$/.test(c.templateName||'')){const items=await api('templates/'+encodeURIComponent(c.sender));const t=items.find(x=>x.supported&&([2,3].includes(x.parameters)&&x.buttons.join(',').toLowerCase()==='confirmar,remarcar,cancelar'||x.parameters===3&&x.buttons.length===0));if(!t)throw Error('Nenhum modelo aprovado com nome, horário e os botões Confirmar/Remarcar/Cancelar. Ajuste em Configurações.');next.templateName=t.name;next.templateLanguage=t.language;}}
+ else{next.bookingEnabled=!c.bookingEnabled;if(next.bookingEnabled&&!/^[a-z0-9_]{1,100}$/.test(c.bookingTemplateName||'')){const items=await api('templates/'+encodeURIComponent(c.sender));const t=items.find(x=>x.supported&&x.parameters===2&&x.buttons.length===0);if(!t)throw Error('Nenhum modelo aprovado de texto com 2 campos (nome e data/hora). Ajuste em Configurações.');next.bookingTemplateName=t.name;}}
+ await api('clinic/config',{version:c.version,routeBySpecialty:true,menuEnabled:c.menuEnabled,interactiveMenuEnabled:c.interactiveMenuEnabled!==false,greeting:c.greeting,options:c.options,alwaysUseList:c.alwaysUseList,submenus:c.submenus||[],remindersEnabled:next.remindersEnabled,sender:c.sender,templateName:next.templateName||'',templateLanguage:next.templateLanguage||'pt_BR',reminderHour:c.reminderHour??6,bookingEnabled:next.bookingEnabled,bookingTemplateName:next.bookingTemplateName||''});
+ flowVersion=-1;await refresh();renderMore();
+ toast(key==='reminders'?(next.remindersEnabled?`Pedido de confirmação ligado: sai às ${String(c.reminderHour||6).padStart(2,'0')}:00 do dia da sessão.`:'Pedido de confirmação desligado.'):(next.bookingEnabled?'Mensagem ao marcar ligada.':'Mensagem ao marcar desligada.'));}
 
 function resetInboxFilters(){
  $('search').value='';$('queueFilter').value='';$('inboxFilter').value='';$('serviceGroupFilter').value='';$('specialtyFilter').value='';$('onlyUnread').checked=false;

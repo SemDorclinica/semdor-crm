@@ -309,3 +309,6 @@
   .agenda-bar { gap: 8px; } .agenda-bar .agenda-sync strong { font-size: 0; } .agenda-bar .agenda-sync strong::before { width: 9px; height: 9px; }
   .clinic-pending-summary { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; } .clinic-pending-summary::-webkit-scrollbar { display: none; } .clinic-pending-summary > * { flex: none; }
 }
+
+.agenda-bar [data-open-reminder-settings] { display: inline-flex; align-items: center; gap: 6px; height: 34px; }
+.more-switch { cursor: pointer; }
