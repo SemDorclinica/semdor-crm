@@ -179,4 +179,13 @@ public class MetaCloudTests
         Assert.True(o.Enabled);
         Assert.Equal("https://graph.facebook.com/v21.0/", o.GraphBase);
     }
+
+    [Fact] public void Falha_de_entrega_traz_o_motivo_da_Meta_em_portugues()
+    {
+        static System.Text.Json.JsonElement S(string json) => System.Text.Json.JsonDocument.Parse(json).RootElement;
+        Assert.StartsWith("O número não recebe mensagens do WhatsApp", MetaWebhooks.MotivoDaFalha(S("{\"status\":\"failed\",\"errors\":[{\"code\":131026,\"title\":\"Message undeliverable\"}]}")));
+        Assert.EndsWith("(código 131026)", MetaWebhooks.MotivoDaFalha(S("{\"errors\":[{\"code\":131026}]}")));
+        Assert.Contains("Algo novo", MetaWebhooks.MotivoDaFalha(S("{\"errors\":[{\"code\":999999,\"title\":\"Algo novo\"}]}")));
+        Assert.Equal("O WhatsApp informou falha na entrega.", MetaWebhooks.MotivoDaFalha(S("{\"status\":\"failed\"}")));
+    }
 }

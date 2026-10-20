@@ -33,7 +33,7 @@ public sealed partial class Store
         else if (settings.Production) InitializeProductionObserver();
         // After a process interruption, never automatically resend an ambiguous submission.
         Write(db => { foreach (var c in All(db)) { var changed = false;
-            foreach (var m in c.Messages.Where(m => m.Status == "sending")) { m.Status = "uncertain"; m.Error = "Envio interrompido. Confira na Infobip antes de tentar novamente."; changed = true; }
+            foreach (var m in c.Messages.Where(m => m.Status == "sending")) { m.Status = "uncertain"; m.Error = "Envio interrompido. Confira no provedor antes de tentar novamente."; changed = true; }
             if (changed) Save(db, c);
         } return true; });
     }
@@ -258,10 +258,10 @@ public sealed partial class Store
             var c = Read(db, id); var m = c.Messages.Single(m => m.Direction == "out" && m.Id == item.Id);
             if (m.Status == "seen" || (m.Status == "delivered" && item.Status != "seen")) continue;
             if (item.Status is "delivered" or "seen" or "failed") {
-                m.Status = item.Status; m.Error = item.Status == "failed" ? "A Infobip informou falha na entrega." : null; Save(db,c);
+                m.Status = item.Status; m.Error = item.Status == "failed" ? item.Reason ?? "O provedor informou falha na entrega." : null; Save(db,c);
                 CaptureLearning(db, c, m);
                 foreach(var job in FlowJobs(db).Where(j=>j.MessageId==item.Id&&j.Kind is "reminder" or "booked" or "recall" or "menu" or "route" or "ack" or "human-ack" or "ai-reply")) {
-                    job.State=item.Status;job.Description=item.Status=="seen"?"Leitura confirmada pela Infobip":item.Status=="delivered"?"Entrega confirmada pela Infobip":"A Infobip informou falha na entrega";FlowPut(db,"flowjob",job.Id,job);
+                    job.State=item.Status;job.Description=item.Status=="seen"?"Lida pelo paciente":item.Status=="delivered"?"Entregue ao paciente":item.Reason??"O provedor informou falha na entrega";FlowPut(db,"flowjob",job.Id,job);
                     if(job.Kind=="ai-reply"&&item.Status=="failed"){HandoffAi(db,c,"Falha na entrega da resposta automática",false);Save(db,c);}
                     if(job.Kind=="menu"&&item.Status=="failed"&&c.Menu?.JobId==job.Id){HandoffAi(db,c,"Menu indisponível; recepção precisa continuar",false);Save(db,c);}
                     if(job.Kind=="recall"&&item.Status=="failed"&&!SmsChannel.Is(c))RecallSmsFallback(db,job,"entrega não concluída");
