@@ -89,7 +89,11 @@ e pela versão dos arquivos no `index.html` (`?v=`). Para voltar atrás, rode `s
 `releaseId` anterior. **Teste sempre pela URL pública**: direto na 8080, sem os cabeçalhos do
 Caddy, a resposta é 400.
 
-Em produção hoje (18/10): `cc2829d7f33e-37badd7b95a3`. A anterior era `7d0becafcdf4-57e2d9be96b8`.
+Em produção hoje (20/10, 17:20): `ff30097fe944-dad333b5b096` — a main com o redesenho da central
+(`docs/crm-redesenho-out2026.md`), o sino com visto/lido e a correção que destrava o pedido de
+confirmação pelo WhatsApp (#12). A anterior era `169878489893-9797b47bcc38` (18/10: `cc2829d7f33e-37badd7b95a3`).
+Os cinco modelos da Meta estão **aprovados**; o pedido de confirmação das 06:00 liga em
+Configurações → Automação → Agenda e lembretes, com o modelo `semdor_lembrete_sessao`.
 
 Na VPS 2 o `sudo` sem senha do `clinica-admin` vem do `90-cloud-init-users`, criado pela
 Locaweb na criação da máquina; não há arquivo da instalação ali. A permissão temporária da
