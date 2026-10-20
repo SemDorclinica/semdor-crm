@@ -61,7 +61,7 @@ public sealed class OperationalHealthTests : IDisposable {
     }
     [Fact] public async Task ReadinessNeedsBothAnExistingSchemaAndFreshReceptionButNotOllamaOrProviderCalls() {
         Assert.False(health.Ready()); await Live(); Assert.True(health.Ready());
-        var report = health.Inspect(); Assert.True(report.Ready); Assert.Contains(report.Checks, c => c.Code == "jade" && c.Detail.Contains("Somente observação"));
+        var report = health.Inspect(); Assert.True(report.Ready); Assert.DoesNotContain(report.Checks, c => c.Code == "jade");
         Assert.Contains(report.Checks, c => c.Code == "sending" && c.State == "warning");
         pulse.Stop(WorkerRoutine.Reception); Assert.False(health.Ready()); Assert.Contains(health.Inspect().Alerts, a => a.Code == "RECEPTION_INACTIVE");
     }

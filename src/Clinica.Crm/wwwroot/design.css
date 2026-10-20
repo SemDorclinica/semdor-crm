@@ -509,14 +509,14 @@ dialog::backdrop { background: rgba(15, 31, 69, .38); backdrop-filter: blur(2px)
 }
 
 /* ---------- COR POR MÓDULO (out/2026, pedido da direção: "tirar o branco total, dar cor, sem faixa azul") ----------
-   Cada área tem a sua cor: no ícone da barra lateral (em selo), no selo do título da página e numa
-   lavagem suave no topo da tela. O fundo da central é tingido; as folhas brancas ficam por cima.
+   Cada área tem a sua cor: no ícone da barra lateral (em selo), no selo do título da página e no
+   selo do título. O fundo da central é tingido; as folhas brancas ficam por cima.
    A cor de módulo é identidade, não estado: verde/âmbar/vermelho de situação continuam os mesmos. */
-:root { --ground: #eaf0f8; --surface-2: #f5f8fd; --line: #dde4ef; --line-soft: #e9eef6; --shell: #f6f8fc; }
+:root { --ground: #eef2f7; --surface-2: #f5f8fd; --line: #dde4ef; --line-soft: #e9eef6; --shell: #f6f8fc; }
 body, .standard-page, .inbox-page { background: var(--ground) !important; }
 .app-header { background: #fff !important; } /* sem backdrop-filter: ele vira o bloco de referência da barra lateral fixa */
 .app-header .brand, .app-header #navigation { background: var(--shell) !important; }
-.app-header #navigation { background: linear-gradient(180deg, #f7f9fe 0%, #eff3fb 100%) !important; }
+.app-header #navigation { background: var(--shell) !important; }
 .inbox-list { background: #f8faff !important; }
 .conversation-row.selected { background: var(--surface) !important; box-shadow: var(--shadow-2) !important; }
 .conversation-row:hover:not(.selected) { background: rgba(255, 255, 255, .75) !important; }
@@ -529,34 +529,29 @@ body, .standard-page, .inbox-page { background: var(--ground) !important; }
 .app-header #navigation button .icon { width: 30px !important; height: 30px !important; padding: 6px; border-radius: 9px; background: var(--wash); color: var(--hue) !important; flex: none;
   transition: transform 260ms var(--ease), background-color 200ms var(--ease), color 200ms var(--ease), box-shadow 200ms var(--ease) !important; }
 .app-header #navigation button:hover { background: rgba(255, 255, 255, .8) !important; }
-.app-header #navigation button:hover .icon { color: var(--hue) !important; transform: translateX(2px) scale(1.06); box-shadow: 0 4px 10px -4px var(--hue); }
-.app-header #navigation button.active { background: var(--surface) !important; color: var(--hue) !important; box-shadow: var(--shadow-2) !important; }
+.app-header #navigation button:hover .icon { color: var(--hue) !important; transform: translateX(2px); }
+.app-header #navigation button.active { background: var(--surface) !important; color: var(--ink) !important; box-shadow: var(--shadow-1), 0 0 0 1px var(--line) !important; }
 .app-header #navigation button.active .icon { background: var(--hue); color: #fff !important; }
 .app-header #navigation button.active:hover { background: var(--surface) !important; }
 .app-header #navigation button::before { background: var(--hue) !important; }
 
 /* selo no título da página e lavagem no topo */
 .standard-page .page-heading { position: relative; isolation: isolate; align-items: center; gap: 14px; }
-.standard-page .page-heading::before { content: ""; position: absolute; z-index: -1; inset: -28px -32px -18px; background: linear-gradient(180deg, var(--wash, #e9edf4) 0%, rgba(255, 255, 255, 0) 100%); border-radius: 0 0 28px 28px; pointer-events: none; }
-.standard-page .page-heading > div:first-child { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 14px; align-items: center; }
-.standard-page .page-heading > div:first-child::before { content: ""; grid-row: 1 / span 2; width: 46px; height: 46px; border-radius: 13px; background: var(--hue, #4f5d78);
-  box-shadow: 0 8px 18px -8px var(--hue, #4f5d78); -webkit-mask: none; }
-.standard-page .page-heading > div:first-child::after { content: ""; position: absolute; left: 11px; top: calc(50% - 12px); width: 24px; height: 24px; background: #fff; -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; pointer-events: none; }
+
+.standard-page .page-heading > div:first-child { display: grid; grid-template-columns: 40px minmax(0, 1fr); column-gap: 14px; align-items: center; }
+.standard-page .page-heading > div:first-child::before { content: ""; grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 11px; background: var(--wash, #e9edf4); -webkit-mask: none; }
+.standard-page .page-heading > div:first-child::after { content: ""; position: absolute; left: 10px; top: calc(50% - 10px); width: 20px; height: 20px; background: var(--hue, #4f5d78); -webkit-mask: var(--glyph) center / contain no-repeat; mask: var(--glyph) center / contain no-repeat; pointer-events: none; }
 .standard-page .page-heading > div:first-child { position: relative; }
-.standard-page .page-heading h1, .standard-page .page-heading h2 { grid-column: 2; margin: 0; font-size: 26px !important; font-weight: 750 !important; letter-spacing: -.02em; color: var(--ink) !important; }
+.standard-page .page-heading h1, .standard-page .page-heading h2 { grid-column: 2; margin: 0; font-size: 24px !important; font-weight: 700 !important; letter-spacing: -.02em; color: var(--ink) !important; }
 .standard-page .page-heading p.muted { grid-column: 2; margin: 2px 0 0; color: var(--ink-2) !important; }
 
 /* folhas e métricas com cor de apoio */
-.standard-page .surface, .standard-page .metric, .standard-page .callback-card, .standard-page .day-row { background: var(--surface); border-color: var(--line) !important; box-shadow: 0 1px 2px rgba(19, 32, 56, .05), 0 6px 18px -12px rgba(19, 32, 56, .18) !important; }
+.standard-page .surface, .standard-page .metric, .standard-page .callback-card, .standard-page .day-row { background: var(--surface); border-color: var(--line) !important; box-shadow: var(--shadow-1) !important; }
 .metrics, .today-metrics { gap: 12px !important; background: transparent !important; border: 0 !important; box-shadow: none !important; }
 .metric { position: relative; overflow: hidden; border-radius: 14px !important; padding: 16px 18px !important; }
-.metric::after { content: ""; position: absolute; right: -18px; top: -18px; width: 72px; height: 72px; border-radius: 50%; background: var(--m-wash, var(--wash, #e9edf4)); opacity: .9; }
 .metric > * { position: relative; z-index: 1; }
-.metric strong { color: var(--m-hue, var(--hue, var(--ink))) !important; font-size: 28px !important; font-weight: 750 !important; letter-spacing: -.02em; }
-.metric:nth-child(4n+1) { --m-hue: #284b9e; --m-wash: #e7eefc; } .metric:nth-child(4n+2) { --m-hue: #17845a; --m-wash: #e0f3ea; }
-.metric:nth-child(4n+3) { --m-hue: #b8650a; --m-wash: #fdf0dc; } .metric:nth-child(4n+4) { --m-hue: #7446c0; --m-wash: #efe7fb; }
+.metric strong { color: var(--ink) !important; font-size: 26px !important; font-weight: 700 !important; letter-spacing: -.02em; }
 .section-heading h2 { display: flex; align-items: center; gap: 8px; }
-.section-heading h2::before { content: ""; width: 8px; height: 8px; border-radius: 3px; background: var(--hue, var(--brand)); flex: none; }
 table thead th, .report-table th { background: var(--surface-2); color: var(--ink-2); font-weight: 650; font-size: 12px; letter-spacing: .02em; }
 .standard-page .text-button { color: var(--hue, var(--brand)); }
 
@@ -582,10 +577,9 @@ table thead th, .report-table th { background: var(--surface-2); color: var(--in
   .app-header #navigation { background: rgba(255, 255, 255, .96) !important; }
   .app-header #navigation button .icon { width: 26px !important; height: 26px !important; padding: 4px; }
   .app-header #navigation button.active { box-shadow: none !important; background: transparent !important; }
-  .standard-page .page-heading::before { inset: -18px -14px -12px; }
-  .standard-page .page-heading > div:first-child { grid-template-columns: 38px minmax(0, 1fr); column-gap: 10px; }
-  .standard-page .page-heading > div:first-child::before { width: 38px; height: 38px; border-radius: 11px; }
-  .standard-page .page-heading > div:first-child::after { left: 9px; top: calc(50% - 10px); width: 20px; height: 20px; }
+  .standard-page .page-heading > div:first-child { grid-template-columns: 36px minmax(0, 1fr); column-gap: 10px; }
+  .standard-page .page-heading > div:first-child::before { width: 36px; height: 36px; border-radius: 10px; }
+  .standard-page .page-heading > div:first-child::after { left: 9px; top: calc(50% - 9px); width: 18px; height: 18px; }
   .standard-page .page-heading h1, .standard-page .page-heading h2 { font-size: 22px !important; }
 }
 
@@ -600,3 +594,34 @@ table thead th, .report-table th { background: var(--surface-2); color: var(--in
 .notice-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-row small { color: var(--ink-3); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .notice-row .small-button { white-space: nowrap; }
+
+/* ---------- MOVIMENTO EM TODA A CENTRAL (out/2026) ----------
+   Uma gramática só: sobe 8 px e aparece, 320 ms, saída exponencial, em cascata curta.
+   Só quando a tela ABRE (motion.js põe .page-enter), nunca a cada atualização. */
+.page.page-enter { animation: none; }
+.page.page-enter > *, .page.page-enter .metrics > *, .page.page-enter .today-metrics > *, .page.page-enter .day-grid > *,
+.page.page-enter .agenda-week > *, .page.page-enter .connection-grid > * { animation: rise-in 320ms var(--ease) both; }
+.page.page-enter > :nth-child(2), .page.page-enter .metrics > :nth-child(2), .page.page-enter .today-metrics > :nth-child(2), .page.page-enter .day-grid > :nth-child(2), .page.page-enter .agenda-week > :nth-child(2) { animation-delay: 40ms; }
+.page.page-enter > :nth-child(3), .page.page-enter .metrics > :nth-child(3), .page.page-enter .today-metrics > :nth-child(3), .page.page-enter .day-grid > :nth-child(3), .page.page-enter .agenda-week > :nth-child(3) { animation-delay: 80ms; }
+.page.page-enter > :nth-child(4), .page.page-enter .metrics > :nth-child(4), .page.page-enter .agenda-week > :nth-child(4) { animation-delay: 120ms; }
+.page.page-enter > :nth-child(n+5), .page.page-enter .agenda-week > :nth-child(n+5) { animation-delay: 150ms; }
+#page-inbox.page-enter > * { animation: none; }
+#page-inbox.page-enter .conversation-row { animation: rise-in 280ms var(--ease) both; }
+#page-inbox.page-enter .conversation-row:nth-child(2) { animation-delay: 30ms; } #page-inbox.page-enter .conversation-row:nth-child(3) { animation-delay: 60ms; }
+#page-inbox.page-enter .conversation-row:nth-child(4) { animation-delay: 90ms; } #page-inbox.page-enter .conversation-row:nth-child(n+5) { animation-delay: 120ms; }
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* folhas que respondem ao ponteiro: sobem 1 px e a sombra acompanha */
+.standard-page .surface, .metric, .callback-card, .connection-card, .day-row, .agenda-week-day, .clinic-pending-summary > * {
+  transition: transform 200ms var(--ease), box-shadow 200ms var(--ease), border-color 200ms var(--ease); }
+.metric:hover, .callback-card:hover, .connection-card:hover, .day-row:hover, .clinic-pending-summary > *:hover { transform: translateY(-1px); box-shadow: var(--shadow-2) !important; border-color: #cfd8e6 !important; }
+/* número que muda de valor: um pulso curto (motion.js marca .is-updated) */
+.metric strong.is-updated, .inbox-tabs b.is-updated, .notice-tabs b.is-updated, .unread-badge.is-updated { animation: value-pop 420ms var(--ease); }
+@keyframes value-pop { 0% { transform: scale(1); } 40% { transform: scale(1.14); } 100% { transform: scale(1); } }
+/* abas e filtros: o selecionado troca de cor deslizando, não salta */
+.inbox-tabs button, .notice-tabs button, .agenda-pro, .agenda-answer, .settings-navigation button, [role="tab"] { transition: background-color 200ms var(--ease), color 200ms var(--ease), box-shadow 200ms var(--ease); }
+/* o que abre (filtros, mais ações) */
+details[open] > :not(summary) { animation: pop-in 200ms var(--ease); }
+/* ao trocar de conversa, a ficha e a busca entram suaves */
+.patient-strip:not([hidden]), .service-resolution:not([hidden]), .history-search:not([hidden]) { animation: fade-in 220ms ease-out; }
+.list-empty:not([hidden]), .conversation-empty:not([hidden]), .notice-empty { animation: rise-in 360ms var(--ease) both; }

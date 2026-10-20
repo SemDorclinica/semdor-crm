@@ -67,10 +67,28 @@
     // Tela que abre e, na agenda, os dias que entram em cascata na primeira leitura.
     doc.querySelectorAll('.page').forEach(page => new MutationObserver(() => {
       if (page.hidden || reduce()) return;
+      // A classe fica só durante a entrada: o que for redesenhado depois não repete a cascata.
       page.classList.remove('page-enter'); void page.offsetWidth; page.classList.add('page-enter');
+      clearTimeout(page._enter); page._enter = setTimeout(() => page.classList.remove('page-enter'), 700);
       if (page.id === 'page-clinic') requestAnimationFrame(() => page.querySelectorAll('.agenda-day').forEach(d => d.classList.add('is-new')));
     }).observe(page, { attributes: true, attributeFilter: ['hidden'] }));
-    doc.addEventListener('animationend', e => { const c = e.target.classList; if (c?.contains('page-enter')) c.remove('page-enter'); });
+
+    // Número que mudou (métricas, contadores das abas, não lidas): um pulso curto no próprio número.
+    const pulse = el => { if (reduce()) return; el.classList.remove('is-updated'); void el.offsetWidth; el.classList.add('is-updated'); };
+    ['metrics', 'todayMetrics', 'relMetrics', 'reportMetrics', 'qualityMetrics', 'usageMetrics', 'clinicMetrics'].forEach(id => {
+      const box = doc.getElementById(id); if (!box) return;
+      let before = null;
+      new MutationObserver(() => {
+        const now = [...box.querySelectorAll('strong')].map(s => s.textContent);
+        if (before && before.length === now.length) box.querySelectorAll('strong').forEach((s, i) => { if (before[i] !== now[i]) pulse(s); });
+        before = now;
+      }).observe(box, { childList: true });
+    });
+    ['waitingCount', 'mineCount', 'unreadTotal'].forEach(id => {
+      const el = doc.getElementById(id); if (!el) return; let last = el.textContent;
+      new MutationObserver(() => { if (el.textContent !== last) { last = el.textContent; pulse(el); } }).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    doc.addEventListener('animationend', e => e.target.classList?.remove('is-updated'));
   }
 
   if (typeof document !== 'undefined') {
