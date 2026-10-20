@@ -58,6 +58,8 @@ builder.Services.AddHttpClient("media", c => c.Timeout = TimeSpan.FromSeconds(30
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<InfobipSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<MetaCloudSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<SmsSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddTransient<IMessageSender, ChannelSender>();
@@ -104,7 +106,8 @@ app.Use(async (ctx, next) =>
     // The tunnel serves only authenticated webhooks and expiring file capabilities.
     // UI, session and CRM data endpoints stay on the local listener.
     if (app.Configuration.GetValue<int?>("CRM_WEBHOOK_PORT") is int webhookPort && ctx.Connection.LocalPort == webhookPort
-        && !(ctx.Request.Method == "POST" && ctx.Request.Path.Value is "/webhooks/infobip/incoming" or "/webhooks/infobip/reports" or "/webhooks/sms/incoming" or "/webhooks/sms/reports" or "/webhooks/leads")
+        && !(ctx.Request.Method == "POST" && ctx.Request.Path.Value is "/webhooks/infobip/incoming" or "/webhooks/infobip/reports" or "/webhooks/sms/incoming" or "/webhooks/sms/reports" or "/webhooks/leads" or "/webhooks/meta")
+        && !(ctx.Request.Method == "GET" && ctx.Request.Path.Value == "/webhooks/meta")
         && !(ctx.Request.Method is "GET" or "HEAD" && ctx.Request.Path.StartsWithSegments("/media-delivery")))
     { ctx.Response.StatusCode = 404; return; }
     if (settings.Demo && (ctx.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip))) { ctx.Response.StatusCode = 403; return; }
@@ -446,6 +449,26 @@ app.MapPost("/webhooks/infobip/{kind}", async (string kind, HttpContext ctx, Sto
     if (kind == "incoming") return Results.Ok(new { received = store.Receive(Webhooks.ParseIncoming(json.RootElement)) });
     if (kind == "reports") { store.Receipts(Webhooks.ParseReceipts(json.RootElement)); return Results.Ok(); }
     return Results.NotFound();
+});
+// A API OFICIAL da Meta (Cloud API). O GET é a verificação do "Verificar e salvar" do painel;
+// o POST é autenticado pela ASSINATURA do corpo (X-Hub-Signature-256 com o segredo do app),
+// não pela senha Basic: a Meta não manda cabeçalho de autorização.
+app.MapGet("/webhooks/meta", (HttpContext ctx) =>
+    MetaWebhooks.Verificar(ctx.Request.Query["hub.mode"], ctx.Request.Query["hub.verify_token"], ctx.Request.Query["hub.challenge"], settings.Meta) is { } challenge
+        ? Results.Text(challenge, "text/plain") : Results.StatusCode(403));
+app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
+{
+    if (!settings.Meta.Enabled) return Results.NotFound();
+    using var buffer = new MemoryStream();
+    await ctx.Request.Body.CopyToAsync(buffer, ctx.RequestAborted);
+    if (buffer.Length > 1_000_000) return Results.StatusCode(413);
+    var corpo = buffer.ToArray();
+    if (!MetaWebhooks.AssinaturaValida(corpo, ctx.Request.Headers["X-Hub-Signature-256"], settings.Meta.AppSecret)) return Results.Unauthorized();
+    using var json = JsonDocument.Parse(corpo);
+    var (mensagens, relatorios) = MetaWebhooks.Parse(json.RootElement, settings.Meta);
+    var recebidas = mensagens.Count > 0 ? store.Receive(mensagens) : 0;
+    if (relatorios.Count > 0) store.Receipts(relatorios);
+    return Results.Ok(new { received = recebidas });
 });
 // Leads from the clinic site or ad forms. Separate secret from the webhook password: the
 // site form runs on another server, and leaking it must not open the WhatsApp webhooks.

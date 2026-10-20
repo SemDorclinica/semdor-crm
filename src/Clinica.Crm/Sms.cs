@@ -175,10 +175,11 @@ public sealed class SmsSender(Settings settings, HttpClient client)
 
 // Sends by the conversation's channel. Everything that already sends (replies, menus,
 // acknowledgements, recall, AI) keeps one IMessageSender and gains SMS for free.
-public sealed class ChannelSender(InfobipSender whatsapp, SmsSender sms) : IMessageSender
+public sealed class ChannelSender(Settings settings, InfobipSender whatsapp, MetaCloudSender meta, SmsSender sms) : IMessageSender
 {
     public Task<SendResult> Send(Conversation c, Message m) => Send(c, m, default);
-    public Task<SendResult> Send(Conversation c, Message m, CancellationToken ct) => SmsChannel.Is(c) ? sms.Send(c, m, ct) : whatsapp.Send(c, m, ct);
+    public Task<SendResult> Send(Conversation c, Message m, CancellationToken ct) =>
+        SmsChannel.Is(c) ? sms.Send(c, m, ct) : settings.Meta.Enabled ? meta.Send(c, m, ct) : whatsapp.Send(c, m, ct);
 }
 
 public static class SmsWebhooks

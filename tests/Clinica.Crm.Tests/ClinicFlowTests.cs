@@ -12,9 +12,38 @@ public sealed class ClinicFlowTests : IDisposable
     readonly string dir=Path.Combine(Path.GetTempPath(),"crm-flow-"+Guid.NewGuid());
     readonly Settings settings; readonly Store store; readonly WorkspaceStore workspace;
     public ClinicFlowTests(){Directory.CreateDirectory(dir);settings=new(){Demo=true,Database=Path.Combine(dir,"test.db"),Agents=[new("ana","Ana"),new("bia","Bia")],Inboxes=[new("sender","WhatsApp")]};store=new(settings);workspace=new(settings);var sessions=new ReceptionSessions(settings);foreach(var actor in settings.Agents){var id=sessions.Start(actor.Id);sessions.Touch(id,actor.Id);}}
-    ClinicFlowConfig Configure(bool menu=true,bool reminders=false){var config=store.FlowConfig();config.MenuEnabled=menu;config.RemindersEnabled=reminders;config.TemplateName="confirmacao_exemplo";config.Options=[new("1","Clínica da Dor","Agendamento","bia","ClinicaDaDor"),new("2","Recepção","Recepção",null,"")];return store.SaveFlow(config,"ana",workspace);}
+    ClinicFlowConfig Configure(bool menu=true,bool reminders=false){var config=store.FlowConfig();config.MenuEnabled=menu;config.RemindersEnabled=reminders;config.ReminderHour=0;config.TemplateName="confirmacao_exemplo";config.Options=[new("1","Clínica da Dor","Agendamento","bia","ClinicaDaDor"),new("2","Recepção","Recepção",null,"")];return store.SaveFlow(config,"ana",workspace);}
     Incoming Input(string text,string? id=null)=>new(id??Guid.NewGuid().ToString(),"sender","5511999990001","Pessoa fictícia",text,"TEXT",DateTimeOffset.UtcNow);
     void SendJob(ClinicFlowJob job){Assert.NotNull(store.TakeFlowJob(job.Id));var r=store.ReserveFlowMessage(job,new(){Text=job.Text});store.Complete(r.Conversation.Id,r.Message.Id,new("simulated"));store.FinishJob(job.Id,"simulated","Teste");}
+    // 06:00 de Brasília = 09:00 UTC. As horas de teste são FIXAS: regra de "que horas são" não pode virar loteria.
+    static DateTimeOffset Brasilia(int dia,int hora,int minuto=0)=>new(2026,10,dia,hora,minuto,0,TimeSpan.FromHours(-3));
+    static ClinicAppointment Sessao(DateTimeOffset inicio,string confirmacao="pending",DateTimeOffset? marcadoEm=null,int id=1)=>new(id,1,"Maria Silva","5511999990001",inicio,"","","Equipe","scheduled","revision1",confirmacao,CreatedAt:marcadoEm);
+    [Fact] public void PedidoDeConfirmacaoSaiNoDiaASessaoAPartirDaHora(){
+        var sessao=Sessao(Brasilia(21,14));
+        Assert.False(Store.PedeConfirmacaoAgora(sessao,Brasilia(20,14),6));  // véspera: não
+        Assert.False(Store.PedeConfirmacaoAgora(sessao,Brasilia(21,5,59),6)); // antes das 06:00: não
+        Assert.True(Store.PedeConfirmacaoAgora(sessao,Brasilia(21,6),6));
+        Assert.True(Store.PedeConfirmacaoAgora(sessao with{Confirmation="notified"},Brasilia(21,6),6)); // o SMS da véspera não é resposta
+        Assert.False(Store.PedeConfirmacaoAgora(sessao with{Confirmation="responded"},Brasilia(21,6),6));
+        Assert.False(Store.PedeConfirmacaoAgora(sessao,Brasilia(21,13,30),6)); // começa em menos de 1 h
+        Assert.True(Store.PedeConfirmacaoAgora(sessao,Brasilia(20,15),0));    // modo 24 h antes continua valendo
+    }
+    [Fact] public void MensagemAoMarcarSoParaOQueAcabouDeSerMarcado(){
+        var agora=Brasilia(19,15);
+        Assert.True(Store.AvisaMarcacaoAgora(Sessao(Brasilia(25,9),marcadoEm:agora.AddMinutes(-3)),agora));
+        Assert.False(Store.AvisaMarcacaoAgora(Sessao(Brasilia(25,9),marcadoEm:agora.AddHours(-3)),agora)); // marcado antes de ligar: não
+        Assert.False(Store.AvisaMarcacaoAgora(Sessao(Brasilia(25,9)),agora));                            // ponte antiga, sem a hora: não
+        Assert.False(Store.AvisaMarcacaoAgora(Sessao(agora.AddMinutes(30),marcadoEm:agora),agora));       // começa já: não
+    }
+    [Fact] public void MarcadoHojeRecebeSoAMensagemDeAgendamentoUmaVez(){
+        var c=store.FlowConfig();c.RemindersEnabled=true;c.ReminderHour=6;c.TemplateName="confirmacao_exemplo";c.BookingEnabled=true;c.BookingTemplateName="semdor_agendamento_confirmado";store.SaveFlow(c,"ana",workspace);
+        var agora=Brasilia(21,9);var hoje=Sessao(Brasilia(21,16),marcadoEm:agora.AddMinutes(-1));var amanha=Sessao(Brasilia(22,10),id:2);
+        store.SyncClinic(new(agora,[],[hoje,amanha]));store.PlanReminders(agora);store.PlanReminders(agora);
+        var job=Assert.Single(store.Jobs());Assert.Equal(("booked",1),(job.Kind,job.Appointment!.Id));
+        // Remarcar não repete a mensagem de agendamento.
+        store.SyncClinic(new(agora,[],[hoje with{Revision="revision2",StartsAt=Brasilia(21,17)}]));store.PlanReminders(agora);
+        Assert.Single(store.Jobs());
+    }
     [Fact] public void MenuRoutesExactChoiceOnceAndKeepsAuthorship(){Configure();var input=Input("Olá");store.Receive([input,input]);Assert.Single(store.Jobs());SendJob(store.Jobs().Single());store.Receive([Input("1")]);var c=store.List().Single();Assert.Equal("bia",c.AgentId);Assert.Equal("Agendamento",c.Queue);Assert.Equal("ClinicaDaDor",c.SpecialtyCode);Assert.Null(c.Menu);Assert.DoesNotContain("automation",QualityAudit.Subjects(c));Assert.Contains("bia",QualityAudit.Subjects(c));Assert.Single(c.Messages.Where(m=>m.AgentId=="automation"));store.Receive([Input("2")]);Assert.Equal("bia",store.Get(c.Id).AgentId);}
     [Fact] public void UnavailableAgentLeavesSelectedQueueUnassigned(){Configure();workspace.SetAvailability("bia",false);store.Receive([Input("Oi")]);SendJob(store.Jobs().Single());store.Receive([Input("1")]);var c=store.List().Single();Assert.Null(c.AgentId);Assert.Equal("Agendamento",c.Queue);}
     [Fact] public void HumanClaimSuppressesPendingMenu(){Configure();store.Receive([Input("Oi")]);var c=store.List().Single();store.Change(c.Id,"ana","claim",new(c.Version,null,null));Assert.Null(store.TakeFlowJob(store.Jobs().Single().Id));Assert.Equal("skipped",store.Jobs().Single().State);}
@@ -30,11 +59,21 @@ public sealed class ClinicFlowTests : IDisposable
     [Fact] public void SpecialtyChangeRequiresOwnerOrManagerAndCatalog(){store.Receive([Input("Oi")]);var c=store.List().Single();Assert.Equal(403,Assert.Throws<CrmException>(()=>store.SetSpecialty(c.Id,"bia",c.Version,"ClinicaDaDor",workspace)).Status);c=store.SetSpecialty(c.Id,"ana",c.Version,"ClinicaDaDor",workspace);Assert.Equal("Normal",c.Priority);Assert.Equal(400,Assert.Throws<CrmException>(()=>store.SetSpecialty(c.Id,"ana",c.Version,"unknown",workspace)).Status);}
     [Fact] public async Task CompatibleReminderIsSentOnceAndSourceIsNotified(){var config=Configure(false,true);config.TemplateName="confirmacao_consulta";store.SaveFlow(config,"ana",workspace);var sender=new FakeSender();var clinic=new FakeClinic(Appointment());var worker=new ClinicFlowWorker(store,clinic,sender,new RichMessaging(settings,new HttpClient()),NullLogger<ClinicFlowWorker>.Instance);await worker.Tick(default);await worker.Tick(default);Assert.Equal(1,sender.Count);Assert.Equal("simulated",store.Jobs().Single(j=>j.Kind=="reminder").State);Assert.Equal("done",store.Jobs().Single(j=>j.Kind=="notice").State);var msg=store.List().Single().Messages.Single();Assert.Equal("TEMPLATE",msg.Type);Assert.Contains("CANCELAR ",msg.Text);Assert.Contains("CONFIRMAR ",msg.Text);}
     [Fact] public async Task TwoParameterReminderUsesButtonsWithoutExposingCommandCodes(){var config=Configure(false,true);config.TemplateName="semdor_confirmacao_24h";store.SaveFlow(config,"ana",workspace);var worker=new ClinicFlowWorker(store,new FakeClinic(Appointment()),new FakeSender(),new RichMessaging(settings,new HttpClient()),NullLogger<ClinicFlowWorker>.Instance);await worker.Tick(default);var m=store.List().Single().Messages.Single();Assert.Equal(2,m.Template!.Parameters.Length);Assert.Equal(3,m.Template.ButtonPayloads!.Length);Assert.StartsWith("CONFIRMAR ",m.Template.ButtonPayloads[0]);Assert.DoesNotContain(m.Template.ButtonPayloads[0],m.Text);Assert.Equal("simulated",m.Status);}
+    // A centralização é OPT-IN e separada da fila de envios (out/2026): só ela cala o lembrete e o recall do CRM.
     [Fact] public async Task CentralizedDispatchDoesNotRunCompetingReminderOrRecallSenders() {
+        Configure(false,true);store.SyncClinic(new(DateTimeOffset.UtcNow,[],[Appointment()]));store.PlanReminders(DateTimeOffset.UtcNow);
+        var configuration=new Microsoft.Extensions.Configuration.ConfigurationManager();configuration["CRM_CLINICAL_DISPATCH_ENABLED"]="true";configuration["CRM_CLINICAL_CENTRALIZED_CONTACTS"]="true";
+        var sender=new FakeSender();var worker=new ClinicFlowWorker(store,new FakeClinic(Appointment()),sender,new RichMessaging(settings,new HttpClient()),NullLogger<ClinicFlowWorker>.Instance,configuration:configuration);
+        await worker.Tick(default);Assert.Equal(0,sender.Count);var job=Assert.Single(store.Jobs());Assert.Equal("blocked",job.State);Assert.Contains("centralizados",job.Description);
+    }
+    // Ligar a fila de envios (documentos) NÃO desliga o lembrete do CRM: sem a centralização, o lembrete sai.
+    [Fact] public async Task DocumentDispatchAloneKeepsTheCrmReminder() {
         Configure(false,true);store.SyncClinic(new(DateTimeOffset.UtcNow,[],[Appointment()]));store.PlanReminders(DateTimeOffset.UtcNow);
         var configuration=new Microsoft.Extensions.Configuration.ConfigurationManager();configuration["CRM_CLINICAL_DISPATCH_ENABLED"]="true";
         var sender=new FakeSender();var worker=new ClinicFlowWorker(store,new FakeClinic(Appointment()),sender,new RichMessaging(settings,new HttpClient()),NullLogger<ClinicFlowWorker>.Instance,configuration:configuration);
-        await worker.Tick(default);Assert.Equal(0,sender.Count);Assert.Equal("blocked",Assert.Single(store.Jobs()).State);
+        await worker.Tick(default);var job=Assert.Single(store.Jobs(),j=>j.Kind=="reminder");
+        // O lembrete foi TENTADO (aqui, sem modelo aprovado no teste) — não barrado pela centralização.
+        Assert.DoesNotContain("centralizados",job.Description);Assert.NotEqual("queued",job.State);
     }
     static ClinicAppointment Appointment()=>new(1,1,"Pessoa fictícia","5511999990001",DateTimeOffset.UtcNow.AddHours(23),"ClinicaDaDor","Clínica da Dor","Equipe","scheduled","revision1","pending");
     sealed class FakeSender:IMessageSender{public int Count;public Task<SendResult> Send(Conversation c,Message m){Count++;return Task.FromResult(new SendResult("simulated"));}}

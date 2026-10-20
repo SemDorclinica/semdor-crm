@@ -141,7 +141,7 @@ public sealed class CallbackTests : IDisposable
     [Theory] [InlineData("cancel-requested", "não poderá vir")] [InlineData("cancelled", "foi cancelado")]
     public void PatientIsToldWhatTheClinicActuallyDid(string status, string expected)
     {
-        var f = store.FlowConfig(); f.RemindersEnabled = true; f.TemplateName = "confirmacao_consulta"; store.SaveFlow(f, "ana", workspace);
+        var f = store.FlowConfig(); f.RemindersEnabled = true; f.ReminderHour = 0; f.TemplateName = "confirmacao_consulta"; store.SaveFlow(f, "ana", workspace);
         store.SyncClinic(new(DateTimeOffset.UtcNow, [], [new(1, 1, "Joana", Phone, DateTimeOffset.UtcNow.AddHours(20), "", "", "Equipe", "scheduled", "r1", "pending")]));
         store.PlanReminders(DateTimeOffset.UtcNow); var reminder = Assert.Single(store.Jobs()); store.FinishJob(reminder.Id, "simulated", "Teste");
         Incoming("CANCELAR " + reminder.Token);
@@ -151,7 +151,7 @@ public sealed class CallbackTests : IDisposable
     }
     [Fact] public void RescheduleIsRecordedInTheClinicWithoutASecondMessage()
     {
-        var f = store.FlowConfig(); f.RemindersEnabled = true; f.TemplateName = "confirmacao_consulta"; store.SaveFlow(f, "ana", workspace);
+        var f = store.FlowConfig(); f.RemindersEnabled = true; f.ReminderHour = 0; f.TemplateName = "confirmacao_consulta"; store.SaveFlow(f, "ana", workspace);
         store.SyncClinic(new(DateTimeOffset.UtcNow, [], [new(1, 1, "Joana", Phone, DateTimeOffset.UtcNow.AddHours(20), "", "", "Equipe", "scheduled", "r1", "pending")]));
         store.PlanReminders(DateTimeOffset.UtcNow); var reminder = Assert.Single(store.Jobs()); store.FinishJob(reminder.Id, "simulated", "Teste");
         Incoming("REMARCAR " + reminder.Token);

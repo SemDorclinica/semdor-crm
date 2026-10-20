@@ -54,8 +54,8 @@ public sealed partial class Store
         var snapshot = FlowRead<ClinicSnapshot>(db, "clinic", "snapshot");
         if (snapshot is not null) FlowPut(db, "clinic", "snapshot", snapshot with { Appointments = snapshot.Appointments.Select(a => a.Id == appointment.Id ? a with { Status = "Cancelado" } : a).ToArray() });
         // O lembrete planejado deste horário não sai mais: avisar de uma sessão cancelada é a pior mensagem possível.
-        foreach (var job in FlowJobs(db).Where(j => j.Appointment?.Id == appointment.Id && j.Kind is "reminder" or "reschedule" && j.State is "queued" or "planned" or "attention")) {
-            job.State = job.Kind == "reminder" ? "skipped" : "done"; job.Description = "Horário cancelado pela equipe no CRM"; FlowPut(db, "flowjob", job.Id, job);
+        foreach (var job in FlowJobs(db).Where(j => j.Appointment?.Id == appointment.Id && j.Kind is "reminder" or "booked" or "reschedule" && j.State is "queued" or "planned" or "attention")) {
+            job.State = job.Kind is "reminder" or "booked" ? "skipped" : "done"; job.Description = "Horário cancelado pela equipe no CRM"; FlowPut(db, "flowjob", job.Id, job);
         }
         return true;
     });

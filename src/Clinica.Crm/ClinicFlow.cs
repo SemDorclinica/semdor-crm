@@ -20,6 +20,12 @@ public sealed class ClinicFlowConfig : WorkspaceItem
     public string Sender { get; set; } = "";
     public string TemplateName { get; set; } = "";
     public string TemplateLanguage { get; set; } = "pt_BR";
+    /// <summary>A partir de que hora (de Brasília) do DIA da sessão o pedido de confirmação sai (5 a 12).
+    /// 0 = o modo anterior: 24 horas antes da sessão.</summary>
+    public int ReminderHour { get; set; } = 6;
+    /// <summary>Mensagem ao marcar: o paciente recebe a data e a hora assim que a clínica marca o horário.</summary>
+    public bool BookingEnabled { get; set; }
+    public string BookingTemplateName { get; set; } = "";
 }
 public sealed class ClinicFlowJob
 {
@@ -87,6 +93,9 @@ public sealed partial class Store
         if (!settings.Inboxes.Any(i=>i.Sender==input.Sender) || input.TemplateName is null || input.TemplateName.Length>100 || !Regex.IsMatch(input.TemplateLanguage??"", "^[a-z]{2}(_[A-Z]{2})?$"))
             throw new CrmException(400,"Confira o número e o modelo de lembrete.");
         if(input.RemindersEnabled && !Regex.IsMatch(input.TemplateName,"^[a-z0-9_]{1,100}$")) throw new CrmException(400,"Informe o nome do modelo aprovado para os lembretes.");
+        if(input.ReminderHour is not 0 and (<5 or >12)) throw new CrmException(400,"Escolha a hora do pedido de confirmação entre 05:00 e 12:00.");
+        if(input.BookingTemplateName is null || input.BookingTemplateName.Length>100 || input.BookingEnabled && !Regex.IsMatch(input.BookingTemplateName,"^[a-z0-9_]{1,100}$"))
+            throw new CrmException(400,"Informe o nome do modelo aprovado para a mensagem ao marcar.");
         return Write(db=> { var old=FlowConfig(db); if(old.Version!=input.Version)throw new CrmException(409,"A configuração mudou. Atualize antes de salvar.");
             input.Id="main";input.Version++;input.UpdatedAt=DateTimeOffset.UtcNow;input.Audit=old.Audit;
             input.Audit.Add(new(input.UpdatedAt,settings.Agents.Single(a=>a.Id==actor).Name,"Atualizou menu e lembretes"));
@@ -134,22 +143,58 @@ public sealed partial class Store
     }
     static ClinicFlowJob EnqueueText(SqliteConnection db,Conversation c,string kind,string text)
     {var j=new ClinicFlowJob{Kind=kind,ConversationId=c.Id,Text=text};FlowPut(db,"flowjob",j.Id,j);return j;}
+    static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
+
+    /// <summary>
+    /// O pedido de confirmação sai NO DIA da sessão, a partir de <see cref="ClinicFlowConfig.ReminderHour"/>
+    /// (06:00 por padrão). Puro, com teste. Sessão que começa em menos de uma hora não recebe: pedir
+    /// confirmação de quem já está a caminho é ruído. "notified" ainda recebe — o SMS da véspera não
+    /// é resposta; quem já RESPONDEU (ou foi dispensado) não recebe.
+    /// </summary>
+    public static bool PedeConfirmacaoAgora(ClinicAppointment ap, DateTimeOffset now, int hora)
+    {
+        if (hora == 0) return ap.Status == "scheduled" && ap.Confirmation == "pending" && ap.StartsAt > now && ap.StartsAt <= now.AddHours(24);
+        if (ap.Status != "scheduled" || ap.Confirmation is not ("pending" or "notified") || ap.StartsAt <= now.AddHours(1)) return false;
+        var agora = TimeZoneInfo.ConvertTime(now, Brasilia); var sessao = TimeZoneInfo.ConvertTime(ap.StartsAt, Brasilia);
+        return sessao.Date == agora.Date && agora.Hour >= hora;
+    }
+
+    /// <summary>
+    /// A mensagem ao marcar sai para o horário marcado há no máximo 2 horas (pela hora da marcação na
+    /// clínica) e ainda futuro. A janela é o que impede a primeira ligação de mandar mensagem para a
+    /// agenda inteira de 32 dias. Sem a hora da marcação (ponte antiga), nada sai. Puro, com teste.
+    /// </summary>
+    public static bool AvisaMarcacaoAgora(ClinicAppointment ap, DateTimeOffset now) =>
+        ap.Status == "scheduled" && ap.CreatedAt is { } criado && now - criado <= TimeSpan.FromHours(2) && now >= criado.AddMinutes(-5)
+        && ap.StartsAt > now.AddHours(1);
+
     public void PlanReminders(DateTimeOffset now) => Write(db=>
     {
         var config=FlowConfig(db);var snapshot=FlowRead<ClinicSnapshot>(db,"clinic","snapshot");
-        if(!config.RemindersEnabled || snapshot is null || now-snapshot.SyncedAt>TimeSpan.FromMinutes(5))return false;
+        if(!config.RemindersEnabled && !config.BookingEnabled || snapshot is null || now-snapshot.SyncedAt>TimeSpan.FromMinutes(5))return false;
         var jobs=FlowJobs(db);
-        foreach(var ap in snapshot.Appointments.Where(a=>a.Status=="scheduled" && a.Confirmation=="pending" && a.StartsAt>now && a.StartsAt<=now.AddHours(24)))
+        foreach(var ap in snapshot.Appointments)
         {
             if(!Regex.IsMatch(ap.Phone,"^[0-9]{10,15}$") || !settings.AllowsRecipient(ap.Phone))continue;
+            // Uma mensagem ao marcar por HORÁRIO: remarcar não repete o aviso.
+            if(config.BookingEnabled && AvisaMarcacaoAgora(ap,now) && !jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))
+                jobs.Add(PlanFlowJob(db,config,ap,"booked","Mensagem de agendamento aguardando envio"));
+            if(!config.RemindersEnabled || !PedeConfirmacaoAgora(ap,now,config.ReminderHour))continue;
             if(jobs.Any(j=>j.Kind=="reminder" && j.Appointment?.Id==ap.Id && j.Appointment.Revision==ap.Revision))continue;
-            var c=All(db).FirstOrDefault(c=>c.Contact==ap.Phone && c.Sender==config.Sender)??new Conversation{Sender=config.Sender,Contact=ap.Phone,Name=ap.Name,Queue="Agendamento"};
-            if(c.SpecialtyCode.Length==0)c.SpecialtyCode=ap.SpecialtyCode;
-            var job=new ClinicFlowJob{Kind="reminder",ConversationId=c.Id,Appointment=ap,Token=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)),Description="Lembrete de 24 horas aguardando envio"};
-            Save(db,c);FlowPut(db,"flowjob",job.Id,job);jobs.Add(job);
+            // Marcado HOJE e já avisado: a mensagem ao marcar acabou de dizer o horário; o pedido de
+            // confirmação no mesmo dia seria a segunda mensagem sobre o mesmo fato.
+            if(ap.CreatedAt is {} marcado && TimeZoneInfo.ConvertTime(marcado,Brasilia).Date==TimeZoneInfo.ConvertTime(now,Brasilia).Date && jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))continue;
+            jobs.Add(PlanFlowJob(db,config,ap,"reminder","Pedido de confirmação do dia aguardando envio"));
         }
         return true;
     });
+    ClinicFlowJob PlanFlowJob(SqliteConnection db, ClinicFlowConfig config, ClinicAppointment ap, string kind, string description)
+    {
+        var c=All(db).FirstOrDefault(c=>c.Contact==ap.Phone && c.Sender==config.Sender)??new Conversation{Sender=config.Sender,Contact=ap.Phone,Name=ap.Name,Queue="Agendamento"};
+        if(c.SpecialtyCode.Length==0)c.SpecialtyCode=ap.SpecialtyCode;
+        var job=new ClinicFlowJob{Kind=kind,ConversationId=c.Id,Appointment=ap,Token=Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6)),Description=description};
+        Save(db,c);FlowPut(db,"flowjob",job.Id,job);return job;
+    }
     public ClinicFlowJob? TakeFlowJob(string id) => Write(db=>
     {
         var job=FlowRead<ClinicFlowJob>(db,"flowjob",id);if(job?.State!="queued")return null;
@@ -168,7 +213,7 @@ public sealed partial class Store
             }
         }
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)
-            || job.Kind=="reminder"&&!config.RemindersEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
+            || job.Kind=="reminder"&&!config.RemindersEnabled || job.Kind=="booked"&&!config.BookingEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind=="human-ack" && (c.Closed || c.AttendanceMode=="human")) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind is not ("decision" or "notice" or "recall-notice") && settings.SendRestriction(c.Contact,c.Sender) is {} restriction)
         {job.State="blocked";job.Description=restriction;FlowPut(db,"flowjob",id,job);if(job.Kind=="ai-reply"){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;}
@@ -196,7 +241,7 @@ public sealed partial class Store
         if (!ReceptionHoursCurrent(db,latest)) throw new CrmException(409,"O expediente mudou antes do envio. A recepção precisa continuar.");
         if(job.Kind=="ai-reply")ValidateAiSend(db,job,c);
         if(job.Kind=="recall")ValidateRecallSend(db,job);
-        if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)||job.Kind=="reminder"&&!config.RemindersEnabled
+        if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)||job.Kind=="reminder"&&!config.RemindersEnabled||job.Kind=="booked"&&!config.BookingEnabled
             ||job.Kind=="human-ack"&&(c.Closed||c.AttendanceMode=="human"))
             throw new CrmException(409,"Automação pausada ou conversa assumida antes do envio.");
         if(SmsChannel.Is(c)){prepared.Text=SmsChannel.Prepare(SmsChannel.Render(prepared));prepared.Type="TEXT";prepared.Template=null;prepared.Interactive=null;}

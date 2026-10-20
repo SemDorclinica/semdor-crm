@@ -8,3 +8,6 @@
 *.yml text eol=lf
 *.service text eol=lf
 *.example text eol=lf
+
+# Scripts de shell rodam no Linux da VPS: CRLF faz o sh recusar a linha ('set: Illegal option -').
+*.sh text eol=lf

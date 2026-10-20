@@ -14,8 +14,8 @@
     const text=p?p.text:d.body,count=p?p.parameters:d.parameters.length;
     // Descriptive fields are safe only when the registered body matches the clinic draft.
     const matched=!!(d&&(!p||d.body===p.text)&&d.parameters.length===count);
-    let status='Aprovação não consultada',reason='Consulte a Infobip para verificar a disponibilidade neste número.';
-    if(verified&&!p){status='Cadastro pendente';reason='Este modelo está preparado na biblioteca da clínica. Falta cadastrá-lo e obter a aprovação na Infobip para este número.';}
+    let status='Aprovação não consultada',reason='Consulte a Meta para verificar a disponibilidade neste número.';
+    if(verified&&!p){status='Cadastro pendente';reason='Este modelo está preparado na biblioteca da clínica. Falta cadastrá-lo e obter a aprovação na Meta para este número.';}
     else if(verified&&p){
       status=({APPROVED:'Aprovado',PENDING:'Em análise',REJECTED:'Rejeitado',PAUSED:'Pausado',DISABLED:'Desativado'})[p.status]||'Indisponível';
       reason=p.reason||'Este modelo ainda não está disponível para envio.';
@@ -24,7 +24,7 @@
       else if(approved&&p.buttons?.length){status='Envio pela automação';reason='Este modelo tem botões vinculados à automação. O envio manual ainda não está disponível.';}
     }
     return {id:key(source),name:source.name,language:source.language,title:d?.title||source.name.replace(/_/g,' ').replace(/^./,s=>s.toUpperCase()),
-      purpose:d?.purpose||'Modelo fornecido pela Infobip. Confira o idioma e o conteúdo antes de usar.',source:d?'clinic':'provider',
+      purpose:d?.purpose||'Modelo fornecido pela Meta. Confira o idioma e o conteúdo antes de usar.',source:d?'clinic':'provider',
       text,parameters:count,labels:Array.from({length:count},(_,i)=>matched?d.parameters[i]:'Informação '+(i+1)),
       examples:matched?d.examples||[]:[],buttons:p?p.buttons||[]:d.buttons||[],category:p?.category||d?.category||'',
       status,reason,sendable,registered:!!p,automatic};
