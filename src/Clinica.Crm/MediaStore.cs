@@ -53,6 +53,10 @@ public sealed class MediaStore(Settings settings, IConfiguration configuration, 
         var b = bytes.AsSpan();
         if (b.StartsWith(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })) return ("image/png", "IMAGE", ".png");
         if (b.StartsWith(new byte[] { 255, 216, 255 })) return ("image/jpeg", "IMAGE", ".jpg");
+        // Figurinha do WhatsApp é WEBP; GIF chega de alguns aparelhos. Só para RECEBER: o envio
+        // pela Meta aceita JPG e PNG como imagem, e o upload de anexo (Program.cs) recusa os dois.
+        if (b.Length > 12 && b.StartsWith("RIFF"u8) && b.Slice(8, 4).SequenceEqual("WEBP"u8)) return ("image/webp", "IMAGE", ".webp");
+        if (b.StartsWith("GIF87a"u8) || b.StartsWith("GIF89a"u8)) return ("image/gif", "IMAGE", ".gif");
         if (b.StartsWith("%PDF-"u8)) return ("application/pdf", "DOCUMENT", ".pdf");
         if (b.StartsWith("OggS"u8)) return ("audio/ogg", "AUDIO", ".ogg");
         if (b.StartsWith("#!AMR\n"u8) || b.StartsWith("#!AMR-WB\n"u8)) return ("audio/amr", "AUDIO", ".amr");

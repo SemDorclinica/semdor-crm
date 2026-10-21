@@ -162,8 +162,23 @@ public static class MetaWebhooks
                 if (mediaId.Length is > 0 and <= 100 && mediaId.All(char.IsAsciiDigit)) midia = "meta-media:" + mediaId;
                 texto = Str(md, "caption"); arquivo = Str(md, "filename") is { Length: > 0 } f ? f : null;
                 tipoCrm = tipo == "sticker" ? "IMAGE" : tipoCrm; break;
+            case "reaction": // o paciente reagiu a uma mensagem com um emoji; emoji vazio = tirou a reação
+                var emoji = m.TryGetProperty("reaction", out var re) ? Str(re, "emoji") : "";
+                texto = emoji.Length is > 0 and <= 20 ? "Reagiu com " + emoji : "Removeu a reação"; tipoCrm = "TEXT"; break;
+            case "location":
+                var loc = m.GetProperty("location");
+                var lugar = string.Join(" · ", new[] { Str(loc, "name"), Str(loc, "address") }.Where(x => x.Length > 0));
+                texto = "📍 Localização" + (lugar.Length > 0 ? ": " + lugar : "") + (loc.TryGetProperty("latitude", out var la) && loc.TryGetProperty("longitude", out var lo)
+                    ? $" (https://maps.google.com/?q={la.GetDouble().ToString(CultureInfo.InvariantCulture)},{lo.GetDouble().ToString(CultureInfo.InvariantCulture)})" : "");
+                tipoCrm = "TEXT"; break;
+            case "contacts":
+                var nomesCompartilhados = m.TryGetProperty("contacts", out var cs) && cs.ValueKind == JsonValueKind.Array
+                    ? cs.EnumerateArray().Select(x => x.TryGetProperty("name", out var n) ? Str(n, "formatted_name") : "").Where(x => x.Length > 0) : [];
+                texto = "👤 Contato compartilhado" + (nomesCompartilhados.Any() ? ": " + string.Join(", ", nomesCompartilhados) : ""); tipoCrm = "TEXT"; break;
         }
-        if (texto.Length == 0 && tipoCrm is not ("IMAGE" or "DOCUMENT" or "VIDEO" or "AUDIO")) texto = $"[{tipoCrm}: mensagem recebida]";
+        // O que o CRM ainda não mostra (enquete, mensagem apagada, tipo novo da Meta) não vira um
+        // "[TIPO: …]" cru: a frase diz onde ver.
+        if (texto.Length == 0 && tipoCrm is not ("IMAGE" or "DOCUMENT" or "VIDEO" or "AUDIO")) { texto = "Mensagem de um tipo que o CRM ainda não mostra — veja no celular da clínica."; tipoCrm = "TEXT"; }
         if (texto.Length > 16000) throw new CrmException(400, "Conteúdo recebido inválido.");
         if (exibicao.Length > 100) exibicao = "";
         var nome = nomes.GetValueOrDefault(contato, "");

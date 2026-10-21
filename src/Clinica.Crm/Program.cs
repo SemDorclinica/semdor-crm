@@ -232,6 +232,7 @@ api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx
     var recording = form["recording"];
     if (recording.Count > 1 || recording.Count == 1 && recording[0] is not ("true" or "false")) throw new CrmException(400, "Tipo de gravação inválido.");
     var saved = await media.Save(id, actor, file.FileName, stream, ctx.RequestAborted, recording == "true");
+    if (saved.Mime is "image/webp" or "image/gif") throw new CrmException(400, "O WhatsApp só envia imagens JPG ou PNG. Salve a imagem num desses formatos e anexe de novo.");
     var latest = ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, id);
     if (latest.Closed || latest.AgentId != actor) throw new CrmException(409, "O atendimento mudou durante o upload. Assuma a conversa antes de anexar outro arquivo.");
     return saved;
@@ -480,11 +481,23 @@ app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
     if (buffer.Length > 1_000_000) return Results.StatusCode(413);
     var corpo = buffer.ToArray();
     if (!MetaWebhooks.AssinaturaValida(corpo, ctx.Request.Headers["X-Hub-Signature-256"], settings.Meta.AppSecret)) return Results.Unauthorized();
-    using var json = JsonDocument.Parse(corpo);
-    var (mensagens, relatorios) = MetaWebhooks.Parse(json.RootElement, settings.Meta);
-    var recebidas = mensagens.Count > 0 ? store.Receive(mensagens) : 0;
-    if (relatorios.Count > 0) store.Receipts(relatorios);
-    return Results.Ok(new { received = recebidas });
+    // Recusa aqui não aparece em lugar nenhum além do log: a Meta tenta de novo e desiste
+    // calada. Por isso toda recusa e todo tipo recebido são registrados (sem o conteúdo).
+    var log = ctx.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("MetaWebhook");
+    try
+    {
+        using var json = JsonDocument.Parse(corpo);
+        var (mensagens, relatorios) = MetaWebhooks.Parse(json.RootElement, settings.Meta);
+        var recebidas = mensagens.Count > 0 ? store.Receive(mensagens) : 0;
+        if (relatorios.Count > 0) store.Receipts(relatorios);
+        if (mensagens.Count > 0) log.LogInformation("Meta: {Recebidas} nova(s) de {Total} mensagem(ns) — tipos {Tipos}", recebidas, mensagens.Count, string.Join(",", mensagens.Select(m => m.MediaUrl is null ? m.Type : m.Type + "+midia")));
+        return Results.Ok(new { received = recebidas });
+    }
+    catch (Exception ex) when (ex is CrmException or JsonException or InvalidOperationException or KeyNotFoundException)
+    {
+        log.LogWarning("Meta: webhook recusado ({Erro}: {Mensagem})", ex.GetType().Name, ex.Message);
+        throw;
+    }
 });
 // Leads from the clinic site or ad forms. Separate secret from the webhook password: the
 // site form runs on another server, and leaking it must not open the WhatsApp webhooks.
