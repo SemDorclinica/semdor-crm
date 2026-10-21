@@ -183,18 +183,29 @@ public sealed partial class Store
         var config=FlowConfig(db);var snapshot=FlowRead<ClinicSnapshot>(db,"clinic","snapshot");
         if(!config.RemindersEnabled && !config.BookingEnabled || snapshot is null || now-snapshot.SyncedAt>TimeSpan.FromMinutes(5))return false;
         var jobs=FlowJobs(db);
+        List<Conversation> conversas=SmsChannel.Is(config.Sender)?[]:All(db).Where(c=>c.Sender==config.Sender).ToList();
         foreach(var ap in snapshot.Appointments)
         {
             if(!Regex.IsMatch(ap.Phone,"^[0-9]{10,15}$") || !settings.AllowsRecipient(ap.Phone))continue;
+            // O número é conferido ANTES do WhatsApp (NumeroWhatsApp): fixo ou já recusado pela
+            // Meta não recebe o modelo. Com conversa, o motivo fica num envio bloqueado que a
+            // recepção vê; sem conversa, a rodada do Clinica já mostra o paciente como não avisado.
+            var conversa=conversas.FirstOrDefault(c=>c.Contact==ap.Phone);
+            var problema=SmsChannel.Is(config.Sender)?null:NumeroWhatsApp.Problema(ap.Phone,conversa);
+            if(problema is not null && conversa is null)continue;
+            ClinicFlowJob Planejar(string kind,string description){
+                var job=PlanFlowJob(db,config,ap,kind,description);
+                if(problema is not null){job.State="blocked";job.Description=problema;FlowPut(db,"flowjob",job.Id,job);}
+                return job;}
             // Uma mensagem ao marcar por HORÁRIO: remarcar não repete o aviso.
             if(config.BookingEnabled && AvisaMarcacaoAgora(ap,now) && !jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))
-                jobs.Add(PlanFlowJob(db,config,ap,"booked","Mensagem de agendamento aguardando envio"));
+                jobs.Add(Planejar("booked","Mensagem de agendamento aguardando envio"));
             if(!config.RemindersEnabled || !PedeConfirmacaoAgora(ap,now,config.ReminderHour))continue;
             if(jobs.Any(j=>j.Kind=="reminder" && j.Appointment?.Id==ap.Id && j.Appointment.Revision==ap.Revision))continue;
             // Marcado HOJE e já avisado: a mensagem ao marcar acabou de dizer o horário; o pedido de
             // confirmação no mesmo dia seria a segunda mensagem sobre o mesmo fato.
             if(ap.CreatedAt is {} marcado && TimeZoneInfo.ConvertTime(marcado,Brasilia).Date==TimeZoneInfo.ConvertTime(now,Brasilia).Date && jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))continue;
-            jobs.Add(PlanFlowJob(db,config,ap,"reminder","Pedido de confirmação do dia aguardando envio"));
+            jobs.Add(Planejar("reminder","Pedido de confirmação do dia aguardando envio"));
         }
         return true;
     });

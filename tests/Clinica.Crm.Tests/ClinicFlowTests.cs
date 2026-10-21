@@ -94,6 +94,28 @@ public sealed class ClinicFlowTests : IDisposable
         // O lembrete foi TENTADO (aqui, sem modelo aprovado no teste) — não barrado pela centralização.
         Assert.DoesNotContain("centralizados",job.Description);Assert.NotEqual("queued",job.State);
     }
+    // O número é conferido ANTES do WhatsApp: fixo nem entra na fila; o que a Meta já recusou
+    // como "sem WhatsApp" fica bloqueado com o motivo, até o paciente escrever por ali.
+    [Fact] public void FixoNaoRecebePedidoDeConfirmacaoPeloWhatsApp(){Configure(false,true);store.SyncClinic(new(DateTimeOffset.UtcNow,[],[Appointment() with{Phone="552227721234"}]));store.PlanReminders(DateTimeOffset.UtcNow);Assert.Empty(store.Jobs());Assert.Empty(store.List());}
+    [Fact] public void NumeroQueAMetaRecusouFicaBloqueadoAteOPacienteEscrever(){
+        Configure(false,true);var now=DateTimeOffset.UtcNow;var ap=Appointment();
+        store.SyncClinic(new(now,[],[ap]));store.PlanReminders(now);var first=Assert.Single(store.Jobs());
+        Assert.NotNull(store.TakeFlowJob(first.Id));var r=store.ReserveFlowMessage(first,new(){Type="TEMPLATE",Template=new("confirmacao_exemplo","pt_BR",["Pessoa","amanhã"]),Text="Lembrete"});
+        store.Complete(r.Conversation.Id,r.Message.Id,new("failed",NumeroWhatsApp.SemWhatsApp+" (código 131026)"));store.FinishJob(first.Id,"failed","Recusado");
+        store.SyncClinic(new(now,[],[ap with{Id=2}]));store.PlanReminders(now);
+        var blocked=store.Jobs().Single(j=>j.Appointment?.Id==2);Assert.Equal("blocked",blocked.State);Assert.Contains("não tem WhatsApp",blocked.Description);
+        store.Receive([Input("Oi, troquei o celular")]);
+        store.SyncClinic(new(now,[],[ap with{Id=3}]));store.PlanReminders(now);
+        Assert.Equal("queued",store.Jobs().Single(j=>j.Appointment?.Id==3).State);}
+    [Theory]
+    [InlineData("5522999422253",true)]
+    [InlineData("552299422253",true)]
+    [InlineData("552227721234",false)]
+    [InlineData("5522927721234",true)]
+    [InlineData("5522827721234",false)]
+    [InlineData("55229942225",false)]
+    [InlineData("5502999422253",false)]
+    public void CelularBrasileiroAceitaONonoDigitoEOFormatoAntigo(string phone,bool celular)=>Assert.Equal(celular,NumeroWhatsApp.CelularBrasileiro(phone));
     static ClinicAppointment Appointment()=>new(1,1,"Pessoa fictícia","5511999990001",DateTimeOffset.UtcNow.AddHours(23),"ClinicaDaDor","Clínica da Dor","Equipe","scheduled","revision1","pending");
     sealed class FakeSender:IMessageSender{public int Count;public Task<SendResult> Send(Conversation c,Message m){Count++;return Task.FromResult(new SendResult("simulated"));}}
     sealed class FakeClinic(ClinicAppointment? ap):IClinicConnector{public bool Configured=>ap is not null;public Task<ClinicSnapshot> Snapshot(CancellationToken ct)=>Task.FromResult(new ClinicSnapshot(DateTimeOffset.UtcNow,[],ap is null?[]:[ap]));public Task<ClinicDecisionResult> Decide(ClinicDecision c,CancellationToken ct)=>Task.FromResult(new ClinicDecisionResult("confirmed","Confirmado"));}

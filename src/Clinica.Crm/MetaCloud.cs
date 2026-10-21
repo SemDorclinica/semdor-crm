@@ -83,7 +83,7 @@ public static class MetaWebhooks
         var titulo = Str(e, "title"); var detalhe = e.TryGetProperty("error_data", out var d) ? Str(d, "details") : "";
         var frase = code switch
         {
-            131026 => "O número não recebe mensagens do WhatsApp (sem WhatsApp, versão antiga ou não aceitou os termos). Fale por SMS.",
+            131026 => NumeroWhatsApp.SemWhatsApp,
             131049 => "A Meta segurou a mensagem para não cansar o paciente com modelos seguidos. Tente mais tarde ou fale por SMS.",
             131047 => "A janela de 24 h fechou; só modelo aprovado pode iniciar a conversa.",
             131050 => "O paciente pediu para não receber mensagens desta empresa no WhatsApp.",
