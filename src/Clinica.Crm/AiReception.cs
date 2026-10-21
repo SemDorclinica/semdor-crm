@@ -230,6 +230,7 @@ public sealed partial class Store
         if (c.AgentId is null) c.Queue = config.HumanQueue;
         if (wasAutomated) StartHumanWait(db,c,c.HumanRequestedAt.Value,true);
         c.Menu = null; c.HandoffReason = MentionsEmergency(input.Text) ? "Mensagem menciona possível emergência" : "Paciente solicitou atendimento humano"; if(c.AiSessionStartedAt is not null)c.AiHandoffAt=DateTimeOffset.UtcNow; CancelReceptionAutomation(db, c); CancelAi(db, c);
+        RouteDefaultSector(db, c);
         AddAiHandoffContext(c, c.HandoffReason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Paciente", "Pediu atendimento humano; menu interrompido e respostas automáticas suspensas"));
         EnqueueHumanAcknowledgement(db, c, c.HandoffReason == "Mensagem menciona possível emergência" ? AutomaticHandoffMessage(c.HandoffReason) : config.HandoffMessage, c.HandoffReason != "Mensagem menciona possível emergência"); return true;

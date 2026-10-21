@@ -17,7 +17,7 @@ public sealed class ReceptionCalendarTests : IDisposable {
     static DateTimeOffset At(int day, int hour, int minute=0) => new(2026,10,day,hour,minute,0,TimeSpan.FromHours(-3));
     static ReceptionCalendarRevision Week() => new() { From=At(1,0), HoursVersion=1, Enabled=true,
         Windows=Enumerable.Range(1,5).SelectMany(d=>new ReceptionWindow[]{new(d,480,720),new(d,780,1080)}).ToArray() };
-    ReceptionHours Configure() { var h=store.Hours();h.Enabled=true;h.Windows=Week().Windows;return store.SaveHours(h,"ana",workspace); }
+    
     [Fact] public void FridayEveningToMondayMorningExcludesNightAndWeekend() => Assert.Equal(600d,ReceptionCalendar.Seconds([Week()],At(2,17,55),At(5,8,5)));
     [Fact] public void LunchBreakDoesNotIncreaseTheReceptionClock() => Assert.Equal(600d,ReceptionCalendar.Seconds([Week()],At(5,11,55),At(5,13,5)));
     [Fact] public void ClosedDateExcludesAllOfThatDaysWindows() { var r=Week();r.ClosedDates=[new(2026,10,5)];Assert.Equal(600d,ReceptionCalendar.Seconds([r],At(2,17,55),At(6,8,5))); }
@@ -62,36 +62,6 @@ public sealed class ReceptionCalendarTests : IDisposable {
         Assert.Null(ReceptionCalendar.Seconds([],At(5,8),At(5,9)));
         var r=Week();r.Enabled=false;Assert.Null(ReceptionCalendar.Seconds([r],At(5,8),At(5,8)));
     }
-    [Fact] public void BaselineAndRevisionsPersistWithoutPresumingHoursOrChangingOldRevisions() {
-        var baseline=Assert.Single(store.CalendarHistory());Assert.False(baseline.Enabled);Assert.Empty(baseline.Windows);
-        var h=Configure();var before=store.CalendarHistory();Assert.Equal(2,before.Length);
-        h.Windows=[new(1,540,600)];store.SaveHours(h,"ana",workspace);
-        var restarted=new Store(settings).CalendarHistory();Assert.Equal(3,restarted.Length);
-        Assert.Equal(JsonSerializer.Serialize(before),JsonSerializer.Serialize(restarted.Take(2).ToArray()));
-        Assert.All(restarted,r=>Assert.True(r.Known));
-    }
-    [Fact] public void StaleCalendarSaveDoesNotAddARevision() {
-        Configure();Assert.Equal(409,Assert.Throws<CrmException>(()=>store.SaveHours(new(),"ana",workspace)).Status);
-        Assert.Equal(2,store.CalendarHistory().Length);
-    }
-    [Fact] public async Task ConcurrentEditsRecordExactlyOneSuccessfulRevision() {
-        var a=store.Hours();var b=store.Hours();a.Enabled=b.Enabled=true;a.Windows=b.Windows=Week().Windows;
-        var second=new Store(settings);
-        async Task<int> Save(Store s,ReceptionHours h)=>await Task.Run(()=>{try{s.SaveHours(h,"ana",workspace);return 200;}catch(CrmException e){return e.Status;}});
-        var statuses=await Task.WhenAll(Save(store,a),Save(second,b));Assert.Equal(new[]{200,409},statuses.Order().ToArray());
-        Assert.Equal(2,store.CalendarHistory().Length);
-    }
-    [Fact] public void UnrecordedEditByAnOlderApplicationInvalidatesTheUnprovenPeriod() {
-        var h=Configure();var before=store.CalendarHistory();
-        h.Version++;h.Windows=[new(1,600,660)];h.UpdatedAt=DateTimeOffset.UtcNow;
-        using(var db=new SqliteConnection("Data Source="+settings.Database)) {
-            db.Open();using var cmd=db.CreateCommand();cmd.CommandText="UPDATE workspace SET data=$data WHERE kind='reception-hours' AND id='main'";
-            cmd.Parameters.AddWithValue("$data",JsonSerializer.Serialize(h));Assert.Equal(1,cmd.ExecuteNonQuery());
-        }
-        Assert.False(store.CalendarHistory().Last().Known);
-        var recovered=new Store(settings).CalendarHistory();Assert.Equal(3,recovered.Length);
-        Assert.False(recovered[1].Known);Assert.True(recovered[2].Known);Assert.Equal(before[1].From,recovered[1].From);
-    }
     [Fact] public void ServiceMetricsRetainElapsedTimeAuthorshipAndExcludeOldUnknownCalendar() {
         var c=new Conversation { AgentId="bia",Queue="Recepção" };var start=At(2,17,55);var reply=At(5,8,5);
         c.Messages.Add(new(){Direction="in",At=start});c.Messages.Add(new(){Direction="out",AgentId="ana",At=reply,Status="accepted"});
@@ -109,12 +79,6 @@ public sealed class ReceptionCalendarTests : IDisposable {
         c.Menu=null;Assert.Equal(600d,store.BusinessWait(c,[Week()],At(5,8,5)));
         Assert.Null(store.BusinessWait(c,store.CalendarHistory(),DateTimeOffset.UtcNow));
         c.ServiceClock.Starts.Clear();Assert.Null(store.BusinessWait(c,[Week()],At(5,8,5)));
-    }
-    [Fact] public async Task ProjectionNeverMixesCalendarRowsAndConfigurationAcrossConcurrentCommits(){
-        var reader=new Store(settings);using var gate=new ManualResetEventSlim(false);
-        var read=Task.Run(()=>{gate.Wait();for(var i=0;i<200;i++)Assert.All(reader.MetricSnapshot().Calendar,r=>Assert.True(r.Known));});
-        var write=Task.Run(()=>{gate.Wait();for(var i=0;i<30;i++){var h=store.Hours();h.Enabled=true;h.Windows=[new(1,480+i,720)];store.SaveHours(h,"ana",workspace);}});
-        gate.Set();await Task.WhenAll(read,write);Assert.Equal(31,reader.CalendarHistory().Length);
     }
     public void Dispose(){SqliteConnection.ClearAllPools();Directory.Delete(dir,true);}
 }

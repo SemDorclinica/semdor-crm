@@ -73,13 +73,6 @@ public sealed class SpecialtyAssignmentTests : IDisposable {
         Assert.Single(store.List().Where(c => !c.Closed && c.AgentId == "bia"));
         Assert.Contains(store.List(), c => c.AgentId is null);
     }
-    [Fact] public void ClosedHoursBlockAssignmentAndPendingWorkResumesWhenScheduleOpens() {
-        Connect("ana"); Connect("bia"); var hours = store.Hours(); hours.Enabled = true;
-        hours.Windows = [new(0, 0, 1440)]; hours.ClosedDates = [ReceptionSchedule.LocalDate(clock.GetUtcNow())]; store.SaveHours(hours, "ana", workspace);
-        var c = Choose(); Assert.Null(c.AgentId); Assert.Equal(0, store.AssignPendingSpecialtyConversations());
-        hours = store.Hours(); hours.Enabled = false; store.SaveHours(hours, "ana", workspace);
-        Assert.Equal(1, store.AssignPendingSpecialtyConversations()); Assert.Equal("ana", store.Get(c.Id).AgentId);
-    }
     [Fact] public void InvalidCoverAndDuplicateTimeOffAreRejectedWithoutChangingConfig() {
         var config = store.FlowConfig(); config.Options[0] = config.Options[0] with { CoverAgentIds = ["missing"] };
         Assert.Equal(400, Assert.Throws<CrmException>(() => store.SaveFlow(config, "ana", workspace)).Status);

@@ -64,7 +64,6 @@ public sealed partial class Store {
         if (page is not null) options = options.Concat([new MenuOption("0", "Voltar ao início", "Recepção", null, "")]).ToArray();
         var greeting = (page?.Greeting ?? config.Greeting).Trim();
         var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "menu" };
-        if (pageId == "root") greeting = ReceptionGreeting(db,job,greeting);
         // A lista vai no próprio texto, como no CRM antigo: quem não toca no botão responde com o número.
         var list = string.Join("\n\n", options.Select(o => o.Key + ". " + o.Label
             + (string.IsNullOrWhiteSpace(o.Description) ? "" : "\n_" + o.Description.Trim().TrimEnd('.') + "._")));
@@ -125,12 +124,12 @@ public sealed partial class Store {
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", config.RouteBySpecialty
                 ? $"Escolheu {option.Label}; " + (c.AgentId is null ? "aguardando responsável disponível" : "encaminhado ao responsável")
                 : $"Escolheu {c.ServiceGroup} / {option.Label}; aguardando a equipe em {c.Queue}"));
-            var ack = EnqueueText(db, c, "route", "Certo! Seu atendimento foi encaminhado para *" + option.Label + "*. Em instantes nossa equipe continua por aqui.");
-            ack.ConfigVersion = config.Version; ack.RoutingTopic = c.ReceptionTopic; ack.RoutingGroup = c.ServiceGroup; FlowPut(db, "flowjob", ack.Id, ack);
+            EnqueueSectorMessage(db, c, config, ReceptionRules.RoutedMessage, option);
             return true;
         }
         c.Menu = null;
         if (!newSession) return false;
+        if (config.RouteBySpecialty && ReturnToSector(db, c, config)) return true;
         c.ServiceGroup = ""; c.ReceptionTopic = ""; c.SpecialtyCode = ""; ShowReceptionMenu(db, c, config, "root"); return true;
     }
     static bool ReceptionJobCurrent(ClinicFlowJob job, Conversation c, ClinicFlowConfig config) {
@@ -138,9 +137,9 @@ public sealed partial class Store {
         if (job.ConfigVersion > 0 && config.Version != job.ConfigVersion) return false;
         // O "encaminhado" sai mesmo quando a responsável já recebeu a conversa (o paciente sabe que foi
         // ouvido), mas não depois que alguém da equipe escreveu.
-        if (job.RoutingTopic.Length > 0) return c.Menu is null && c.HandoffReason == SectorChosen
+        if (job.RoutingTopic.Length > 0) return c.Menu is null && c.HandoffReason is SectorChosen or SectorReturned
             && c.ReceptionTopic == job.RoutingTopic && c.ServiceGroup == job.RoutingGroup
-            && !c.Messages.Any(m => m.Direction == "out" && m.AgentId is not null && m.At > job.At);
+            && !c.Messages.Any(m => ServiceMetrics.HumanSent(m) && m.At > job.At);
         if (c.AgentId is not null) return false;
         if (job.Kind == "menu") return c.AttendanceMode is not ("waiting-human" or "human") && c.Menu?.JobId == job.Id;
         return c.AttendanceMode is not ("waiting-human" or "human");

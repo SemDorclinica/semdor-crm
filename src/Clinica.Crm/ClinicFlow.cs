@@ -224,7 +224,7 @@ public sealed partial class Store
         }
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)
             || job.Kind=="reminder"&&!config.RemindersEnabled || job.Kind=="booked"&&!config.BookingEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
-        if(job.Kind=="human-ack" && (c.Closed || c.AttendanceMode=="human")) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
+        if(job.Kind=="human-ack" && (c.Closed || c.Messages.Any(m=>ServiceMetrics.HumanSent(m)&&m.At>job.At) || c.AttendanceMode=="human"&&c.HumanTakenAt<job.At&&c.AgentId is null)) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind is not ("decision" or "notice" or "recall-notice") && settings.SendRestriction(c.Contact,c.Sender) is {} restriction)
         {job.State="blocked";job.Description=restriction;FlowPut(db,"flowjob",id,job);if(job.Kind=="ai-reply"){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;}
         if(job.Kind is "menu" or "route" or "ack" or "human-ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))

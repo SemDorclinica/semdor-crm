@@ -143,7 +143,7 @@ app.MapGet("/health/ready", (OperationalHealth health) => health.Ready()
     ? Results.Ok(new { status = "ready" }) : Results.Json(new { status = "unavailable" }, statusCode: 503));
 // Static-file updates appear locally without compiling or deploying the app.
 if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
-    new { version = string.Join('-', new[] { "index.html", "style.css", "clinic-ui.css", "workspace-ui.css", "flow-editor.css", "flow-editor.js", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
+    new { version = string.Join('-', new[] { "index.html", "style.css", "clinic-ui.css", "workspace-ui.css", "flow-editor.css", "reception-settings.js", "reception-settings.css", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
 app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
 {
     demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled, whatsappOff = settings.WhatsAppOff,
@@ -308,8 +308,8 @@ api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, Store s
 api.MapPost("/routing-rules", (RoutingRule input, HttpContext ctx, WorkspaceStore workspace) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; workspace.RequireManager(actor); return workspace.SaveRule(input, actor); });
 api.MapPost("/team", (TeamProfile input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveTeam(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/availability", (Availability input, HttpContext ctx, WorkspaceStore workspace) => workspace.SetAvailability(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Available));
-api.MapGet("/reception/hours", (HttpContext ctx, WorkspaceStore workspace, Store store) => { workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);var hours=store.Hours();return new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)}; });
-api.MapPost("/reception/hours", (ReceptionHours input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveHours(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapPost("/reception/rules", (ReceptionRules input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveRules(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
+api.MapPost("/reception/menu", (MenuSave input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveMenu(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/quality", (HttpContext ctx, QualityAudit audit, Store store) => audit.Overview(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapGet("/quality/{id}", (string id, HttpContext ctx, QualityAudit audit, Store store) => audit.Detail(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapPost("/quality", (QualityReview input, HttpContext ctx, QualityAudit audit) => audit.Save(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
@@ -336,17 +336,14 @@ api.MapPost("/notices/read", (NoticeKeys input, HttpContext ctx, WorkspaceStore 
 });
 api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    var hours = manager ? store.Hours() : null;
     var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
-    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), sectors=store.SectorList(), assistantMode=store.AiConfiguration().Mode, assistantSuspended=settings.AiSuspended,
+    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), sectors=store.SectorList(), rules=store.Rules(), assistantMode=store.AiConfiguration().Mode, assistantSuspended=settings.AiSuspended,
         appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).Select(ReceptionAppointment.From).ToArray(), config=manager?store.FlowConfig():null,
-        receptionHours=hours is null?null:new {config=hours,status=ReceptionSchedule.Status(hours,DateTimeOffset.UtcNow)},
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });
 api.MapGet("/clinic/specialties", (HttpContext ctx, Store store, WorkspaceStore workspace) => { workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return store.SpecialtyCatalog(); });
 api.MapPost("/clinic/specialties", (SpecialtyEdit input, HttpContext ctx, Store store, WorkspaceStore workspace) => store.SaveSpecialty(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, workspace));
 api.MapPost("/clinic/config", (ClinicFlowConfig input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.SaveFlow(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
-api.MapPost("/clinic/reception-preset", (AttendanceChange input,HttpContext ctx,Store store,WorkspaceStore workspace)=>store.ReceptionPreset(input.Version,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/conversations/{id}/patients", async (string id, string? q, HttpContext ctx, PatientIdentity identity) =>
     await identity.Candidates(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, id, q, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/patient", (string id, PatientLink input, HttpContext ctx, PatientIdentity identity) =>

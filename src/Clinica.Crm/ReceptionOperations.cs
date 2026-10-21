@@ -50,19 +50,10 @@ public static class ReceptionSchedule {
 }
 
 public sealed partial class Store {
-    ReceptionHours Hours(SqliteConnection db) => FlowRead<ReceptionHours>(db, "reception-hours", "main") ?? new() { Id = "main" };
-    public ReceptionHours Hours() { using var db = Open(); return Hours(db); }
-    public ReceptionHours SaveHours(ReceptionHours input, string actor, WorkspaceStore workspace) {
-        workspace.RequireManager(actor); ReceptionSchedule.Validate(input);
-        return Write(db => {
-            if (!TeamProfiles(db).Any(p => p.Id == actor && p.Role is "admin" or "supervisor")) throw new CrmException(403,"Somente a gestão pode alterar o expediente.");
-            var old = Hours(db); if (input.Version != old.Version) throw new CrmException(409, "O expediente mudou. Atualize antes de salvar.");
-            EnsureCalendar(db);
-            input.Id = "main"; input.Version++; input.UpdatedAt = DateTimeOffset.UtcNow; input.Audit = old.Audit;
-            input.Audit.Add(new(input.UpdatedAt, settings.Agents.Single(a => a.Id == actor).Name, "Atualizou expediente da recepção"));
-            FlowPut(db, "reception-hours", "main", input); AppendCalendar(db, input, input.UpdatedAt); return input;
-        });
-    }
+    // O expediente da recepção saiu (out/2026, pedido da direção): a recepção atende sem horário no CRM.
+    // Um documento antigo de expediente é ignorado; o calendário dos relatórios fica sempre "sem expediente".
+    static ReceptionHours Hours(SqliteConnection db) => new() { Id = "main" };
+    public ReceptionHours Hours() => new() { Id = "main" };
     List<TeamProfile> TeamProfiles(SqliteConnection db) => settings.Agents.Select((a, i) =>
         FlowRead<TeamProfile>(db, "team", a.Id) ?? new() { Id = a.Id, Role = i == 0 ? "admin" : "attendant" }).ToList();
     static TeamCapacity Capacity(TeamProfile p, IEnumerable<Conversation> conversations, string? excluding = null) {
@@ -82,7 +73,6 @@ public sealed partial class Store {
     }
     TeamProfile[] EligibleTeam(SqliteConnection db, Conversation c) {
         var now = presenceClock.GetUtcNow();
-        if (!ReceptionSchedule.Status(Hours(db), now).Open) return [];
         var connected = ReceptionSessions.ConnectedActors(db, now);
         var conversations = All(db);
         return TeamProfiles(db).Where(p => p.Available && !p.DaysOff.Contains(ReceptionSchedule.LocalDate(now)) && connected.Contains(p.Id) && p.Queues.Contains(c.Queue) && !Capacity(p, conversations, c.Id).Reached).ToArray();
