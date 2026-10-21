@@ -172,5 +172,18 @@ public sealed class SectorRulesTests : IDisposable {
         Assert.Equal(409, Assert.Throws<CrmException>(() => store.SaveMenu(new(before.Version, true, "Olá! Escolha o setor:", saved.Options), "ana", workspace)).Status);
     }
 
+    [Fact] public void Escrever_numa_conversa_concluida_reabre_com_quem_escreve_sem_botao_reabrir() {
+        var c = Answer("acupuntura"); c = Close(c, "ana");
+        var sent = store.Reserve(c.Id, "caio", new(c.Version, Guid.NewGuid().ToString(), "Oi, tudo bem? Podemos continuar?")).Conversation;
+        Assert.False(sent.Closed); Assert.Equal("caio", sent.AgentId); Assert.Equal("ana", sent.ReturnAgentId);
+        Assert.Contains(sent.Audit, a => a.Action == "Reabriu ao escrever para o paciente");
+    }
+
+    [Fact] public void Conversa_de_outra_pessoa_continua_pedindo_transferencia() {
+        var c = Answer("acupuntura"); c = store.TakeHuman(c.Id, "bia", c.Version);
+        var e = Assert.Throws<CrmException>(() => store.Reserve(c.Id, "caio", new(c.Version, Guid.NewGuid().ToString(), "Oi")));
+        Assert.Equal(409, e.Status); Assert.Contains("Bia", e.Message); Assert.Equal("bia", store.Get(c.Id).AgentId);
+    }
+
     public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }
 }

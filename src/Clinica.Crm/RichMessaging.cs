@@ -26,7 +26,7 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
             using var response = await client.SendAsync(request);
             if (!response.IsSuccessStatusCode) throw new CrmException(502, $"Não foi possível consultar os modelos na Infobip (HTTP {(int)response.StatusCode}).");
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            return json.RootElement.GetProperty("templates").EnumerateArray().Select(ParseTemplate).ToArray();
+            return json.RootElement.GetProperty("templates").EnumerateArray().Select(ParseTemplate).Where(t => t.Status == "APPROVED").ToArray();
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
         { throw new CrmException(502, "Não foi possível carregar os modelos da Infobip. Tente novamente."); }
@@ -52,7 +52,8 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
                 if (!response.IsSuccessStatusCode) throw new CrmException(502, $"Não foi possível consultar os modelos na Meta (HTTP {(int)response.StatusCode}).");
                 using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
                 foreach (var t in json.RootElement.GetProperty("data").EnumerateArray())
-                    lista.Add(ParseTemplate(EstruturaDaMeta(t)));
+                    // Só os aprovados: o CRM não mostra rascunho, modelo em análise nem rejeitado.
+                    if (t.TryGetProperty("status", out var st) && st.GetString() == "APPROVED") lista.Add(ParseTemplate(EstruturaDaMeta(t)));
                 url = json.RootElement.TryGetProperty("paging", out var p) && p.TryGetProperty("next", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
                 // A paginação só segue dentro da própria Graph API: o token não vai para endereço nenhum que a resposta inventar.
                 if (url is not null && !url.StartsWith("https://graph.facebook.com/", StringComparison.Ordinal)) url = null;

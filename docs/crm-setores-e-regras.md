@@ -135,3 +135,21 @@ que já está aprovado. A `semdor_saudacao` saiu da lista.
   mexer no histórico já gravado.
 - **Avisar o paciente quando a equipe transfere.** Pela regra 3 do CLAUDE.md, a secretária escreve
   quando quiser.
+
+## Só modelos aprovados e sem "Reabrir" (21/10)
+
+- **Modelos**: o CRM mostra **só os modelos aprovados pela Meta** neste número: no seletor da conversa, no
+  painel "Iniciar conversa" e em Configurações → Modelos WhatsApp. A biblioteca de rascunhos (12 modelos que
+  não existiam na Meta) saiu; o servidor filtra `status = APPROVED` (`RichMessaging.TemplatesDaMeta`).
+  Modelos com botão de resposta rápida podem ser enviados à mão; os de Confirmar/Remarcar/Cancelar
+  continuam só pela agenda.
+- **Modelos novos enviados à Meta em 21/10** (utilidade, em análise; aparecem sozinhos quando aprovados):
+  `semdor_retorno_contato` (botão "Continuar atendimento"), `semdor_horario_remarcado`,
+  `semdor_falta_reagendar` (botão "Quero reagendar"), `semdor_vaga_disponivel` (botão "Quero este
+  horário"), `semdor_informacao_pendente` e `semdor_orcamento`. Com o `semdor_iniciar_atendimento`, são os
+  modelos de começar conversa e do dia a dia.
+- **Escrever é assumir**: o botão "Reabrir" saiu. Numa conversa concluída, enviar mensagem reabre a
+  conversa com quem escreveu; numa conversa sem responsável, ela fica com quem escreveu (com a regra do
+  setor e o limite). Conversa de outra pessoa continua pedindo transferência (`Store.TakeForSending`).
+- **Aviso da janela**: com a janela de 24 h fechada, o campo dá lugar ao painel "Iniciar conversa", que diz
+  que a Meta só deixa começar com um modelo aprovado e já traz a saudação pronta.
