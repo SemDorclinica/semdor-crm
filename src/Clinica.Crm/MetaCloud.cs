@@ -268,7 +268,6 @@ public sealed class MetaCloudSender(Settings settings, HttpClient client) : IMes
     /// troca para "Entregue" sozinho; reenviar antes disso pode mandar a mensagem duas vezes.
     /// </summary>
     public const string SemConfirmacao = "Se em alguns minutos não aparecer como entregue, reenvie.";
-    }
 
     /// <summary>A frase da Meta (ex.: "Re-engagement message" fora da janela de 24 h) ajuda quem atende a saber o que fazer.</summary>
     static async Task<string> Motivo(HttpResponseMessage r, CancellationToken ct)
