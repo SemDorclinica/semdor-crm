@@ -50,6 +50,7 @@ public sealed partial class Store
         StartHumanWait(db,c,c.AiHandoffAt.Value,true);
         c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db, c); AddAiHandoffContext(c, reason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Assistente virtual", "Encaminhou para atendimento humano: " + reason));
+        RouteDefaultSector(db, c);
         if (notify) EnqueueHumanAcknowledgement(db, c, AutomaticHandoffMessage(reason), reason != "Mensagem menciona possível emergência");
     }
     internal static string ReceptionAnswerKey(string answer) => Regex.Replace(NormalizeReceptionText(answer), @"[^a-z0-9]+", " ").Trim();
@@ -59,7 +60,6 @@ public sealed partial class Store
     }
     void EnqueueHumanAcknowledgement(SqliteConnection db, Conversation c, string text, bool useHours = true) {
         var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "human-ack" };
-        if (useHours) text = ReceptionGreeting(db,job,text);
         var boundary = ServiceMetrics.LastClosure(c);
         var lastHuman = c.Messages.Where(ServiceMetrics.HumanSent).Select(m => (DateTimeOffset?)m.At).Order().LastOrDefault();
         if (lastHuman is not null && (boundary is null || lastHuman > boundary)) boundary = lastHuman;

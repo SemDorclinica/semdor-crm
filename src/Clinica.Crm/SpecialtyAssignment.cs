@@ -5,7 +5,6 @@ namespace Clinica.Crm;
 public sealed partial class Store {
     bool AssignSpecialtyOwner(SqliteConnection db, Conversation c, MenuOption option, List<Conversation>? workload = null, string? except = null) {
         var now = presenceClock.GetUtcNow();
-        if (!ReceptionSchedule.Status(Hours(db), now).Open) return false;
         var members = (option.CoverAgentIds ?? []).Append(option.AgentId ?? "").ToHashSet(StringComparer.Ordinal);
         var connected = ReceptionSessions.ConnectedActors(db, now);
         workload ??= All(db);
@@ -29,8 +28,7 @@ public sealed partial class Store {
         using (var db = Open()) {
             var config = FlowConfig(db);
             if (!config.MenuEnabled || !config.RouteBySpecialty) return 0;
-            if (!ReceptionSchedule.Status(Hours(db), presenceClock.GetUtcNow()).Open
-                || !All(db).Any(WaitingForSector)) return 0;
+            if (!All(db).Any(WaitingForSector)) return 0;
         }
         return Write(db => {
             var config = FlowConfig(db);

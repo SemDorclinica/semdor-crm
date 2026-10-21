@@ -70,11 +70,11 @@ test('unauthorized current session stops presence before exposing the login scre
  assert.equal(cleared[0],'presence');assert.equal(c.session.agentId,null);assert.equal(elements.get('workspace').hidden,true);assert.equal(elements.get('login').hidden,false);assert.equal(c.drafts.size,0);
 });
 test('leaving the page guards recordings, pending uploads and drafts without stale recorder references',()=>{
- for(const kind of ['idle','recording','upload','busy','draft','hours']){
+ for(const kind of ['idle','recording','upload','busy','draft','settings']){
   let handler;const c={window:{addEventListener:(name,fn)=>handler=fn},remember(){},drafts:new Map(),pending:new Map(),richDrafts:new Map(),
    busy:kind==='busy',recordingController:{active:kind==='recording'},mediaUploadPending:kind==='upload'?{}:null,attachmentPickerContext:null,
-   qualityDirty:false,flowDirty:false,hoursDirty:kind==='hours',aiConfigDirty:false};if(kind==='draft')c.richDrafts.set('one',{attachment:'synthetic'});
-  vm.createContext(c);vm.runInContext(portion("window.addEventListener('beforeunload'",'\nfunction renderRules('),c);
+   qualityDirty:false,flowDirty:false,receptionSettings:{isDirty:()=>kind==='settings'},aiConfigDirty:false};if(kind==='draft')c.richDrafts.set('one',{attachment:'synthetic'});
+  vm.createContext(c);vm.runInContext(portion("window.addEventListener('beforeunload'","\non('replyText'"),c);
   let prevented=false;handler({preventDefault(){prevented=true;}});assert.equal(prevented,kind!=='idle');
  }
 });

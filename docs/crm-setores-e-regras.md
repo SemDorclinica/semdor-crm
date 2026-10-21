@@ -1,4 +1,4 @@
-# Menu dos setores, regras de assumir e de transferir (out/2026)
+# Atendimento por setores: menu, regras e configuração (out/2026)
 
 Pedido da direção para a entrada em produção. A primeira mensagem do paciente recebe a mesma
 mensagem do CRM antigo. A Clínica SemDor foi dividida em duas, para cada setor ter a sua equipe:
@@ -10,9 +10,31 @@ mensagem do CRM antigo. A Clínica SemDor foi dividida em duas, para cada setor 
 | 3 | Clínica Mater Yang | Infertilidade e suplementação para gestação | — | Clínica Mater Yang |
 | 4 | Outras especialidades | Geriatria, ginecologia, psiquiatria e endocrinologia | — | Outras especialidades |
 
-Para aplicar: **Configurações → Atendimento → "Menu dos 4 setores SemDor"**. Depois, escolha em cada opção
-quem responde por ela (responsável e cobertura), marque **Menu ativo** e salve. Quem já respondia por
-uma especialidade continua respondendo: o preset casa a opção pelo texto ou pelo código da especialidade.
+## A tela: Configurações → Atendimento (uma página, um botão Salvar)
+
+A cliente pediu configuração **enxuta e simples**. Tudo o que decide o atendimento cabe numa página só:
+
+1. **Mensagem de boas-vindas**: liga/desliga o menu e edita o texto. "Ver como o paciente recebe" mostra a prévia.
+2. **Setores e responsáveis**: nome no WhatsApp (até 24 letras, para caber na lista), descrição,
+   **responsável** e **cobertura** (toque nos nomes). Há um aviso quando o setor não tem responsável ou
+   não tem cobertura. **"Usar os 4 setores da SemDor"** preenche a tabela acima e mantém quem já
+   respondia pelo mesmo nome ou pela mesma especialidade. Nada vale até clicar em **Salvar**.
+3. **Regras**: três escolhas, sem texto para editar (ver abaixo).
+
+As secretárias também veem a página, só para leitura: mostra como as conversas chegam até elas.
+
+As outras abas ficaram assim:
+- **Lembretes**: confirmação do dia e mensagem ao marcar, sem mudança de regra.
+- **Equipe**: o cartão de cada pessoa mostra os setores dela (responsável em azul, cobertura marcada).
+- **Respostas salvas**, **Modelos WhatsApp** e **Recall**: sem mudança.
+- **Canais e tarifas**: as tarifas entraram aqui, e os cartões "Instagram/Messenger planejados" saíram.
+
+**Saíram inteiros**:
+- O **expediente da recepção**: horário, datas fechadas, mensagem fora do horário, a medição "dentro do
+  expediente" dos relatórios, a rota `/api/reception/hours` e os testes dele. A distribuição não olha
+  mais horário.
+- O editor antigo de menu com submenus (`flow-editor.js`) e o "renomear especialidade".
+- As regras por palavra-chave, que já estavam escondidas.
 
 ## Como o sistema reconhece o setor
 
@@ -34,15 +56,26 @@ uma especialidade continua respondendo: o preset casa a opção pelo texto ou pe
 | Responsável do setor conectada, disponível, sem folga e abaixo do limite | Ela recebe na hora |
 | Responsável fora, cobertura disponível | A cobertura com menos conversas abertas |
 | Ninguém do setor disponível | A conversa espera no setor. O CRM entrega sozinho quando alguém do setor entrar |
-| **Primeiros 10 min de espera** | Só a equipe do setor e a gestão (admin/supervisor) podem clicar em **Assumir** |
-| **Depois de 10 min** | Qualquer atendente pode assumir; o paciente não fica sem resposta |
-| Fora do expediente | Ninguém recebe automaticamente; quem estiver trabalhando pode assumir |
-| Setor sem responsável cadastrado | Qualquer atendente assume a qualquer momento |
+| **Durante o tempo do setor** (padrão 10 min; regra 1) | Só a equipe do setor e a gestão (admin/supervisor) podem clicar em **Assumir** |
+| **Depois desse tempo** | Qualquer atendente pode assumir; o paciente não fica sem resposta |
+| Setor sem responsável cadastrado, ou regra em "Sem prioridade" | Qualquer atendente assume a qualquer momento |
+
+### As três regras da tela
+
+| Regra | Opções | Padrão | O que faz |
+| --- | --- | --- | --- |
+| Tempo só da equipe do setor para assumir | Sem prioridade, 5, 10, 15, 30 min, 1 h | 10 min | A tabela acima |
+| Paciente que volta depois de concluído | Desligado, até 1, 3, 7, 15 ou 30 dias | 7 dias | O paciente não recebe o menu de novo. Vai ao mesmo setor e a quem o atendeu, se ela estiver disponível. Se não estiver, vai para a equipe do setor. Ele recebe *"Que bom falar com você de novo! Seu atendimento continua com a equipe de **setor**."* |
+| Quem pede atendente ou não escolhe vai para | Qualquer atendente ou um setor | Qualquer atendente | Quem escreve "atendente"/HUMANO, ou não consegue escolher no menu, vai para esse setor, pela mesma regra de responsável e cobertura |
+
+Os textos ao paciente são fixos, de propósito: a configuração tem escolhas, não redação. As regras
+ficam em `reception-rules/main` (`ReceptionRules`) e são salvas por `POST /api/reception/rules`. O menu é
+salvo por `POST /api/reception/menu`, que não mexe nos lembretes.
 
 A atendente fora do setor que tenta assumir cedo vê o motivo e o horário em que a conversa fica livre:
 *"Este paciente escolheu Clínica Mater Yang e aguarda Duda. Se ninguém do setor assumir, a conversa fica
 livre para você às 10:42."* A regra está em `Store.RequireSectorTurn` e vale para os dois caminhos de
-assumir (`claim` e `/human`). O prazo é `Store.SectorPriority`.
+assumir (`claim` e `/human`). O prazo vem da regra 1.
 
 ## Regras de transferência
 
@@ -80,9 +113,11 @@ que já está aprovado. A `semdor_saudacao` saiu da lista.
 - 🛠️ **DX**:
   - Uma peça nova, `ReceptionSectors.cs`, com o reconhecimento, a regra de assumir e o encaminhamento ao setor.
   - O menu, a transferência e a redistribuição usam o mesmo `RouteToSector`.
-  - O campo `Group` foi adicionado no fim de `MenuOption`, com valor padrão. O campo `Sector` foi adicionado no fim de `TransferRequest`.
-  - A lista de setores vai no `GET /api/clinic` (`sectors`).
-  - Testes: `SectorRulesTests` (C#) e dois casos novos em `reception-handoffs.test.cjs`.
+  - O campo `Group` foi adicionado no fim de `MenuOption`, com valor padrão. O campo `Sector` foi adicionado no fim de `TransferRequest`. `Conversation.ReturnAgentId` guarda quem atendeu o ciclo anterior.
+  - A lista de setores e as regras vão no `GET /api/clinic` (`sectors`, `rules`).
+  - A tela é um módulo só, `reception-settings.js` + `.css`, com funções puras testadas (`reception-settings.test.cjs`).
+  - O expediente saiu: há menos código e menos testes para manter.
+  - Testes: `SectorRulesTests` (C#), `reception-settings.test.cjs` e casos em `reception-handoffs` e `reception-operations`.
 - 🤝 **CX**:
   - Atendimento mais rápido e com a pessoa certa.
   - O tempo de prioridade do setor evita que um paciente espere porque a responsável saiu.
@@ -93,7 +128,10 @@ que já está aprovado. A `semdor_saudacao` saiu da lista.
 
 - **Pular o menu quando a primeira mensagem já diz o setor.** A direção pediu a mensagem na primeira
   mensagem. O reconhecimento vale para a resposta ao menu.
-- **Tempo de prioridade configurável na tela.** São 10 min fixos (`SectorPriority`) até a operação
-  mostrar que precisa de outro valor.
+- **Editar os textos ao paciente na tela** ("encaminhado", "de novo"). Pelo pedido de simplicidade,
+  eles são fixos no código.
+- **Apagar do servidor o calendário de expediente dos relatórios** (`ReceptionCalendar`). Ele está
+  desligado: o documento antigo é ignorado e a tela não oferece mais a medição. O código ficou para não
+  mexer no histórico já gravado.
 - **Avisar o paciente quando a equipe transfere.** Pela regra 3 do CLAUDE.md, a secretária escreve
   quando quiser.

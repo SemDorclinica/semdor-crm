@@ -28,6 +28,8 @@ public sealed class Conversation
     public string Channel => SmsChannel.Is(this) ? "sms" : "whatsapp";
     public string Name { get; set; } = "";
     public string Queue { get; set; } = "Recepção";
+    /// <summary>Quem atendeu no ciclo anterior (gravado ao reabrir), para a regra de retorno.</summary>
+    public string? ReturnAgentId { get; set; }
     public string? AgentId { get; set; }
     public bool Closed { get; set; }
     public int Version { get; set; }
