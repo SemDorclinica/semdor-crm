@@ -89,7 +89,11 @@ e pela versão dos arquivos no `index.html` (`?v=`). Para voltar atrás, rode `s
 `releaseId` anterior. **Teste sempre pela URL pública**: direto na 8080, sem os cabeçalhos do
 Caddy, a resposta é 400.
 
-Em produção hoje (20/10, à noite): `29d498b144b6-5f0683e2f0fe` — só modelos aprovados pela Meta, escrever reabre a conversa (sem "Reabrir") e 6 modelos de utilidade enviados à Meta; backup em `/var/backups/semdor-crm/selecao-20261021-29d498b`. Antes dela: `b0f77a5eda9c-9086869ecf2b` — a main com o menu dos 4 setores, as regras de
+Em produção hoje (21/10, 09:22): `c63eb39d4d88-e37ac255cb52` — o número é conferido antes do WhatsApp (fixo e número já recusado pela Meta não recebem o modelo), o envio à Meta repete sozinho quando não saiu por DNS/conexão, os avisos não falam mais em Infobip e o pedido de cancelamento tem resposta própria (PR #23); backup em `/var/backups/semdor-crm/selecao-20261021-c63eb39-b`. **O pacote foi montado no PC** (o GitHub Actions estava bloqueado por pagamento), pelos comandos acima, a partir do commit `c63eb39`. ⚠️ O `/health/ready` responde **JSON** (`{"status":"ready"}`), não o texto `ready`: roteiro que compara o texto puro dá a versão por quebrada e volta atrás sem motivo (aconteceu nesta publicação, por ~20 s).
+
+**DNS da VPS 2 (21/10):** os DNS da Locaweb (`186.202.26.26`/`27.27`) falharam das 07:30 às 07:34 e três respostas automáticas ficaram sem confirmação. Entrou DNS reserva em `/etc/systemd/resolved.conf.d/semdor-dns-reserva.conf` (`DNS=1.1.1.1 8.8.8.8`). A Locaweb bloqueia UDP/53 para fora; o resolved cai para TCP sozinho. Para desfazer: apagar o arquivo e `systemctl restart systemd-resolved`.
+
+Antes dela (20/10, à noite): `29d498b144b6-5f0683e2f0fe` — só modelos aprovados pela Meta, escrever reabre a conversa (sem "Reabrir") e 6 modelos de utilidade enviados à Meta; backup em `/var/backups/semdor-crm/selecao-20261021-29d498b`. Antes dela: `b0f77a5eda9c-9086869ecf2b` — a main com o menu dos 4 setores, as regras de
 assumir/transferir/retorno e as Configurações enxutas, sem o expediente (`docs/crm-setores-e-regras.md`). Backup da
 seleção em `/var/backups/semdor-crm/selecao-20261021-b0f77a5`. A anterior era `3f28f2de9104-c5eccbf2902e`
 (antes: `ff30097fe944-dad333b5b096`, com o redesenho da central). **Menu de boas-vindas ligado**: Rayssa responde pela Clínica SemDor (dor/BSV); Flávia pela acupuntura,
