@@ -103,6 +103,27 @@ public sealed class MediaHttpTests : IDisposable {
         converter.Release.TrySetResult(); using var response = await responseTask;
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode); Assert.DoesNotContain("audio/ogg", await response.Content.ReadAsStringAsync());
     }
+    [Fact] public async Task UnassignedConversationAcceptsTheFileAndSendingTakesIt() {
+        // Uma conversa nova, sem responsável: é o caso da recepção (o clipe aceso, ninguém assumiu).
+        store.Receive([new("synthetic-second", "5511000000001", "5511999990002", "Outro paciente", "Mando o exame?", "TEXT", DateTimeOffset.UtcNow)]);
+        var nova = store.List().Single(x => x.Contact == "5511999990002"); Assert.Null(nova.AgentId);
+        using var client = await Client("ana"); using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent("%PDF-1.4 synthetic"u8.ToArray()), "file", "Laudo.pdf");
+        using var response = await client.PostAsync($"/api/conversations/{nova.Id}/attachments", form);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var a = await response.Content.ReadFromJsonAsync<Attachment>();
+        var latest = store.Get(nova.Id); var reply = new Reply(latest.Version, Guid.NewGuid().ToString(), "", a!.Id);
+        var prepared = await factory.Services.GetRequiredService<RichMessaging>().Prepare(latest, "ana", reply, media);
+        store.Reserve(nova.Id, "ana", reply, prepared);
+        Assert.Equal("ana", store.Get(nova.Id).AgentId);
+    }
+    [Fact] public async Task ConversationOfAnotherAgentStillRefusesTheFile() {
+        var p = workspace.Team().Single(x => x.Id == "bia"); p.Queues = ["Recepção"]; workspace.SaveTeam(p, "admin");
+        using var client = await Client("bia"); using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent("%PDF-1.4 synthetic"u8.ToArray()), "file", "Laudo.pdf");
+        var status = (await client.PostAsync($"/api/conversations/{conversation.Id}/attachments", form)).StatusCode;
+        Assert.True(status is HttpStatusCode.Conflict or HttpStatusCode.Forbidden, status.ToString());
+    }
     [Fact] public async Task UploadRequiresCsrfAndRejectsAmbiguousRecordingFlag() {
         using var client = await Client("ana");
         using var invalid = new MultipartFormDataContent(); invalid.Add(new ByteArrayContent("%PDF-1.4"u8.ToArray()), "file", "ficticio.pdf");

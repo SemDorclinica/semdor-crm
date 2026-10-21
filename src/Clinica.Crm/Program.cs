@@ -223,7 +223,10 @@ api.MapGet("/templates/{sender}", (string sender, RichMessaging rich) => rich.Te
 api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx, Store store, MediaStore media) =>
 {
     var c = store.Get(id); var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-    if (c.Closed || c.AgentId != actor) throw new CrmException(403, "Assuma esta conversa antes de anexar um arquivo.");
+    // A mesma regra do texto (Store.TakeForSending): conversa sem responsável ou encerrada
+    // pode receber o anexo, e quem ENVIA assume. Antes o clipe ficava aceso e o servidor
+    // recusava até alguém clicar em "Assumir" — para a recepção, "o anexo não funciona".
+    if (!c.Closed && c.AgentId is { } dono && dono != actor) throw new CrmException(409, "Esta conversa está com outra pessoa. Peça a transferência para anexar.");
     if (!media.Available) throw new CrmException(409, "Entrega de anexos ainda não configurada.");
     if (!ctx.Request.HasFormContentType) throw new CrmException(400, "Selecione um arquivo.");
     var form = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
@@ -234,7 +237,7 @@ api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx
     var saved = await media.Save(id, actor, file.FileName, stream, ctx.RequestAborted, recording == "true");
     if (saved.Mime is "image/webp" or "image/gif") throw new CrmException(400, "O WhatsApp só envia imagens JPG ou PNG. Salve a imagem num desses formatos e anexe de novo.");
     var latest = ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, id);
-    if (latest.Closed || latest.AgentId != actor) throw new CrmException(409, "O atendimento mudou durante o upload. Assuma a conversa antes de anexar outro arquivo.");
+    if (!latest.Closed && latest.AgentId is { } novoDono && novoDono != actor) throw new CrmException(409, "O atendimento mudou durante o upload: a conversa passou para outra pessoa.");
     return saved;
 });
 api.MapGet("/attachments/{id}", (string id, bool? download, HttpContext ctx, Store store, MediaStore media) =>
