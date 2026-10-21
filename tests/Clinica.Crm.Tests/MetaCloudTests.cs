@@ -189,4 +189,59 @@ public class MetaCloudTests
         Assert.Contains("Algo novo", MetaWebhooks.MotivoDaFalha(S("{\"errors\":[{\"code\":999999,\"title\":\"Algo novo\"}]}")));
         Assert.Equal("O WhatsApp informou falha na entrega.", MetaWebhooks.MotivoDaFalha(S("{\"status\":\"failed\"}")));
     }
+    // 21/10/2026: o DNS da Locaweb falhou por 4 min e três respostas ao paciente se perderam.
+    // Falha ANTES de a requisição sair (DNS, conexão) é repetida sozinha — a Meta nunca a recebeu.
+    sealed class Roteiro(params Func<HttpResponseMessage>[] passos) : HttpMessageHandler
+    {
+        public int Chamadas;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, CancellationToken ct) => Task.FromResult(passos[Math.Min(Chamadas++, passos.Length - 1)]());
+    }
+    static HttpResponseMessage SemDns() => throw new HttpRequestException(HttpRequestError.NameResolutionError, "No such host is known.");
+    static HttpResponseMessage Aceito() => new(System.Net.HttpStatusCode.OK) { Content = new StringContent("{\"messages\":[{\"id\":\"wamid.1\"}]}") };
+    static HttpResponseMessage Erro500() => new(System.Net.HttpStatusCode.InternalServerError);
+    static MetaCloudSender Remetente(Roteiro h)
+    {
+        MetaCloudSender.EsperasEntreTentativas = [TimeSpan.Zero, TimeSpan.Zero];
+        var s = new Settings { Production = true, SendEnabled = true, Inboxes = [new("5522999990000", "WhatsApp")], Meta = Opcoes };
+        return new MetaCloudSender(s, new HttpClient(h));
+    }
+    static readonly Conversation Paciente = new() { Sender = "5522999990000", Contact = "5522988887777" };
+
+    [Fact]
+    public async Task Falha_de_DNS_passageira_e_repetida_e_a_mensagem_sai()
+    {
+        var h = new Roteiro(SemDns, SemDns, Aceito);
+        var r = await Remetente(h).Send(Paciente, new Message { Text = "Oi", Type = "TEXT" }, default);
+        Assert.Equal("accepted", r.Status);
+        Assert.Equal(3, h.Chamadas);
+    }
+
+    [Fact]
+    public async Task DNS_fora_do_ar_diz_que_a_mensagem_nao_saiu_em_vez_de_nao_confirmada()
+    {
+        var h = new Roteiro(SemDns);
+        var r = await Remetente(h).Send(Paciente, new Message { Text = "Oi", Type = "TEXT" }, default);
+        Assert.Equal("failed", r.Status);
+        Assert.Contains("não saiu", r.Error);
+        Assert.Equal(3, h.Chamadas);
+    }
+
+    [Fact]
+    public async Task Resposta_inconclusiva_da_Meta_nao_e_repetida_para_nao_duplicar()
+    {
+        var h = new Roteiro(Erro500, Aceito);
+        var r = await Remetente(h).Send(Paciente, new Message { Text = "Oi", Type = "TEXT" }, default);
+        Assert.Equal("uncertain", r.Status);
+        Assert.Equal(1, h.Chamadas);
+        Assert.DoesNotContain("Infobip", r.Error);
+    }
+
+    [Fact]
+    public void So_falha_antes_de_conectar_conta_como_nao_saiu()
+    {
+        Assert.True(MetaCloudSender.NaoSaiu(new HttpRequestException(HttpRequestError.NameResolutionError)));
+        Assert.True(MetaCloudSender.NaoSaiu(new HttpRequestException(HttpRequestError.ConnectionError, null, new System.Net.Sockets.SocketException())));
+        Assert.False(MetaCloudSender.NaoSaiu(new HttpRequestException(HttpRequestError.ResponseEnded)));
+        Assert.False(MetaCloudSender.NaoSaiu(new HttpRequestException(HttpRequestError.ConnectionError)));
+    }
 }

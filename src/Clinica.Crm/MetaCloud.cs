@@ -216,6 +216,31 @@ public sealed class MetaCloudSender(Settings settings, HttpClient client) : IMes
     {
         if (settings.Demo) return new("simulated");
         if (settings.SendRestriction(c.Contact, c.Sender) is { } restriction) return new("failed", restriction);
+        // Quando a falha é ANTES de a requisição sair (DNS, conexão recusada), a Meta nunca a
+        // recebeu: repetir não duplica nada. Em 21/10/2026 o DNS da Locaweb falhou por 4 min e
+        // três respostas ao paciente se perderam assim.
+        for (var tentativa = 0; ; tentativa++)
+        {
+            var (resultado, naoSaiu) = await Tentar(c, m, ct);
+            if (!naoSaiu || tentativa >= EsperasEntreTentativas.Length) return resultado;
+            try { await Task.Delay(EsperasEntreTentativas[tentativa], ct); }
+            catch (OperationCanceledException) { return resultado; }
+        }
+    }
+
+    /// <summary>Pausas entre as tentativas que não saíram. Os testes as zeram.</summary>
+    public static TimeSpan[] EsperasEntreTentativas { get; set; } = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)];
+
+    /// <summary>
+    /// A requisição comprovadamente não saiu desta máquina: o nome não resolveu ou a conexão
+    /// não abriu. Falha DEPOIS de conectar fica de fora — a Meta pode ter recebido.
+    /// </summary>
+    public static bool NaoSaiu(HttpRequestException ex) =>
+        ex.HttpRequestError == HttpRequestError.NameResolutionError
+        || ex.HttpRequestError == HttpRequestError.ConnectionError && ex.InnerException is System.Net.Sockets.SocketException;
+
+    async Task<(SendResult Resultado, bool NaoSaiu)> Tentar(Conversation c, Message m, CancellationToken ct)
+    {
         var o = settings.Meta;
         using var request = new HttpRequestMessage(HttpMethod.Post, o.GraphBase + o.PhoneNumberId + "/messages");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", o.Token);
@@ -224,16 +249,25 @@ public sealed class MetaCloudSender(Settings settings, HttpClient client) : IMes
         {
             using var response = await client.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
-                return (int)response.StatusCode >= 500 || response.StatusCode == System.Net.HttpStatusCode.RequestTimeout
-                    ? new("uncertain", "Resposta inconclusiva da Meta. Confira antes de reenviar.")
-                    : new("failed", $"A Meta recusou o envio (HTTP {(int)response.StatusCode}){await Motivo(response, ct)}.");
+                return ((int)response.StatusCode >= 500 || response.StatusCode == System.Net.HttpStatusCode.RequestTimeout
+                    ? new SendResult("uncertain", "Resposta inconclusiva da Meta. " + SemConfirmacao)
+                    : new SendResult("failed", $"A Meta recusou o envio (HTTP {(int)response.StatusCode}){await Motivo(response, ct)}."), false);
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             // Aceito pela Meta não é entregue: a entrega chega pelo webhook de status.
-            return body.RootElement.TryGetProperty("messages", out var ms) && ms.GetArrayLength() > 0
-                ? new("accepted") : new("uncertain", "A Meta não devolveu o identificador da mensagem. Confira antes de reenviar.");
+            return (body.RootElement.TryGetProperty("messages", out var ms) && ms.GetArrayLength() > 0
+                ? new SendResult("accepted") : new SendResult("uncertain", "A Meta não devolveu o identificador da mensagem. " + SemConfirmacao), false);
         }
+        catch (HttpRequestException ex) when (NaoSaiu(ex))
+        { return (new("failed", "A mensagem não saiu: a internet do servidor não alcançou a Meta (rede ou DNS). Pode reenviar."), true); }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException)
-        { return new("uncertain", "Não foi possível confirmar o envio. Confira no WhatsApp Manager antes de tentar novamente."); }
+        { return (new("uncertain", "A Meta não confirmou o envio a tempo. " + SemConfirmacao), false); }
+    }
+
+    /// <summary>
+    /// O que fazer quando não se sabe se a Meta recebeu. Se ela recebeu, o webhook de status
+    /// troca para "Entregue" sozinho; reenviar antes disso pode mandar a mensagem duas vezes.
+    /// </summary>
+    public const string SemConfirmacao = "Se em alguns minutos não aparecer como entregue, reenvie.";
     }
 
     /// <summary>A frase da Meta (ex.: "Re-engagement message" fora da janela de 24 h) ajuda quem atende a saber o que fazer.</summary>
