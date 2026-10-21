@@ -158,9 +158,24 @@ public sealed partial class Store {
         foreach (var c in all.Where(c => !c.Closed && c.AgentId == actor && WorkflowReadable(profiles, actor, c))) {
             if (c.ResumeAt is {} due && due <= now) items.Add(new(c.Id, c.Name, "reminder", due));
             else if (c.FollowupState == "needs-reply" && WaitingSince(c) is {} waiting) items.Add(new(c.Id, c.Name, "reply", waiting));
-            if (c.Messages.Any(m => m.Direction == "out" && m.Status is "failed" or "uncertain")) items.Add(new(c.Id, c.Name, "delivery", c.UpdatedAt));
+            if (FalhaDeEnvioPendente(c)) items.Add(new(c.Id, c.Name, "delivery", c.UpdatedAt));
         }
         return new(requests, items.OrderBy(i => i.At).ToArray());
+    }
+
+    /// <summary>
+    /// A conversa ainda tem uma falha de envio a resolver (out/2026). Vale a falha (ou o envio
+    /// não confirmado) MAIS RECENTE, e só enquanto nada depois dela provar que o canal voltou:
+    /// uma mensagem nossa entregue ou lida, ou o paciente escrevendo. Antes, qualquer falha
+    /// antiga mantinha a conversa vermelha para sempre — e aviso que nunca apaga ensina a
+    /// ignorá-lo. A mensagem que falhou continua marcada dentro da conversa.
+    /// </summary>
+    public static bool FalhaDeEnvioPendente(Conversation c)
+    {
+        var falha = c.Messages.Where(m => m.Direction == "out" && m.Status is "failed" or "uncertain")
+            .Select(m => (DateTimeOffset?)m.At).Max();
+        return falha is { } quando && !c.Messages.Any(m => m.At > quando
+            && (m.Direction == "in" || m.Direction == "out" && m.Status is "delivered" or "seen" or "simulated"));
     }
 }
 

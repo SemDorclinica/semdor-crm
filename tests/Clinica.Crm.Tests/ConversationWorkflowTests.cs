@@ -139,5 +139,19 @@ public sealed class ConversationWorkflowTests : IDisposable {
         store.TouchConversationView("bia",b,new(tb,c.Id));var p=workspace.Team().Single(t=>t.Id=="bia");p.Queues=["Financeiro"];workspace.SaveTeam(p,"ana");
         Assert.Empty(store.TouchConversationView("ana",a,new(ta,c.Id)));Error(403,()=>store.TouchConversationView("bia",b,new(tb,c.Id)));
     }
+    // Out/2026: a falha antiga não mantém a conversa vermelha para sempre. Vale a falha mais
+    // recente, até uma mensagem entregue/lida ou o paciente escrever.
+    static Message Saida(string status, int minutos) => new() { Direction = "out", Status = status, At = DateTimeOffset.UtcNow.AddMinutes(minutos) };
+    static Message Entrada(int minutos) => new() { Direction = "in", Status = "received", At = DateTimeOffset.UtcNow.AddMinutes(minutos) };
+    [Fact] public void Falha_antiga_com_entrega_depois_nao_acende_o_aviso() =>
+        Assert.False(Store.FalhaDeEnvioPendente(new Conversation { Messages = [Saida("failed", -60), Saida("delivered", -5)] }));
+    [Fact] public void Falha_antiga_com_resposta_do_paciente_depois_nao_acende_o_aviso() =>
+        Assert.False(Store.FalhaDeEnvioPendente(new Conversation { Messages = [Saida("uncertain", -60), Entrada(-10)] }));
+    [Fact] public void Falha_que_e_a_ultima_noticia_acende_o_aviso() =>
+        Assert.True(Store.FalhaDeEnvioPendente(new Conversation { Messages = [Saida("delivered", -60), Saida("failed", -5)] }));
+    [Fact] public void Envio_aceito_mas_ainda_nao_entregue_nao_prova_que_o_canal_voltou() =>
+        Assert.True(Store.FalhaDeEnvioPendente(new Conversation { Messages = [Saida("failed", -60), Saida("accepted", -5)] }));
+    [Fact] public void Sem_falha_nao_ha_aviso() =>
+        Assert.False(Store.FalhaDeEnvioPendente(new Conversation { Messages = [Saida("seen", -5), Entrada(-1)] }));
     public void Dispose(){Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();Directory.Delete(dir,true);}
 }
