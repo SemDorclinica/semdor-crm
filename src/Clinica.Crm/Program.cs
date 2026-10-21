@@ -58,7 +58,9 @@ builder.Services.AddHttpClient("media", c => c.Timeout = TimeSpan.FromSeconds(30
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<InfobipSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddHttpClient<MetaCloudSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
+// Menor que o prazo do envio da recepção (20 s): assim quem responde é o próprio envio, com a
+// frase certa, e não o prazo cortando a resposta no meio (21/10/2026).
+builder.Services.AddHttpClient<MetaCloudSender>(c => c.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient<SmsSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });

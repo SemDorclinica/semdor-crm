@@ -85,7 +85,8 @@ public sealed class ReceptionFlowWorker : BackgroundService {
         catch (Exception) {
             // A provider may have received the message. Never repeat this submission automatically.
             store.MarkInterruptedReceptionSend(job);
-            store.FinishJob(job.Id, "uncertain", "Resultado não confirmado. Confira a Infobip antes de reenviar.");
+            logger.LogWarning("Envio da recepção sem resposta do provedor dentro do prazo; dados omitidos.");
+            store.FinishJob(job.Id, "uncertain", "Envio não confirmado a tempo. " + MetaCloudSender.SemConfirmacao);
             store.ReceptionDeliveryFailed(job);
         }
     }
@@ -94,7 +95,7 @@ public sealed partial class Store {
     public void MarkInterruptedReceptionSend(ClinicFlowJob job) {
         var c = Get(job.ConversationId);
         if (c.Messages.Any(m => m.Id == job.MessageId && m.Direction == "out" && m.Status == "sending"))
-            Complete(job.ConversationId, job.MessageId, new("uncertain", "Envio interrompido; confira a Infobip antes de reenviar."));
+            Complete(job.ConversationId, job.MessageId, new("uncertain", "Envio não confirmado a tempo. " + MetaCloudSender.SemConfirmacao));
     }
     private bool FlowMessageInFlight(SqliteConnection db, string conversationId, string exceptId) {
         using var cmd = db.CreateCommand();
