@@ -89,11 +89,11 @@ e pela versão dos arquivos no `index.html` (`?v=`). Para voltar atrás, rode `s
 `releaseId` anterior. **Teste sempre pela URL pública**: direto na 8080, sem os cabeçalhos do
 Caddy, a resposta é 400.
 
-Em produção hoje (20/10, 21:14 de Brasília): `b0f77a5eda9c-9086869ecf2b` — a main com o menu dos 4 setores, as regras de
+Em produção hoje (20/10, à noite): `29d498b144b6-5f0683e2f0fe` — só modelos aprovados pela Meta, escrever reabre a conversa (sem "Reabrir") e 6 modelos de utilidade enviados à Meta; backup em `/var/backups/semdor-crm/selecao-20261021-29d498b`. Antes dela: `b0f77a5eda9c-9086869ecf2b` — a main com o menu dos 4 setores, as regras de
 assumir/transferir/retorno e as Configurações enxutas, sem o expediente (`docs/crm-setores-e-regras.md`). Backup da
 seleção em `/var/backups/semdor-crm/selecao-20261021-b0f77a5`. A anterior era `3f28f2de9104-c5eccbf2902e`
-(antes: `ff30097fe944-dad333b5b096`, com o redesenho da central). **O menu de boas-vindas segue desligado** até a direção
-escolher os responsáveis em Configurações → Atendimento. O número é novo: só o CRM responde nele.
+(antes: `ff30097fe944-dad333b5b096`, com o redesenho da central). **Menu de boas-vindas ligado**: Rayssa responde pela Clínica SemDor (dor/BSV); Flávia pela acupuntura,
+Mater Yang e Outras especialidades; uma cobre a outra. O número é novo: só o CRM responde nele.
 Os cinco modelos da Meta estão **aprovados** (o `semdor_iniciar_atendimento`, de utilidade, está em análise desde 20/10); o pedido de confirmação das 06:00 liga em
 Configurações → Automação → Agenda e lembretes, com o modelo `semdor_lembrete_sessao`.
 
