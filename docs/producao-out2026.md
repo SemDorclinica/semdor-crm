@@ -89,10 +89,12 @@ e pela versão dos arquivos no `index.html` (`?v=`). Para voltar atrás, rode `s
 `releaseId` anterior. **Teste sempre pela URL pública**: direto na 8080, sem os cabeçalhos do
 Caddy, a resposta é 400.
 
-Em produção hoje (20/10, 17:20): `ff30097fe944-dad333b5b096` — a main com o redesenho da central
-(`docs/crm-redesenho-out2026.md`), o sino com visto/lido e a correção que destrava o pedido de
-confirmação pelo WhatsApp (#12). A anterior era `169878489893-9797b47bcc38` (18/10: `cc2829d7f33e-37badd7b95a3`).
-Os cinco modelos da Meta estão **aprovados**; o pedido de confirmação das 06:00 liga em
+Em produção hoje (20/10, 21:14 de Brasília): `b0f77a5eda9c-9086869ecf2b` — a main com o menu dos 4 setores, as regras de
+assumir/transferir/retorno e as Configurações enxutas, sem o expediente (`docs/crm-setores-e-regras.md`). Backup da
+seleção em `/var/backups/semdor-crm/selecao-20261021-b0f77a5`. A anterior era `3f28f2de9104-c5eccbf2902e`
+(antes: `ff30097fe944-dad333b5b096`, com o redesenho da central). **O menu de boas-vindas segue desligado** até a direção
+escolher os responsáveis em Configurações → Atendimento. O número é novo: só o CRM responde nele.
+Os cinco modelos da Meta estão **aprovados** (o `semdor_iniciar_atendimento`, de utilidade, está em análise desde 20/10); o pedido de confirmação das 06:00 liga em
 Configurações → Automação → Agenda e lembretes, com o modelo `semdor_lembrete_sessao`.
 
 Na VPS 2 o `sudo` sem senha do `clinica-admin` vem do `90-cloud-init-users`, criado pela
