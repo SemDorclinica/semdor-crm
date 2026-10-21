@@ -138,7 +138,7 @@ public sealed class CallbackTests : IDisposable
         Assert.False(access.CanReadCallback("bia", item)); Assert.True(access.CanReadCallback("ana", item));
         Assert.Equal(403, Assert.Throws<CrmException>(() => access.RequireCallback("bia", item.Id)).Status);
     }
-    [Theory] [InlineData("cancel-requested", "não poderá vir")] [InlineData("cancelled", "foi cancelado")]
+    [Theory] [InlineData("cancel-requested", "pedido de cancelamento")] [InlineData("cancelled", "foi cancelado")]
     public void PatientIsToldWhatTheClinicActuallyDid(string status, string expected)
     {
         var f = store.FlowConfig(); f.RemindersEnabled = true; f.ReminderHour = 0; f.TemplateName = "confirmacao_consulta"; store.SaveFlow(f, "ana", workspace);

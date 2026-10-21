@@ -281,7 +281,7 @@ public sealed partial class Store
         // itself (the reception calls to reschedule); the patient already got the reschedule ack.
         var ack=result.Status switch{"confirmed"=>"Sua intenção de comparecer foi registrada. Esperamos você no horário combinado.",
             "cancelled"=>"Seu agendamento foi cancelado. Para marcar outro horário, fale com nossa equipe.",
-            "cancel-requested"=>"Recebemos seu aviso de que não poderá vir. Nossa equipe vai falar com você para remarcar.",_=>null};
+            "cancel-requested"=>"Recebemos seu pedido de cancelamento. Nossa equipe vai confirmar o cancelamento com você em breve.",_=>null};
         if(ack is not null)EnqueueText(db,c,"ack",ack);Save(db,c);return true;
     });
     public Conversation SetSpecialty(string id,string actor,int version,string code,WorkspaceStore workspace) => Write(db=>
