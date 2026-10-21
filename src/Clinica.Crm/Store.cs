@@ -224,7 +224,7 @@ public sealed partial class Store
             if (old.AgentId != actor || old.Text != (input.Template is not null ? prepared?.Text : text) || old.AttachmentId != input.AttachmentId || old.ReplyToId != input.ReplyToId || JsonSerializer.Serialize(old.Template) != JsonSerializer.Serialize(input.Template)) throw new CrmException(409, "Identificador de envio já utilizado.");
             return (c, old, false);
         }
-        Check(c, input.Version); Owner(c, actor);
+        Check(c, input.Version); TakeForSending(db, c, actor);
         if(prepared?.TemplateCategory=="MARKETING" && FlowRead<RecallOptOut>(db,"recall-optout",c.Contact) is not null)
             throw new CrmException(409,"Este contato pediu para não receber marketing e convites de retorno. Mensagens de atendimento continuam disponíveis.");
         if (prepared?.Template is null && !sms && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24))
@@ -238,6 +238,22 @@ public sealed partial class Store
         MarkHumanTaken(db, c);
         c.Messages.Add(message); Save(db, c); return (c, message, true);
     });
+    /// <summary>Escrever é assumir (out/2026, pedido da direção): sem o botão "Reabrir". Conversa concluída
+    /// reabre com quem escreve; conversa sem responsável fica com quem escreve (com a regra do setor e o
+    /// limite de atendimentos). Conversa de outra pessoa continua pedindo transferência. Se o envio falhar
+    /// na validação, a transação desfaz tudo.</summary>
+    void TakeForSending(SqliteConnection db, Conversation c, string actor) {
+        if (!c.Closed && c.AgentId == actor) return;
+        if (!c.Closed && c.AgentId is not null)
+            throw new CrmException(409, "Esta conversa está com " + (settings.Agents.FirstOrDefault(a => a.Id == c.AgentId)?.Name ?? "outra pessoa") + ". Peça a transferência para escrever.");
+        if (!c.Closed) RequireSectorTurn(db, c, actor);
+        RequireCapacity(db, actor, c.Id);
+        var reopened = c.Closed;
+        if (reopened) { c.ReturnAgentId = c.AgentId; c.Closed = false; c.ClosedAt = null; }
+        c.AgentId = actor; MarkHumanTaken(db, c);
+        c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name,
+            reopened ? "Reabriu ao escrever para o paciente" : "Assumiu ao escrever para o paciente"));
+    }
     public void Complete(string id, string messageId, SendResult result) => Write(db =>
     {
         var c = Read(db, id); var m = c.Messages.Single(m => m.Id == messageId && m.Direction == "out");

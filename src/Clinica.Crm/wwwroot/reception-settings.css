@@ -52,3 +52,11 @@
   .rs-foot [data-rs-status] { display: none; }
   .rs-foot .primary { flex: 1; }
 }
+
+/* Configurações → Modelos WhatsApp: só os aprovados pela Meta, agrupados pelo uso. */
+.approved-templates { display: grid; gap: 18px; max-width: 980px; }
+.approved-group h3 { font-size: 13px; color: var(--ink-2); margin-bottom: 8px; text-transform: uppercase; letter-spacing: .06em; }
+.approved-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.approved-card { padding: 16px !important; display: grid; gap: 8px; align-content: start; }
+.approved-head { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; }
+.approved-text { white-space: pre-wrap; background: var(--surface-2); border-radius: var(--r-sm); padding: 10px 12px; font-size: 12.5px; line-height: 1.5; color: var(--ink); }

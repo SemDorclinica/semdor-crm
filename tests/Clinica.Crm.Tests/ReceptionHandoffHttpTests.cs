@@ -55,15 +55,15 @@ public sealed class ReceptionHandoffHttpTests : IDisposable {
         (await bia.PostAsJsonAsync("/api/logout", new { })).EnsureSuccessStatusCode();
         operations = await ana.GetFromJsonAsync<JsonElement>("/api/operations"); Assert.Equal(1, operations.GetProperty("handoffs").GetProperty("total").GetInt32());
     }
-    [Fact] public async Task ManagerReleasePreservesMessagesAndFormerOwnerMustClaimBeforeReplying() {
+    [Fact] public async Task ManagerReleasePreservesMessagesAndWritingTakesTheConversation() {
         var c = Owned(); using var ana = await Login("ana"); using var bia = await Login("bia");
         var path = $"/api/conversations/{c.Id}"; var response = await ana.PostAsJsonAsync(path + "/reassign", Move(c)); response.EnsureSuccessStatusCode();
         var updated = await response.Content.ReadFromJsonAsync<JsonElement>(); var version = updated.GetProperty("version").GetInt32();
         Assert.Equal(JsonValueKind.Null, updated.GetProperty("agentId").ValueKind); Assert.Equal("waiting-human", updated.GetProperty("attendanceMode").GetString());
         var saved = store.Get(c.Id); Assert.Equal(JsonSerializer.Serialize(c.Messages), JsonSerializer.Serialize(saved.Messages)); Assert.Equal("ana", Assert.Single(saved.Notes).AgentId);
-        Assert.Equal(HttpStatusCode.Conflict, (await bia.PostAsJsonAsync(path + "/reply", new Reply(version, Guid.NewGuid().ToString(), "Orientação administrativa fictícia."))).StatusCode);
-        (await bia.PostAsJsonAsync(path + "/claim", new Change(version, null, null))).EnsureSuccessStatusCode();
-        Assert.Equal("bia", store.Get(c.Id).AgentId); Assert.Empty(store.Get(c.Id).Messages.Where(m => m.Direction == "out"));
+        // Escrever é assumir: sem "Assumir" antes, a resposta fica com quem escreveu.
+        (await bia.PostAsJsonAsync(path + "/reply", new Reply(version, Guid.NewGuid().ToString(), "Orientação administrativa fictícia."))).EnsureSuccessStatusCode();
+        Assert.Equal("bia", store.Get(c.Id).AgentId); Assert.Single(store.Get(c.Id).Messages.Where(m => m.Direction == "out"));
     }
     [Fact] public async Task NewPatientMessageAndFullDestinationAreRejectedWithoutPartialNotes() {
         var c = Owned(); using var ana = await Login("ana"); var path = $"/api/conversations/{c.Id}/reassign";
