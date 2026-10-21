@@ -158,17 +158,6 @@ td, .recall-preview td { font-size: 13px; color: #54647b; }
 .conversation-context { padding: 8px 22px; font-size: 11px; color: #66758b; flex-wrap: wrap; gap: 7px; }
 .followup-indicator { border-radius: 12px; background: #f0f3f8; padding: 3px 8px; color: #61718a; font-size: 10px; }
 .followup-indicator.overdue { color: #995520; background: #fff0db; }
-.conversation-tools { position: relative; }
-.conversation-tools>summary { list-style: none; display: grid; place-items: center; width: 32px; height: 32px; font-size: 24px; line-height: 1; border-radius: 7px; cursor: pointer; color: #66758b; }
-.conversation-tools>summary::-webkit-details-marker { display: none; }
-.conversation-tools[open]>summary, .conversation-tools>summary:hover { background: #edf2ff; color: #3159c4; }
-.conversation-tools-panel { position: absolute; top: 41px; right: 0; width: 320px; padding: 16px; background: #fff; border: 1px solid #dfe5ef; border-radius: 10px; box-shadow: 0 12px 40px #23344d26; z-index: 35; }
-.conversation-tools-panel>strong { display: block; font-size: 13px; padding-bottom: 10px; }
-.conversation-tools-panel .conversation-followup-bar, .conversation-tools-panel .conversation-history-tools { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; border: 0; background: #fff; }
-.conversation-tools-panel label { width: 100%; display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
-.conversation-tools-panel select { width: 170px; font-size: 12px; }
-.conversation-tools-panel .conversation-history-tools>span { font-size: 10px; display: block; }
-.conversation-tools-panel #auditCurrent { margin-top: 8px; }
 .conversation-wait-status:empty { display: none; }
 .conversation-wait-status { padding: 8px 10px; border-radius: 6px; background: #fff7e8; margin-bottom: 8px; }
 .messages { padding: 24px 28px; background: #f3f5f9; }
