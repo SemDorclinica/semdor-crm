@@ -125,16 +125,7 @@ public sealed partial class Store
             if(reminder?.Appointment is not {} ap || ap.StartsAt<=DateTimeOffset.UtcNow || reminder.State is not ("accepted" or "delivered" or "seen" or "simulated" or "uncertain")) return false;
             if(c.AttendanceMode=="ai")HandoffAi(db,c,"Resposta a um lembrete segue o fluxo da agenda",false);
             if(decision.Groups[1].Value.Equals("REMARCAR",StringComparison.OrdinalIgnoreCase)) {
-                if(FlowJobs(db).Any(j=>j.Kind=="reschedule"&&j.Token==reminder.Token))return true;
-                var request=new ClinicFlowJob{Kind="reschedule",State="attention",Token=reminder.Token,ConversationId=c.Id,Appointment=ap,Description="Paciente pediu remarcação; horário original mantido até a equipe combinar o novo"};
-                FlowPut(db,"flowjob",request.Id,request);c.Menu=null;if(c.AgentId is null)c.Queue="Agendamento";
-                // The clinic agenda must show it too ("Não vem — remarcar"), not only this inbox.
-                if(!FlowJobs(db).Any(j=>j.Kind=="decision"&&j.Token==reminder.Token)){
-                    var asked=new ClinicFlowJob{Kind="decision",ConversationId=c.Id,Token=reminder.Token,Appointment=ap,
-                        Decision=new(Guid.NewGuid().ToString("N"),ap.Id,ap.Revision,c.Contact,"reschedule",input.Id),Description="Pedido de remarcação; registro na agenda da clínica pendente"};
-                    FlowPut(db,"flowjob",asked.Id,asked);}
-                c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente",request.Description));
-                EnqueueText(db,c,"ack","Recebemos seu pedido de remarcação. Nossa equipe vai combinar um novo horário com você. Seu horário atual permanece reservado até a alteração ser concluída.");return true;
+                PlanejarRemarcacao(db,c,reminder.Token,ap,input.Id,null);return true;
             }
             var action=decision.Groups[1].Value.ToUpperInvariant()=="CONFIRMAR"?"confirm":"cancel";
             // One decision per reminder. Opposite/later responses need human review.
@@ -143,10 +134,69 @@ public sealed partial class Store
             var job=new ClinicFlowJob{Kind="decision",ConversationId=c.Id,Token=reminder.Token,Appointment=ap,Decision=command,Description=action=="confirm"?"Confirmação recebida; atualização da agenda pendente":"Cancelamento solicitado; atualização da agenda pendente"};
             FlowPut(db,"flowjob",job.Id,job);c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente",job.Description));return true;
         }
+        if(ApplyFreeTextAfterReminder(db,c,input,text))return true;
         if(ApplyRecallResponse(db,c,input)){if(c.AttendanceMode=="ai")HandoffAi(db,c,"Resposta de recall requer continuidade pela recepção",false);return true;}
         if(ApplyAutomaticIncoming(db,c,input))return true;
         return ApplyReceptionMenu(db,c,input,newSession);
     }
+    /// <summary>
+    /// O paciente pediu para remarcar (o botão do lembrete, ou o texto livre que a IA leu — @SemDor fase 2):
+    /// o pedido entra na agenda da clínica como "Não vem — remarcar" e vira pedido no # Recepção. Uma vez
+    /// por lembrete. <paramref name="preferencia"/> é o que a IA leu ("sexta à tarde"); nulo no botão.
+    /// </summary>
+    static void PlanejarRemarcacao(SqliteConnection db,Conversation c,string token,ClinicAppointment ap,string messageId,string? preferencia)
+    {
+        if(FlowJobs(db).Any(j=>j.Kind=="reschedule"&&j.Token==token))return;
+        var temPreferencia=!string.IsNullOrWhiteSpace(preferencia);
+        var request=new ClinicFlowJob{Kind="reschedule",State="attention",Token=token,ConversationId=c.Id,Appointment=ap,
+            Description=temPreferencia?$"Paciente pediu remarcação (preferência: {preferencia}); horário original mantido até a equipe combinar o novo":"Paciente pediu remarcação; horário original mantido até a equipe combinar o novo"};
+        FlowPut(db,"flowjob",request.Id,request);c.Menu=null;if(c.AgentId is null)c.Queue="Agendamento";
+        // The clinic agenda must show it too ("Não vem — remarcar"), not only this inbox.
+        if(!FlowJobs(db).Any(j=>j.Kind=="decision"&&j.Token==token)){
+            var asked=new ClinicFlowJob{Kind="decision",ConversationId=c.Id,Token=token,Appointment=ap,
+                Decision=new(Guid.NewGuid().ToString("N"),ap.Id,ap.Revision,c.Contact,"reschedule",messageId,temPreferencia?preferencia:null),Description="Pedido de remarcação; registro na agenda da clínica pendente"};
+            FlowPut(db,"flowjob",asked.Id,asked);}
+        c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente",request.Description));
+        EnqueueText(db,c,"ack","Recebemos seu pedido de remarcação. Nossa equipe vai combinar um novo horário com você. Seu horário atual permanece reservado até a alteração ser concluída.");
+    }
+
+    /// <summary>
+    /// O texto livre que chega logo depois do lembrete (@SemDor fase 2): com a IA ligada, vira um job
+    /// que a IA lê fora da transação (sem HTTP aqui). Só quando o lembrete deste horário já saiu, a
+    /// sessão ainda não aconteceu e nada foi decidido para ele; o resto segue o fluxo de sempre.
+    /// </summary>
+    bool ApplyFreeTextAfterReminder(SqliteConnection db,Conversation c,Incoming input,string text)
+    {
+        if(!settings.SemDorAi||text.Length is 0 or > 1000||text.StartsWith("MENU:",StringComparison.Ordinal))return false;
+        var reminder=FlowJobs(db).Where(j=>j.Kind=="reminder"&&j.ConversationId==c.Id&&j.Appointment is {} a&&a.StartsAt>DateTimeOffset.UtcNow
+                &&j.State is "accepted" or "delivered" or "seen" or "simulated"&&DateTimeOffset.UtcNow-j.At<TimeSpan.FromHours(30))
+            .OrderByDescending(j=>j.At).FirstOrDefault();
+        if(reminder is null||FlowJobs(db).Any(j=>j.Token==reminder.Token&&j.Kind is "decision" or "reschedule" or "ai-intent"))return false;
+        var job=new ClinicFlowJob{Kind="ai-intent",ConversationId=c.Id,Token=reminder.Token,Appointment=reminder.Appointment,Text=text,PatientMessageId=input.Id,
+            Description="Mensagem do paciente depois do lembrete; leitura pelo @SemDor pendente"};
+        FlowPut(db,"flowjob",job.Id,job);
+        return true;
+    }
+
+    /// <summary>
+    /// O que a IA leu: remarcação vira o mesmo pedido do botão, com a preferência; qualquer outra coisa
+    /// (e a IA desligada ou falhando) segue a fila normal da recepção, como se a IA não existisse.
+    /// Confirmar e cancelar NÃO são aplicados a partir de texto: pedem o toque explícito no botão.
+    /// </summary>
+    public void FreeTextRead(ClinicFlowJob job,LeituraDoPaciente? leitura) => Write(db=>{
+        var latest=FlowRead<ClinicFlowJob>(db,"flowjob",job.Id)!;if(latest.State=="done")return true;
+        var c=Read(db,job.ConversationId);
+        if(leitura?.Intencao=="remarcar"&&job.Appointment is {} ap){
+            PlanejarRemarcacao(db,c,job.Token,ap,job.PatientMessageId,leitura.Preferencia);
+            latest.Description="O @SemDor leu um pedido de remarcação"+(leitura.Preferencia.Length>0?" (preferência: "+leitura.Preferencia+")":"");
+        } else {
+            Route(db,c,job.Text);
+            latest.Description=leitura is null?"Leitura pelo @SemDor indisponível; mensagem segue para a recepção":"Mensagem segue para a recepção (o @SemDor não leu remarcação)";
+        }
+        latest.State="done";FlowPut(db,"flowjob",job.Id,latest);
+        c.Audit.Add(new(DateTimeOffset.UtcNow,"@SemDor",latest.Description));Save(db,c);return true;
+    });
+
     static ClinicFlowJob EnqueueText(SqliteConnection db,Conversation c,string kind,string text)
     {var j=new ClinicFlowJob{Kind=kind,ConversationId=c.Id,Text=text};FlowPut(db,"flowjob",j.Id,j);return j;}
     static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
@@ -242,7 +292,7 @@ public sealed partial class Store
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)
             || job.Kind=="reminder"&&!config.RemindersEnabled || job.Kind=="booked"&&!config.BookingEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind=="human-ack" && (c.Closed || c.Messages.Any(m=>ServiceMetrics.HumanSent(m)&&m.At>job.At) || c.AttendanceMode=="human"&&c.HumanTakenAt<job.At&&c.AgentId is null)) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
-        if(job.Kind is not ("decision" or "notice" or "recall-notice" or "offer-choice") && settings.SendRestriction(c.Contact,c.Sender) is {} restriction)
+        if(job.Kind is not ("decision" or "notice" or "recall-notice" or "offer-choice" or "ai-intent") && settings.SendRestriction(c.Contact,c.Sender) is {} restriction)
         {job.State="blocked";job.Description=restriction;FlowPut(db,"flowjob",id,job);if(job.Kind=="ai-reply"){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;}
         if(job.Kind is "menu" or "route" or "ack" or "human-ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
         {job.State="blocked";job.Description="Janela de atendimento expirada";FlowPut(db,"flowjob",id,job);return null;}
@@ -258,7 +308,7 @@ public sealed partial class Store
             Decision=new(reminder.Id,reminder.Appointment!.Id,reminder.Appointment.Revision,Read(db,reminder.ConversationId).Contact,"notified",reminder.MessageId)};
         if(FlowRead<ClinicFlowJob>(db,"flowjob",j.Id) is null)FlowPut(db,"flowjob",j.Id,j);return true;
     });
-    public void RecoverFlowJobs() => Write(db=>{foreach(var j in FlowJobs(db).Where(j=>j.State=="processing")){j.State=j.Kind is "decision" or "notice" or "recall-notice" or "offer-choice"?"queued":"uncertain";j.Description="Processamento interrompido; confira o resultado antes de reenviar";FlowPut(db,"flowjob",j.Id,j);}return true;});
+    public void RecoverFlowJobs() => Write(db=>{foreach(var j in FlowJobs(db).Where(j=>j.State=="processing")){j.State=j.Kind is "decision" or "notice" or "recall-notice" or "offer-choice" or "ai-intent"?"queued":"uncertain";j.Description="Processamento interrompido; confira o resultado antes de reenviar";FlowPut(db,"flowjob",j.Id,j);}return true;});
     public (Conversation Conversation,Message Message) ReserveFlowMessage(ClinicFlowJob job,Message prepared) => Write(db=>
     {
         var c=Read(db,job.ConversationId);var config=FlowConfig(db);

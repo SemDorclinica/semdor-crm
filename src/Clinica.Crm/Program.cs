@@ -46,6 +46,8 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<DailySummaryWorker
 builder.Services.AddSingleton<ClinicalDispatchWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicalDispatchWorker>());
 // A equipe pergunta ao sistema pelo WhatsApp da clínica (CRM_STAFF_WHATSAPP_ENABLED, StaffWhatsApp).
+// A IA do @SemDor (CRM_SEMDOR_AI_ENABLED + ANTHROPIC_API_KEY): só lê o texto livre — ver SemDorIA.
+builder.Services.AddSingleton<ISemDorIA, SemDorIA>();
 builder.Services.AddSingleton<StaffWhatsApp>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StaffWhatsApp>());
 builder.Services.AddSingleton<ClinicFlowWorker>();

@@ -6,6 +6,8 @@ public sealed class Settings
 {
     public bool Demo { get; init; }
     public bool AiSuspended { get; init; }
+    /// <summary>A IA do @SemDor (SemDorIA): CRM_SEMDOR_AI_ENABLED=true e ANTHROPIC_API_KEY presentes.</summary>
+    public bool SemDorAi { get; init; }
     public bool Production { get; init; }
     public bool SendEnabled { get; init; }
     public string Database { get; init; } = "";
@@ -123,7 +125,7 @@ public sealed class Settings
         var sms = SmsOptions.Read(Get, demo);
         if (whatsAppOff && !sms.Enabled)
             throw new InvalidOperationException("Sem WhatsApp, configure o canal de SMS (CRM_SMS_PROVIDER): a central precisa de pelo menos um canal.");
-        return new Settings { ClinicLogin = clinicLogin, WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
+        return new Settings { SemDorAi = !demo && config["CRM_SEMDOR_AI_ENABLED"] == "true" && !string.IsNullOrWhiteSpace(config["ANTHROPIC_API_KEY"]), ClinicLogin = clinicLogin, WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = testRecipient, Meta = meta, WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes, Sms = sms,

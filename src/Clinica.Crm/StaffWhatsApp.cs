@@ -32,7 +32,7 @@ public static class StaffPhone
 /// Liga com CRM_STAFF_WHATSAPP_ENABLED=true (precisa da Meta e da ponte configuradas).
 /// </summary>
 public sealed class StaffWhatsApp(Settings settings, IClinicConnector clinic, IMessageSender sender, Store store,
-    IConfiguration config, ILogger<StaffWhatsApp> logger) : BackgroundService
+    IConfiguration config, ILogger<StaffWhatsApp> logger, ISemDorIA? ia = null) : BackgroundService
 {
     public static readonly TimeSpan IntervaloDaLista = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan IntervaloDosAvisos = TimeSpan.FromMinutes(1);
@@ -85,7 +85,8 @@ public sealed class StaffWhatsApp(Settings settings, IClinicConnector clinic, IM
         string texto;
         try
         {
-            var r = await clinic.StaffAsk(new StaffAsk(m.Contact, m.Text ?? "", m.Id), ct);
+            var pergunta = await PerguntaParaAsRegrasAsync(m, ct);
+            var r = await clinic.StaffAsk(new StaffAsk(m.Contact, pergunta, m.Id), ct);
             if (!r.Staff)
             {
                 // Saiu da equipe entre a leitura da lista e agora: segue como paciente.
@@ -102,6 +103,28 @@ public sealed class StaffWhatsApp(Settings settings, IClinicConnector clinic, IM
         var res = await Enviar(m.Contact, texto, ct);
         if (res.Status is not ("accepted" or "simulated"))
             logger.LogWarning("WhatsApp da equipe: a resposta não saiu ({Status}: {Erro}).", res.Status, res.Error);
+    }
+
+    /// <summary>
+    /// A pergunta que vai às regras da clínica (@SemDor fase 2). Sem IA, o texto como veio. Com IA, a
+    /// ponte primeiro diz se as regras ENTENDEM (sem gravar nada); só quando não entendem a IA reescreve
+    /// para uma das perguntas conhecidas — e quem responde continua sendo a clínica.
+    /// </summary>
+    async Task<string> PerguntaParaAsRegrasAsync(Incoming m, CancellationToken ct)
+    {
+        var texto = m.Text ?? "";
+        if (ia is not { Ligada: true } || string.IsNullOrWhiteSpace(texto)) return texto;
+        try
+        {
+            var sonda = await clinic.StaffAsk(new StaffAsk(m.Contact, texto, m.Id, Probe: true), ct);
+            if (!sonda.Staff || sonda.Understood) return texto;
+            return await ia.ReescreverEquipeAsync(texto, ct) ?? texto;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning("WhatsApp da equipe: a reescrita pelo @SemDor falhou ({Erro}).", ex.GetType().Name);
+            return texto;
+        }
     }
 
     async Task<SendResult> Enviar(string contato, string texto, CancellationToken ct)
