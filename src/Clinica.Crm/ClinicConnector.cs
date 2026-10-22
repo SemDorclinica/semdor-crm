@@ -129,7 +129,7 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<ClinicCancelResult> Cancel(ClinicCancel input, CancellationToken ct) => Send<ClinicCancelResult>("/crm/v1/appointments/cancel", input, ct);
 }
 
-public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessageSender sender,RichMessaging rich,ILogger<ClinicFlowWorker> logger, OperationPulse? pulse = null, IConfiguration? configuration = null) : BackgroundService
+public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessageSender sender,RichMessaging rich,ILogger<ClinicFlowWorker> logger, OperationPulse? pulse = null, IConfiguration? configuration = null, ISemDorIA? ia = null) : BackgroundService
 {
     public DateTimeOffset? LastSync {get;private set;}
     public string ConnectionStatus {get;private set;}="Aguardando conexão com a agenda";
@@ -195,6 +195,13 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 {
                     if(job.Kind=="recall-notice") {
                         await clinic.RecordRecall(job.RecallNotice!,ct);store.FinishJob(job.Id,"done","Envio de recall registrado no sistema da clínica");LastRecallSync=null;continue;
+                    }
+                    // O texto livre depois do lembrete (@SemDor fase 2): a IA lê; o resultado vira o pedido de
+                    // remarcação ou segue para a recepção (FreeTextRead). Sem IA, segue para a recepção.
+                    if(job.Kind=="ai-intent")
+                    {
+                        var leitura=ia is {Ligada:true}&&job.Appointment is {} sessao?await ia.LerPacienteAsync(job.Text,sessao.StartsAt,ct):null;
+                        store.FreeTextRead(job,leitura);continue;
                     }
                     if(job.Kind=="offer-choice")
                     {
