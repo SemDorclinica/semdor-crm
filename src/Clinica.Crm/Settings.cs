@@ -20,6 +20,8 @@ public sealed class Settings
     Agent[] agents = [];
     public Agent[] Agents { get => Volatile.Read(ref agents); init => agents = value; }
     public bool ClinicLogin { get; init; }
+    /// <summary>O chat da equipe da clínica dentro do CRM (CRM_TEAM_CHAT_ENABLED=true; out/2026).</summary>
+    public bool TeamChatEnabled { get; init; }
     public void ReplaceAgents(Agent[] next)
     {
         if (!ClinicLogin) throw new InvalidOperationException("A equipe só troca em segundo plano com o login do sistema.");
@@ -123,7 +125,9 @@ public sealed class Settings
         var sms = SmsOptions.Read(Get, demo);
         if (whatsAppOff && !sms.Enabled)
             throw new InvalidOperationException("Sem WhatsApp, configure o canal de SMS (CRM_SMS_PROVIDER): a central precisa de pelo menos um canal.");
-        return new Settings { ClinicLogin = clinicLogin, WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
+        // O chat da equipe é o da clínica: sem a ponte (fora da demonstração), não há o que mostrar.
+        var teamChat = config["CRM_TEAM_CHAT_ENABLED"] == "true" && (demo || ClinicConnector.HasConfiguration(config));
+        return new Settings { ClinicLogin = clinicLogin, TeamChatEnabled = teamChat, WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = testRecipient, Meta = meta, WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes, Sms = sms,

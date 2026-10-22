@@ -86,7 +86,7 @@ function showPage(p,hash=true,section=null){setTimeout(()=>{const c=$('headerCru
  renderPage();if(p==='settings'&&window.innerWidth<=700)$('setting-tab-'+settingsSection).scrollIntoView({block:'nearest',inline:'nearest'});if(['recall','operations','settings'].includes(p))loadRetention().then(renderPage).catch(e=>error(e.message));
 }
 async function boot(){session=await api('session');document.body.classList.toggle('whatsapp-off',session.whatsappOff===true);document.querySelector('[data-flowtab=hours]')?.click();document.querySelector('.header-tools').hidden=!session.agentId;$('login').hidden=!!session.agentId;$('workspace').hidden=!session.agentId;$('navigation').hidden=!session.agentId;$('logout').hidden=!session.agentId;$('operator').textContent=session.agentId?agent(session.agentId):'Central de relacionamento';$('operatorAvatar').textContent=initials(session.agentId?agent(session.agentId):'Sem Dor');$('mode').textContent=session.demo?'Demonstração':session.profile==='production'?'Produção':'Ambiente de teste';$('demoUsers').hidden=!session.demo;$('demoLoginHint').hidden=!session.demo;$('passwordLabel').hidden=session.demo;$('usernameLabel').hidden=session.demo;$('username').required=!session.demo;$('loginHint').textContent=session.clinicLogin?'Use o mesmo usuário e senha do sistema da clínica.':'Entre com sua conta de atendimento.';options('demoAgent',session.agents.map(a=>[a.id,a.name]));
- if(session.agentId){await presence.start(session);$('channelNumberCount').textContent=session.inboxes.length+' '+(session.inboxes.length===1?'número':'números');$('simulate').hidden=!session.demo;options('queueFilter',session.queues.map(q=>[q,q]),'Todas as filas');options('inboxFilter',senders(),'Todos os canais');options('contactOwnerFilter',session.agents.map(a=>[a.id,a.name]),'Todas as carteiras');await refresh();await applyLocationRoute(location.hash);}
+ if(session.agentId){await presence.start(session);teamUi.start(session);$('channelNumberCount').textContent=session.inboxes.length+' '+(session.inboxes.length===1?'número':'números');$('simulate').hidden=!session.demo;options('queueFilter',session.queues.map(q=>[q,q]),'Todas as filas');options('inboxFilter',senders(),'Todos os canais');options('contactOwnerFilter',session.agents.map(a=>[a.id,a.name]),'Todas as carteiras');await refresh();await applyLocationRoute(location.hash);}
  if(!session.agentId)presence.stop();
  if(session.development)try{uiVersion=(await api('ui-version')).version;}catch{}
 }
@@ -853,7 +853,14 @@ $('schedulingDialog').addEventListener('close',()=>{schedulingContext=null;sched
 globalThis.SemDorBooking?.mount({current:()=>current, $, esc, api, own, options, html, clinicTime, run, submit, toast, refresh});
 const conversationWorkflow=globalThis.SemDorConversationWorkflow.mount({$,esc,html,api,run,refresh,toast,agent,date,own,current:()=>current,session:()=>session,page:()=>page,busy:()=>busy,open,renderDetail});
 const callbacksUi=globalThis.SemDorCallbacks.mount({$,esc,html,api,run,refresh,toast,error,agent,date,open,showPage,canManage,current:()=>current,session:()=>session,page:()=>page});
-const relationshipUi=globalThis.SemDorRelationship.mount({$,esc,html,api,run,toast,error,date,open,showPage,page:()=>page});const receptionUi=SemDorReception.mount({$,esc,api,run,toast,open,showPage,current:()=>current,reload:()=>refresh(),page:()=>page,renderToday:()=>renderToday()});
+const relationshipUi=globalThis.SemDorRelationship.mount({$,esc,html,api,run,toast,error,date,open,showPage,page:()=>page});const receptionUi=SemDorReception.mount({$,esc,api,run,toast,open,showPage,current:()=>current,reload:()=>refresh(),page:()=>page,renderToday:()=>renderToday(),openTeam:k=>teamUi.open(k)});
+// O chat da equipe da clínica (out/2026): o botão "Equipe" no topo abre o painel por cima de qualquer
+// tela. "Conversa do paciente" num pedido leva à conversa com a ficha conferida; sem ela, à agenda.
+function openPatientConversation(id,name){const c=conversations.filter(x=>x.patientId===id).sort((a,b)=>(a.closed-b.closed)||(new Date(b.updatedAt)-new Date(a.updatedAt)))[0];
+ if(c){showPage('inbox');return open(c.id);}
+ showPage('clinic');const box=$('clinicSearch');if(box){box.value=String(name||'').replace(/\s*\(fict[ií]ci[oa]\)/i,'');box.dispatchEvent(new Event('input',{bubbles:true}));}
+ toast('Ainda não há conversa com a ficha de '+(name||'paciente')+' conferida. Na agenda, use "Enviar mensagem" na linha do horário.');}
+const teamUi=SemDorTeamChat.mount({$,api,toast,icon,openPatient:(id,name)=>run(()=>openPatientConversation(id,name)),onRequest:()=>receptionUi.refreshNotices()});
 mountConversationTools();
 receptionSettings=globalThis.SemDorReceptionSettings.mount({host:$('setting-automation'),esc,api,toast,refresh,run,state:()=>({config:clinicData.config,rules:clinicData.rules,agents:session?.agents||[],canManage:canManage()})});
 boot().catch(e=>error(e.message));
