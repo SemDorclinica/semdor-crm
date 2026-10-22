@@ -12,8 +12,6 @@
   if (typeof module === 'object' && module.exports) module.exports = api; else root.SemDorReception = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   const kinds = {
-    // O pedido de quem atende à recepção (out/2026 — chat da equipe): vem primeiro, alguém espera.
-    'team-request': { label: 'Pedido da equipe', tone: 'blue', verb: 'pediu à recepção' },
     'not-coming': { label: 'Não vem', tone: 'red', verb: 'avisou que não vem' },
     'no-answer': { label: 'Sem resposta', tone: 'amber', verb: 'não respondeu ao lembrete' },
     confirmed: { label: 'Confirmou', tone: 'green', verb: 'confirmou' }
@@ -85,13 +83,6 @@
       const box = $('replyText');
       if (text && box && !box.value.trim()) { box.value = text; box.dispatchEvent(new Event('input', { bubbles: true })); box.focus(); }
     }
-    const isRequest = n => n.kind === 'team-request';
-    /** O pedido da equipe abre o cartão dele no # Recepção do chat da equipe; o resto, a conversa do paciente. */
-    function follow(n) {
-      if (isRequest(n)) { ctx.openTeam?.('canal:recepcao'); return; }
-      run(() => go(n.conversationId, n.phone, n.name, draft(n)));
-    }
-    const requestLine = n => `${esc(n.specialty)}${n.detail ? ' · ' + esc(n.detail) : ''} · de ${esc(n.professional)}${n.owner ? ' · com ' + esc(n.owner) : ''}`;
     const counts = () => ({ action: pending(notices), 'not-coming': notices.filter(n => n.kind === 'not-coming').length, 'no-answer': notices.filter(n => n.kind === 'no-answer').length, confirmed: notices.filter(n => n.kind === 'confirmed').length });
     /** A lista "Quem precisa de contato" do Meu dia: os avisos que pedem ação, na ordem de ligar. */
     function renderToday() {
@@ -99,8 +90,8 @@
       const list = notices.filter(action).slice(0, 12);
       const ini = t => String(t || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
       el.innerHTML = list.map(n => `<article class="q-row notice-row" data-notice="${esc(n.id)}"><span class="avatar">${esc(ini(n.name))}</span>
-        <div class="q-who"><strong>${esc(n.name)}</strong><small>${isRequest(n) ? requestLine(n) : `${esc(kinds[n.kind].verb.charAt(0).toUpperCase() + kinds[n.kind].verb.slice(1))} · ${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}`}</small></div>
-        <div class="q-acts"><span class="pill ${kinds[n.kind].tone}">${esc(kinds[n.kind].label)}</span><button class="small-button ${n.kind === 'not-coming' || isRequest(n) ? 'primary' : ''}" data-notice-today="${esc(n.id)}">${isRequest(n) ? 'Ver pedido' : 'Escrever'}</button></div></article>`).join('')
+        <div class="q-who"><strong>${esc(n.name)}</strong><small>${esc(kinds[n.kind].verb.charAt(0).toUpperCase() + kinds[n.kind].verb.slice(1))} · ${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></div>
+        <div class="q-acts"><span class="pill ${kinds[n.kind].tone}">${esc(kinds[n.kind].label)}</span><button class="small-button ${n.kind === 'not-coming' ? 'primary' : ''}" data-notice-today="${esc(n.id)}">Escrever</button></div></article>`).join('')
         || '<div class="day-empty">Ninguém desmarcou nem ficou sem responder ao lembrete.<small>Quem avisar que não vem ou não responder aparece aqui.</small></div>';
     }
 
@@ -110,8 +101,8 @@
       const k = kinds[n.kind], unread = !read.has(n.id);
       return `<button type="button" class="notice-item ${unread ? 'is-unread' : ''}" data-notice="${esc(n.id)}">
         <span class="notice-mark tone-${k.tone}" aria-hidden="true"></span>
-        <span class="notice-body"><strong>${esc(n.name)}</strong><small><span class="notice-kind tone-${k.tone}">${esc(k.label)}</span> · ${isRequest(n) ? requestLine(n) : `${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}`}</small></span>
-        <span class="notice-go">${isRequest(n) ? 'Ver pedido' : n.kind === 'confirmed' ? 'Abrir' : 'Escrever'}</span>${unread ? '<span class="sr-only">(não lido)</span>' : ''}</button>`;
+        <span class="notice-body"><strong>${esc(n.name)}</strong><small><span class="notice-kind tone-${k.tone}">${esc(k.label)}</span> · ${esc(when(n.startsAt))}${n.professional ? ' · ' + esc(n.professional) : ''}</small></span>
+        <span class="notice-go">${n.kind === 'confirmed' ? 'Abrir' : 'Escrever'}</span>${unread ? '<span class="sr-only">(não lido)</span>' : ''}</button>`;
     }
     function drawNotices() {
       const count = legacy ? pending(notices) : unseen(notices, seen), badge = $('noticeCount'), bell = $('notifications');
@@ -124,7 +115,7 @@
       $('noticeReadAll').disabled = legacy || !notices.some(n => !read.has(n.id));
       const list = t[tab];
       $('noticeList').innerHTML = list.length ? list.map(item).join('')
-        : `<div class="notice-empty"><strong>${tab === 'action' ? 'Ninguém para chamar agora' : 'Nenhuma confirmação recente'}</strong><small>${tab === 'action' ? 'Quem avisar que não vem, não responder ao lembrete ou o pedido de alguém da equipe aparece aqui.' : 'Quem confirmar pelo WhatsApp ou pelo SMS aparece aqui por 48 h.'}</small></div>`;
+        : `<div class="notice-empty"><strong>${tab === 'action' ? 'Ninguém para chamar agora' : 'Nenhuma confirmação recente'}</strong><small>${tab === 'action' ? 'Quem avisar que não vem ou não responder ao lembrete aparece aqui.' : 'Quem confirmar pelo WhatsApp ou pelo SMS aparece aqui por 48 h.'}</small></div>`;
     }
     function announce(list) {
       const novos = list.filter(n => action(n) && !seen.has(n.id) && !announced.has(n.id));
@@ -133,7 +124,7 @@
       if (!novos.length) return;
       const bell = $('notifications'); bell.classList.remove('is-ringing'); void bell.offsetWidth; bell.classList.add('is-ringing');
       if (isOpen()) return; // com o sino aberto ela já está vendo: nada de toast nem aviso do sistema
-      const n = novos[0], text = n.kind === 'team-request' ? `${n.professional} pediu à recepção: ${n.specialty} · ${n.name}` : n.name + ' ' + kinds[n.kind].verb + ' · ' + when(n.startsAt);
+      const n = novos[0], text = n.name + ' ' + kinds[n.kind].verb + ' · ' + when(n.startsAt);
       toast(novos.length > 1 ? text + ` (+${novos.length - 1} aviso(s))` : text);
       if ('Notification' in window && Notification.permission === 'granted' && document.hidden)
         novos.slice(0, 3).forEach(x => new Notification('SemDor · ' + kinds[x.kind].label, { body: x.name + ' ' + kinds[x.kind].verb + ' — ' + when(x.startsAt), tag: x.id }));
@@ -174,12 +165,12 @@
     $('noticeReadAll').addEventListener('click', () => run(() => markRead(notices.map(n => n.id))));
     document.addEventListener('click', e => {
       const b = e.target.closest('[data-notice-today]'); if (!b) return;
-      const n = notices.find(x => x.id === b.dataset.noticeToday); if (n) { markRead([n.id]); follow(n); }
+      const n = notices.find(x => x.id === b.dataset.noticeToday); if (n) { markRead([n.id]); run(() => go(n.conversationId, n.phone, n.name, draft(n))); }
     });
     $('noticeList').addEventListener('click', e => {
       const b = e.target.closest('[data-notice]'); if (!b) return;
       const n = notices.find(x => x.id === b.dataset.notice); if (!n) return;
-      setOpen(false); markRead([n.id]); follow(n);
+      setOpen(false); markRead([n.id]); run(() => go(n.conversationId, n.phone, n.name, draft(n)));
     });
 
     // ---- Ficha do paciente da conversa -------------------------------------------------

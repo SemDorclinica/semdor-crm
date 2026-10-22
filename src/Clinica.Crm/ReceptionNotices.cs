@@ -2,13 +2,8 @@ using Clinica.Crm.Contracts;
 
 namespace Clinica.Crm;
 
-/// <param name="Detail">No pedido da equipe (out/2026): o que quem pediu escreveu.</param>
-/// <param name="RequestId">No pedido da equipe: o pedido, para o sino levar ao cartão dele no chat.</param>
-/// <param name="State">No pedido da equipe: "Aberto" ou "EmAndamento".</param>
-/// <param name="Owner">No pedido da equipe: quem assumiu (vazio enquanto aberto).</param>
 public sealed record ReceptionNotice(string Id, string Kind, int AppointmentId, string Name, string Phone,
-    DateTimeOffset StartsAt, string Professional, string Specialty, DateTimeOffset At, string? ConversationId,
-    string? Detail = null, int? RequestId = null, string? State = null, string? Owner = null);
+    DateTimeOffset StartsAt, string Professional, string Specialty, DateTimeOffset At, string? ConversationId);
 
 /// <summary>
 /// O que ESTA atendente já viu e já leu no sino (out/2026 — a mesma regra do sino do Clinica,

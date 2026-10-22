@@ -34,8 +34,11 @@ public interface IClinicConnector
     Task<ClinicPatientCard[]> Patients(ClinicPatientLookup input,CancellationToken ct)=>Task.FromException<ClinicPatientCard[]>(new CrmException(409,"Atualize a ponte do Clinica para identificar o paciente."));
     // O dia do CRM para a direção (out/2026, caminho A): só contagens, gravadas no banco da clínica.
     Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para receber o resumo diário."));
-    // O chat da equipe e os pedidos à recepção (out/2026): /crm/v1/team/{rota}, em nome do login da sessão.
-    Task<T> TeamCall<T>(string route,object body,CancellationToken ct)=>Task.FromException<T>(new CrmException(409,"Atualize a ponte do Clinica para usar o chat da equipe."));
+    // A equipe pergunta ao sistema pelo WhatsApp da clínica (out/2026, StaffWhatsApp).
+    Task<StaffNumbers> StaffNumbers(CancellationToken ct)=>Task.FromException<StaffNumbers>(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
+    Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Task.FromException<StaffAnswer>(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
+    Task<StaffNotice[]> StaffNotices(CancellationToken ct)=>Task.FromException<StaffNotice[]>(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
+    Task StaffNoticeAck(StaffNoticeAck input,CancellationToken ct)=>Task.FromException(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
 }
 
 /// <summary>A resposta da ponte à senha: o membro quando entrou; senão a frase e o código (401/403).</summary>
@@ -104,27 +107,15 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Send<RelationshipSnapshot>("/crm/relationship",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
     public Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/summary/daily",summary,ct);
+    public Task<StaffNumbers> StaffNumbers(CancellationToken ct)=>Send<StaffNumbers>("/crm/v1/staff/numbers",null,ct);
+    public Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Send<StaffAnswer>("/crm/v1/staff/ask",input,ct);
+    public Task<StaffNotice[]> StaffNotices(CancellationToken ct)=>Send<StaffNotice[]>("/crm/v1/staff/notices",null,ct);
+    public Task StaffNoticeAck(StaffNoticeAck input,CancellationToken ct)=>Send<System.Text.Json.JsonElement>("/crm/v1/staff/notices/ack",input,ct);
     public Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Send<ClinicDispatch[]>("/crm/v1/dispatches?consumer=" + Uri.EscapeDataString(consumer), null, ct);
     public Task<ClinicDispatch> ClaimDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatch>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/claim", new ClinicDispatchClaim(consumer, 2), ct);
     public Task<ClinicDispatchPermit> SubmitDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatchPermit>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/submit", new ClinicDispatchClaim(consumer, 2), ct);
     public Task<ClinicDecisionResult> ReportDispatch(string id, ClinicDispatchReport report, CancellationToken ct) => Send<ClinicDecisionResult>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/report", report, ct);
     public Task<ClinicSnapshot> Snapshot(CancellationToken ct)=>Send<ClinicSnapshot>("/crm/snapshot",null,ct);
-    // O chat da equipe: a recusa da ponte (403 "conversa não é sua", 409 "pedido já encerrado",
-    // 503 "chat ainda não liberado nesta instalação") volta com a FRASE dela — é o que a
-    // secretária lê; ponte antiga (404) diz para atualizar a ponte.
-    public async Task<T> TeamCall<T>(string route,object body,CancellationToken ct)
-    {
-        if(!Configured)throw new CrmException(409,"A conexão com a clínica ainda não foi configurada.");
-        using var req=new HttpRequestMessage(HttpMethod.Post,configuration["CRM_CLINIC_URL"]!.TrimEnd('/')+"/crm/v1/team/"+route);
-        req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",configuration["CRM_CLINIC_KEY"]);
-        req.Content=JsonContent.Create(body);
-        using var res=await http.SendAsync(req,ct);
-        var code=(int)res.StatusCode;
-        if(code==404)throw new CrmException(409,"Atualize a ponte do Clinica para usar o chat da equipe.");
-        if(code is 403 or 409 or 503)throw new CrmException(code,await ClinicReason(res,ct)??"O chat da equipe recusou o pedido.");
-        if(!res.IsSuccessStatusCode)throw new CrmException(502,"Não foi possível falar com o chat da equipe agora.");
-        return await res.Content.ReadFromJsonAsync<T>(cancellationToken:ct)??throw new CrmException(502,"Resposta inválida do chat da equipe.");
-    }
     public Task<ClinicDecisionResult> Decide(ClinicDecision command,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/decision",command,ct);
     public Task<ClinicSlots> Slots(ClinicSlotQuery input, CancellationToken ct) => Send<ClinicSlots>("/crm/v1/appointments/slots", input, ct);
     public Task<ClinicRescheduleResult> Reschedule(ClinicReschedule input, CancellationToken ct) => Send<ClinicRescheduleResult>("/crm/v1/appointments/reschedule", input, ct);

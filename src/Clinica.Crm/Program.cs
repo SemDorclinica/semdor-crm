@@ -37,9 +37,6 @@ builder.Services.AddHttpClient("ollama", c => { c.Timeout = TimeSpan.FromSeconds
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("openai", c => { c.Timeout = TimeSpan.FromSeconds(45); c.MaxResponseContentBufferSize = 1_048_576; })
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-// O chat da equipe (out/2026): pela ponte; na demonstração, fictício e em memória.
-builder.Services.AddSingleton<ITeamChat>(sp => sp.GetRequiredService<Settings>().Demo ? new DemoTeamChat()
-    : new BridgeTeamChat(sp.GetRequiredService<IClinicConnector>()));
 builder.Services.AddHttpClient<IClinicConnector, ClinicConnector>(c => c.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<ClinicTeamWorker>();
@@ -48,6 +45,9 @@ builder.Services.AddSingleton<DailySummaryWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DailySummaryWorker>());
 builder.Services.AddSingleton<ClinicalDispatchWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicalDispatchWorker>());
+// A equipe pergunta ao sistema pelo WhatsApp da clínica (CRM_STAFF_WHATSAPP_ENABLED, StaffWhatsApp).
+builder.Services.AddSingleton<StaffWhatsApp>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<StaffWhatsApp>());
 builder.Services.AddSingleton<ClinicFlowWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicFlowWorker>());
 builder.Services.AddSingleton<ReceptionFlowWorker>();
@@ -155,7 +155,7 @@ app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media
     agentId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), csrf = csrf.GetAndStoreTokens(ctx).RequestToken,
     agents = ctx.User.Identity?.IsAuthenticated == true || settings.Demo ? settings.Agents.Select(a => new { a.Id, a.Name }) : [],
     inboxes = ctx.User.Identity?.IsAuthenticated == true ? settings.Inboxes : [], queues = Settings.Queues,
-    clinicLogin = settings.ClinicLogin, teamChat = settings.TeamChatEnabled,
+    clinicLogin = settings.ClinicLogin,
     stages = Store.Stages, priorities = Store.Priorities, development = app.Environment.IsDevelopment(),
     attachmentsEnabled = media.Available, recordingEnabled = media.RecordingAvailable,
     sms = ctx.User.Identity?.IsAuthenticated == true ? new { enabled = settings.Sms.Enabled, provider = settings.Sms.Label } : null,
@@ -328,15 +328,8 @@ api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore wor
 api.MapGet("/notices", (Store store) => ReceptionNotices.From(store.ClinicData(), store.MetricSnapshot().Conversations, DateTimeOffset.UtcNow));
 // O sino com visto/lido (out/2026): os avisos e, de cada um, se ESTA atendente já viu (número do
 // sino) e já leu (destaque). Só as chaves de avisos ativos voltam — o resto é histórico.
-api.MapGet("/notices/state", async (HttpContext ctx, Store store, WorkspaceStore workspace, ITeamChat team, ILogger<ITeamChat> log) => {
-    var conversations = store.MetricSnapshot().Conversations;
-    var notices = ReceptionNotices.From(store.ClinicData(), conversations, DateTimeOffset.UtcNow);
-    // Os pedidos da equipe à recepção também são aviso (regra 4) — e vêm PRIMEIRO: alguém da equipe
-    // está esperando. A ponte fora do ar não derruba o sino: ficam só os avisos da agenda.
-    if (settings.TeamChatEnabled)
-        try { notices = [.. TeamRequestNotices.From(await team.Requests(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, ctx.RequestAborted), conversations), .. notices]; }
-        catch (Exception ex) when (ex is CrmException or HttpRequestException or TaskCanceledException && !ctx.RequestAborted.IsCancellationRequested)
-        { log.LogWarning("Pedidos da equipe fora do sino: {Motivo}", ex.Message); }
+api.MapGet("/notices/state", (HttpContext ctx, Store store, WorkspaceStore workspace) => {
+    var notices = ReceptionNotices.From(store.ClinicData(), store.MetricSnapshot().Conversations, DateTimeOffset.UtcNow);
     var marks = workspace.NoticeMarks(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     return new { notices, seen = notices.Select(n => n.Id).Where(marks.Seen.Contains).ToArray(), read = notices.Select(n => n.Id).Where(marks.Read.Contains).ToArray() };
 });
@@ -350,21 +343,6 @@ api.MapPost("/notices/read", (NoticeKeys input, HttpContext ctx, WorkspaceStore 
     var m = workspace.UpdateNoticeMarks(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, x => x.ReadAll(ids));
     return new { read = ids.Where(m.Read.Contains).ToArray() };
 });
-// O chat da equipe da clínica dentro do CRM (out/2026): o MESMO chat dos apps, em nome de quem
-// está logado. Desligado (sem CRM_TEAM_CHAT_ENABLED), as rotas não existem para a tela.
-var team = api.MapGroup("/team");
-team.AddEndpointFilter(async (context, next) => settings.TeamChatEnabled ? await next(context) : Results.NotFound());
-string Login(HttpContext ctx) => ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
-team.MapGet("/panel", (HttpContext ctx, ITeamChat chat) => chat.Panel(Login(ctx), ctx.RequestAborted));
-team.MapPost("/open", (TeamOpenInput input, HttpContext ctx, ITeamChat chat) => chat.Open(Login(ctx), input.Conversation, input.Before, ctx.RequestAborted));
-team.MapPost("/update", (TeamUpdateInput input, HttpContext ctx, ITeamChat chat) => chat.Update(Login(ctx), input.Conversation, input.After, input.EditedSince, ctx.RequestAborted));
-team.MapPost("/send", async (TeamSendInput input, HttpContext ctx, ITeamChat chat) => new { id = await chat.Send(Login(ctx), input.Conversation, input.Text, ctx.RequestAborted) });
-team.MapGet("/text/{id:int}", async (int id, HttpContext ctx, ITeamChat chat) => new { text = await chat.FullText(Login(ctx), id, ctx.RequestAborted) });
-team.MapPost("/pulse", (TeamPulseInput input, HttpContext ctx, ITeamChat chat) => chat.Pulse(Login(ctx), input.After, ctx.RequestAborted));
-team.MapPost("/signal", async (TeamOpenInput input, HttpContext ctx, ITeamChat chat) => { await chat.Signal(Login(ctx), string.IsNullOrEmpty(input.Conversation) ? null : input.Conversation, ctx.RequestAborted); return Results.Ok(); });
-team.MapPost("/search", (TeamSearchInput input, HttpContext ctx, ITeamChat chat) => chat.Search(Login(ctx), input.Text, ctx.RequestAborted));
-team.MapGet("/requests", (HttpContext ctx, ITeamChat chat) => chat.Requests(Login(ctx), ctx.RequestAborted));
-team.MapPost("/requests/{id:int}", (int id, TeamActInput input, HttpContext ctx, ITeamChat chat) => chat.Act(Login(ctx), id, input.Action, input.Outcome, ctx.RequestAborted));
 api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
@@ -516,7 +494,9 @@ app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
     {
         using var json = JsonDocument.Parse(corpo);
         var (mensagens, relatorios) = MetaWebhooks.Parse(json.RootElement, settings.Meta);
-        var recebidas = mensagens.Count > 0 ? store.Receive(mensagens) : 0;
+        // Quem é da equipe pergunta ao sistema (StaffWhatsApp): não abre conversa de paciente.
+        var pacientes = ctx.RequestServices.GetRequiredService<StaffWhatsApp>().Separar(mensagens);
+        var recebidas = pacientes.Count > 0 ? store.Receive(pacientes) : 0;
         if (relatorios.Count > 0) store.Receipts(relatorios);
         if (mensagens.Count > 0) log.LogInformation("Meta: {Recebidas} nova(s) de {Total} mensagem(ns) — tipos {Tipos}", recebidas, mensagens.Count, string.Join(",", mensagens.Select(m => m.MediaUrl is null ? m.Type : m.Type + "+midia")));
         return Results.Ok(new { received = recebidas });

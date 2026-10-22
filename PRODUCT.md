@@ -34,9 +34,6 @@ Clinica (lidas pela ponte, nunca copiadas). "Coisas simples, mas funcionais."
 - Sino de avisos da agenda: confirmou, não vem, sem resposta. O rascunho da mensagem entra no campo
   de resposta para a secretária revisar e enviar; o CRM nunca envia sozinho.
 - Ficha do paciente da conversa: o telefone não é identidade, a recepção confere.
-- Chat da equipe da clínica (out/2026, `CRM_TEAM_CHAT_ENABLED`): o mesmo chat dos apps num painel
-  "Equipe" — canais, diretas, o Sistema SemDor (agenda e confirmações por regras, sem IA) e os pedidos
-  de quem atende à recepção, que também entram no sino (`docs/chat-da-equipe-no-crm.md`).
 - Produção na VPS 2, servida pelo próprio app ASP.NET (front estático em `src/Clinica.Crm/wwwroot`).
 
 ## Capabilities and Constraints
@@ -75,3 +72,4 @@ Clinica (lidas pela ponte, nunca copiadas). "Coisas simples, mas funcionais."
 
 Uso prolongado o dia todo: contraste confortável, alvos de toque no celular, foco visível,
 `prefers-reduced-motion` respeitado.
+- **A equipe pergunta ao sistema pelo WhatsApp da clínica** (out/2026): o celular cadastrado em Acessos no Clinica recebe a agenda e os pedidos à recepção pelo mesmo número, sem abrir conversa de paciente (`docs/whatsapp-da-equipe.md`).

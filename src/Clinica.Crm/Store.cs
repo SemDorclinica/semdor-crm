@@ -120,6 +120,13 @@ public sealed partial class Store
         c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name, "Adicionou uma nota interna"));
         Save(db, c); return c;
     });
+    /// <summary>Marca a mensagem como já recebida; falso quando ela já tinha chegado (a Meta repete webhook).</summary>
+    public bool ClaimIncoming(string sender, string messageId) => Write(db =>
+    {
+        using var cmd = db.CreateCommand(); cmd.CommandText = "INSERT OR IGNORE INTO incoming VALUES($s,$m)";
+        cmd.Parameters.AddWithValue("$s", sender); cmd.Parameters.AddWithValue("$m", messageId);
+        return cmd.ExecuteNonQuery() > 0;
+    });
     public int Receive(IReadOnlyList<Incoming> batch) => Write(db =>
     {
         var added = 0;
