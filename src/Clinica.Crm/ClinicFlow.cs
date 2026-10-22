@@ -54,6 +54,10 @@ public sealed class ClinicFlowJob
     public string? AiRunId { get; set; }
     public int ReceptionHoursVersion { get; set; }
     public bool? ReceptionOpen { get; set; }
+    /// <summary>A remarcação pelo paciente (PatientOffers): o id da mensagem na fila da clínica, ou o da entrada tocada.</summary>
+    public string PatientMessageId { get; set; } = "";
+    /// <summary>A clínica já soube o resultado deste envio.</summary>
+    public bool ClinicAcked { get; set; }
 }
 public sealed record PendingMenu(DateTimeOffset At, MenuOption[] Options, string JobId, string PageId = "root", int ConfigVersion = 0, int InvalidAttempts = 0);
 
@@ -112,6 +116,8 @@ public sealed partial class Store
             return ApplyAutomaticIncoming(db,c,input) || newSession && ApplyReceptionMenu(db,c,input,true);
         }
         var text=input.Text.Trim();
+        // O toque num horário oferecido pela recepção (PatientOffers): vai à clínica, que responde.
+        if(ApplyOfferChoice(db,c,input,text))return true;
         var decision=Regex.Match(text,@"^(CONFIRMAR|CANCELAR|REMARCAR)\s+([A-F0-9]{12})$",RegexOptions.IgnoreCase);
         if(decision.Success)
         {
@@ -236,7 +242,7 @@ public sealed partial class Store
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)
             || job.Kind=="reminder"&&!config.RemindersEnabled || job.Kind=="booked"&&!config.BookingEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind=="human-ack" && (c.Closed || c.Messages.Any(m=>ServiceMetrics.HumanSent(m)&&m.At>job.At) || c.AttendanceMode=="human"&&c.HumanTakenAt<job.At&&c.AgentId is null)) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
-        if(job.Kind is not ("decision" or "notice" or "recall-notice") && settings.SendRestriction(c.Contact,c.Sender) is {} restriction)
+        if(job.Kind is not ("decision" or "notice" or "recall-notice" or "offer-choice") && settings.SendRestriction(c.Contact,c.Sender) is {} restriction)
         {job.State="blocked";job.Description=restriction;FlowPut(db,"flowjob",id,job);if(job.Kind=="ai-reply"){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;}
         if(job.Kind is "menu" or "route" or "ack" or "human-ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
         {job.State="blocked";job.Description="Janela de atendimento expirada";FlowPut(db,"flowjob",id,job);return null;}
@@ -245,14 +251,14 @@ public sealed partial class Store
     public void FinishJob(string id,string state,string description) => Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)!;if(j.State=="seen"||j.State=="delivered"&&state!="seen")return true;j.State=state;j.Description=description;FlowPut(db,"flowjob",id,j);if(j.AiRunId is {} runId&&FlowRead<AiRun>(db,"ai-run",runId) is {} run){run.SendStatus=state;FlowPut(db,"ai-run",runId,run);}return true;});
     public void RetryDecision(string id,string actor,WorkspaceStore workspace)
     {workspace.RequireManager(actor);Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)??throw new CrmException(404,"Ação não encontrada.");
-        if(j.Kind is not ("decision" or "notice" or "recall-notice")||j.State is not("blocked" or "uncertain"))throw new CrmException(409,"Esta ação não pode ser repetida. Envios de mensagens exigem conferência na Infobip.");
+        if(j.Kind is not ("decision" or "notice" or "recall-notice" or "offer-choice")||j.State is not("blocked" or "uncertain"))throw new CrmException(409,"Esta ação não pode ser repetida. Envios de mensagens exigem conferência na Infobip.");
         j.State="queued";j.Description="Nova tentativa de sincronização solicitada pela gestão";FlowPut(db,"flowjob",id,j);return true;});}
     public void PlanSentNotice(ClinicFlowJob reminder) => Write(db=>{
         var j=new ClinicFlowJob{Id="notice-"+reminder.Id,Kind="notice",ConversationId=reminder.ConversationId,Appointment=reminder.Appointment,
             Decision=new(reminder.Id,reminder.Appointment!.Id,reminder.Appointment.Revision,Read(db,reminder.ConversationId).Contact,"notified",reminder.MessageId)};
         if(FlowRead<ClinicFlowJob>(db,"flowjob",j.Id) is null)FlowPut(db,"flowjob",j.Id,j);return true;
     });
-    public void RecoverFlowJobs() => Write(db=>{foreach(var j in FlowJobs(db).Where(j=>j.State=="processing")){j.State=j.Kind is "decision" or "notice" or "recall-notice"?"queued":"uncertain";j.Description="Processamento interrompido; confira o resultado antes de reenviar";FlowPut(db,"flowjob",j.Id,j);}return true;});
+    public void RecoverFlowJobs() => Write(db=>{foreach(var j in FlowJobs(db).Where(j=>j.State=="processing")){j.State=j.Kind is "decision" or "notice" or "recall-notice" or "offer-choice"?"queued":"uncertain";j.Description="Processamento interrompido; confira o resultado antes de reenviar";FlowPut(db,"flowjob",j.Id,j);}return true;});
     public (Conversation Conversation,Message Message) ReserveFlowMessage(ClinicFlowJob job,Message prepared) => Write(db=>
     {
         var c=Read(db,job.ConversationId);var config=FlowConfig(db);
