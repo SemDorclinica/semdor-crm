@@ -45,6 +45,9 @@ builder.Services.AddSingleton<DailySummaryWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DailySummaryWorker>());
 builder.Services.AddSingleton<ClinicalDispatchWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicalDispatchWorker>());
+// A equipe pergunta ao sistema pelo WhatsApp da clínica (CRM_STAFF_WHATSAPP_ENABLED, StaffWhatsApp).
+builder.Services.AddSingleton<StaffWhatsApp>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<StaffWhatsApp>());
 builder.Services.AddSingleton<ClinicFlowWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicFlowWorker>());
 builder.Services.AddSingleton<ReceptionFlowWorker>();
@@ -491,7 +494,9 @@ app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
     {
         using var json = JsonDocument.Parse(corpo);
         var (mensagens, relatorios) = MetaWebhooks.Parse(json.RootElement, settings.Meta);
-        var recebidas = mensagens.Count > 0 ? store.Receive(mensagens) : 0;
+        // Quem é da equipe pergunta ao sistema (StaffWhatsApp): não abre conversa de paciente.
+        var pacientes = ctx.RequestServices.GetRequiredService<StaffWhatsApp>().Separar(mensagens);
+        var recebidas = pacientes.Count > 0 ? store.Receive(pacientes) : 0;
         if (relatorios.Count > 0) store.Receipts(relatorios);
         if (mensagens.Count > 0) log.LogInformation("Meta: {Recebidas} nova(s) de {Total} mensagem(ns) — tipos {Tipos}", recebidas, mensagens.Count, string.Join(",", mensagens.Select(m => m.MediaUrl is null ? m.Type : m.Type + "+midia")));
         return Results.Ok(new { received = recebidas });

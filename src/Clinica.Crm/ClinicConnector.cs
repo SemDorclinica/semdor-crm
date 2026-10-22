@@ -34,6 +34,11 @@ public interface IClinicConnector
     Task<ClinicPatientCard[]> Patients(ClinicPatientLookup input,CancellationToken ct)=>Task.FromException<ClinicPatientCard[]>(new CrmException(409,"Atualize a ponte do Clinica para identificar o paciente."));
     // O dia do CRM para a direção (out/2026, caminho A): só contagens, gravadas no banco da clínica.
     Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para receber o resumo diário."));
+    // A equipe pergunta ao sistema pelo WhatsApp da clínica (out/2026, StaffWhatsApp).
+    Task<StaffNumbers> StaffNumbers(CancellationToken ct)=>Task.FromException<StaffNumbers>(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
+    Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Task.FromException<StaffAnswer>(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
+    Task<StaffNotice[]> StaffNotices(CancellationToken ct)=>Task.FromException<StaffNotice[]>(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
+    Task StaffNoticeAck(StaffNoticeAck input,CancellationToken ct)=>Task.FromException(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
 }
 
 /// <summary>A resposta da ponte à senha: o membro quando entrou; senão a frase e o código (401/403).</summary>
@@ -102,6 +107,10 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Send<RelationshipSnapshot>("/crm/relationship",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
     public Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/summary/daily",summary,ct);
+    public Task<StaffNumbers> StaffNumbers(CancellationToken ct)=>Send<StaffNumbers>("/crm/v1/staff/numbers",null,ct);
+    public Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Send<StaffAnswer>("/crm/v1/staff/ask",input,ct);
+    public Task<StaffNotice[]> StaffNotices(CancellationToken ct)=>Send<StaffNotice[]>("/crm/v1/staff/notices",null,ct);
+    public Task StaffNoticeAck(StaffNoticeAck input,CancellationToken ct)=>Send<System.Text.Json.JsonElement>("/crm/v1/staff/notices/ack",input,ct);
     public Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Send<ClinicDispatch[]>("/crm/v1/dispatches?consumer=" + Uri.EscapeDataString(consumer), null, ct);
     public Task<ClinicDispatch> ClaimDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatch>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/claim", new ClinicDispatchClaim(consumer, 2), ct);
     public Task<ClinicDispatchPermit> SubmitDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatchPermit>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/submit", new ClinicDispatchClaim(consumer, 2), ct);

@@ -72,3 +72,4 @@ Clinica (lidas pela ponte, nunca copiadas). "Coisas simples, mas funcionais."
 
 Uso prolongado o dia todo: contraste confortável, alvos de toque no celular, foco visível,
 `prefers-reduced-motion` respeitado.
+- **A equipe pergunta ao sistema pelo WhatsApp da clínica** (out/2026): o celular cadastrado em Acessos no Clinica recebe a agenda e os pedidos à recepção pelo mesmo número, sem abrir conversa de paciente (`docs/whatsapp-da-equipe.md`).
