@@ -39,6 +39,10 @@ public interface IClinicConnector
     Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Task.FromException<StaffAnswer>(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
     Task<StaffNotice[]> StaffNotices(CancellationToken ct)=>Task.FromException<StaffNotice[]>(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
     Task StaffNoticeAck(StaffNoticeAck input,CancellationToken ct)=>Task.FromException(new CrmException(409,"Atualize a ponte do Clinica para o WhatsApp da equipe."));
+    // A remarcação pedida pelo paciente (PatientOffers): a fila de mensagens da clínica e o toque num horário.
+    Task<PatientMessage[]> PatientMessages(CancellationToken ct)=>Task.FromException<PatientMessage[]>(new CrmException(409,"Atualize a ponte do Clinica para a remarcação pelo paciente."));
+    Task PatientMessageAck(PatientMessageAck input,CancellationToken ct)=>Task.FromException(new CrmException(409,"Atualize a ponte do Clinica para a remarcação pelo paciente."));
+    Task<PatientChoiceAnswer> PatientChoice(PatientChoice input,CancellationToken ct)=>Task.FromException<PatientChoiceAnswer>(new CrmException(409,"Atualize a ponte do Clinica para a remarcação pelo paciente."));
 }
 
 /// <summary>A resposta da ponte à senha: o membro quando entrou; senão a frase e o código (401/403).</summary>
@@ -111,6 +115,9 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Send<StaffAnswer>("/crm/v1/staff/ask",input,ct);
     public Task<StaffNotice[]> StaffNotices(CancellationToken ct)=>Send<StaffNotice[]>("/crm/v1/staff/notices",null,ct);
     public Task StaffNoticeAck(StaffNoticeAck input,CancellationToken ct)=>Send<System.Text.Json.JsonElement>("/crm/v1/staff/notices/ack",input,ct);
+    public Task<PatientMessage[]> PatientMessages(CancellationToken ct)=>Send<PatientMessage[]>("/crm/v1/patient/messages",null,ct);
+    public Task PatientMessageAck(PatientMessageAck input,CancellationToken ct)=>Send<System.Text.Json.JsonElement>("/crm/v1/patient/messages/ack",input,ct);
+    public Task<PatientChoiceAnswer> PatientChoice(PatientChoice input,CancellationToken ct)=>Send<PatientChoiceAnswer>("/crm/v1/patient/choice",input,ct);
     public Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Send<ClinicDispatch[]>("/crm/v1/dispatches?consumer=" + Uri.EscapeDataString(consumer), null, ct);
     public Task<ClinicDispatch> ClaimDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatch>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/claim", new ClinicDispatchClaim(consumer, 2), ct);
     public Task<ClinicDispatchPermit> SubmitDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatchPermit>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/submit", new ClinicDispatchClaim(consumer, 2), ct);
@@ -172,6 +179,12 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 store.PlanReminders(DateTimeOffset.UtcNow);
                 store.PlanRecall(DateTimeOffset.UtcNow);
             }
+            // A remarcação pedida pelo paciente (PatientOffers): o que a recepção ofereceu ou confirmou no
+            // Clinica entra na fila de envios daqui; o que não pode sair volta já com o motivo.
+            var patientOffers=configuration?[PatientOffers.ChaveDeLigar]=="true"&&clinic.Configured;
+            if(patientOffers)
+                try {foreach(var m in await clinic.PatientMessages(ct))if(store.PlanPatientMessage(m) is {} motivo)await clinic.PatientMessageAck(new(m.Id,false,motivo),ct);}
+                catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or CrmException){logger.LogWarning("Fila de remarcação do paciente indisponível nesta rodada.");}
             foreach(var pending in store.Jobs().Where(j=>j.State=="queued" && (includeReception || !ReceptionFlowWorker.Handles(j.Kind))).OrderBy(j=>j.At).Take(50))
             {
                 if (clinicalDispatch && pending.Kind is "reminder" or "recall") {
@@ -182,6 +195,12 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 {
                     if(job.Kind=="recall-notice") {
                         await clinic.RecordRecall(job.RecallNotice!,ct);store.FinishJob(job.Id,"done","Envio de recall registrado no sistema da clínica");LastRecallSync=null;continue;
+                    }
+                    if(job.Kind=="offer-choice")
+                    {
+                        if(!clinic.Configured)throw new CrmException(409,"Conecte a agenda para registrar a escolha do paciente.");
+                        var conversa=store.Get(job.ConversationId);
+                        store.PatientChoiceApplied(job,await clinic.PatientChoice(new(conversa.Contact,job.Text,job.PatientMessageId),ct));continue;
                     }
                     if(job.Kind is "decision" or "notice")
                     {
@@ -253,6 +272,11 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 catch(Exception)
                 {store.FinishJob(job.Id,"uncertain","Resultado não confirmado. Confira a agenda e o envio no provedor antes de reenviar.");if(job.Kind=="ai-reply")store.AiDeliveryFailed(job);}
             }
+            // A clínica sabe o que aconteceu com cada mensagem que pediu: chegou, ou por que não.
+            if(patientOffers)
+                foreach(var feito in store.Jobs().Where(j=>PatientOffers.Envio(j.Kind)&&!j.ClinicAcked&&PatientOffers.Final(j.State)))
+                    try {await clinic.PatientMessageAck(new(feito.PatientMessageId,PatientOffers.Entregue(feito.State),PatientOffers.Entregue(feito.State)?null:feito.Description),ct);store.PatientMessageAcked(feito.Id);}
+                    catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException or CrmException){break;}
         }
         finally{gate.Release();}
     }
