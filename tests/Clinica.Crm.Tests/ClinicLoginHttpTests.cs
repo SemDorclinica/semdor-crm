@@ -101,11 +101,54 @@ public sealed class ClinicLoginHttpTests : IDisposable
         Assert.Equal(("ana", "Ana"), (a.Id, a.Name));
     }
 
+    // Modo Recepção: o bilhete do app da Recepção vira sessão sem senha; recusado, a frase da ponte.
+    async Task<(HttpClient Client, HttpResponseMessage Response)> EntrarPeloBilhete(string bilhete)
+    {
+        var client = factory.CreateClient(new() { AllowAutoRedirect = false });
+        var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", session.GetProperty("csrf").GetString());
+        return (client, await client.PostAsJsonAsync("/api/login/ticket", new ClinicTicketLogin(bilhete)));
+    }
+
+    [Fact] public async Task Bilhete_da_Recepcao_entra_sem_senha()
+    {
+        var (client, r) = await EntrarPeloBilhete("bilhete-bom");
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
+        Assert.Equal("ana", session.GetProperty("agentId").GetString());
+    }
+
+    [Fact] public async Task Bilhete_vencido_traz_a_frase_e_nao_entra()
+    {
+        var (client, r) = await EntrarPeloBilhete("bilhete-velho");
+        Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode);
+        Assert.Equal("Bilhete vencido.", (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
+        Assert.Equal(JsonValueKind.Null, session.GetProperty("agentId").ValueKind);
+    }
+
+    [Fact] public async Task Bilhete_sem_o_cabecalho_de_CSRF_e_recusado()
+    {
+        var client = factory.CreateClient(new() { AllowAutoRedirect = false });
+        await client.GetAsync("/api/session");
+        var r = await client.PostAsJsonAsync("/api/login/ticket", new ClinicTicketLogin("bilhete-bom"));
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+        Assert.Equal(0, clinic.BilhetesConferidos);
+    }
+
     public void Dispose() { factory.Dispose(); fixture.Dispose(); }
 
     sealed class TeamClinic : IClinicConnector
     {
         public bool ForaDoAr;
+        public int BilhetesConferidos;
+        public Task<ClinicLoginResult> LoginTicket(string ticket, CancellationToken ct)
+        {
+            BilhetesConferidos++;
+            return Task.FromResult(ticket == "bilhete-bom"
+                ? new ClinicLoginResult(Membros[0], null, 200)
+                : new ClinicLoginResult(null, "Bilhete vencido.", 401));
+        }
         public readonly ClinicTeamMember[] Membros = [new("ana", "Ana do balcão", false), new("direcao", "Direção", true)];
         public bool Configured => true;
         public Task<ClinicSnapshot> Snapshot(CancellationToken ct) => Task.FromResult(new ClinicSnapshot(DateTimeOffset.UtcNow, [], []));
