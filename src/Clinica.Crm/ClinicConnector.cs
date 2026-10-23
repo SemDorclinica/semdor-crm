@@ -30,6 +30,8 @@ public interface IClinicConnector
     // O acesso ao CRM é o do sistema (CRM_CLINIC_LOGIN=true): a equipe e a senha vêm da ponte.
     Task<ClinicTeamMember[]> Team(CancellationToken ct)=>Task.FromException<ClinicTeamMember[]>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
     Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
+    // Modo Recepção (out/2026): o bilhete de uso único que o app da Recepção emite; a ponte confere.
+    Task<ClinicLoginResult> LoginTicket(string ticket,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar pela Recepção."));
     // Quem é o paciente da conversa (out/2026): fichas candidatas pelo telefone e pelo nome/documento.
     Task<ClinicPatientCard[]> Patients(ClinicPatientLookup input,CancellationToken ct)=>Task.FromException<ClinicPatientCard[]>(new CrmException(409,"Atualize a ponte do Clinica para identificar o paciente."));
     // O dia do CRM para a direção (out/2026, caminho A): só contagens, gravadas no banco da clínica.
@@ -98,15 +100,19 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     // A senha volta como RESULTADO, não como exceção: 401 e 403 são respostas normais da ponte
     // ("usuário ou senha inválidos", "travado por 5 min", "sem acesso ao CRM") e a frase dela é
     // o que a secretária precisa ler. Só a ponte fora do ar vira erro de conexão.
-    public async Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)
+    public Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Enter("/crm/login",new ClinicLogin(login,password),"Usuário ou senha inválidos.",ct);
+    // O bilhete recusado (vencido, já usado, assinatura errada) também é RESULTADO: a tela mostra a
+    // frase e oferece o login normal.
+    public Task<ClinicLoginResult> LoginTicket(string ticket,CancellationToken ct)=>Enter("/crm/login/ticket",new ClinicTicketLogin(ticket),"Não foi possível entrar pela Recepção. Entre com seu usuário e senha.",ct);
+    async Task<ClinicLoginResult> Enter<T>(string path,T body,string refused,CancellationToken ct)
     {
         if(!Configured)throw new CrmException(409,"A conexão com a agenda ainda não foi configurada.");
-        using var req=new HttpRequestMessage(HttpMethod.Post,configuration["CRM_CLINIC_URL"]!.TrimEnd('/')+"/crm/login");
+        using var req=new HttpRequestMessage(HttpMethod.Post,configuration["CRM_CLINIC_URL"]!.TrimEnd('/')+path);
         req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",configuration["CRM_CLINIC_KEY"]);
-        req.Content=JsonContent.Create(new{login,password});
+        req.Content=JsonContent.Create(body);
         using var res=await http.SendAsync(req,ct);
         var code=(int)res.StatusCode;
-        if(code is 401 or 403)return new(null,await ClinicReason(res,ct)??"Usuário ou senha inválidos.",code);
+        if(code is 401 or 403)return new(null,await ClinicReason(res,ct)??refused,code);
         if(!res.IsSuccessStatusCode)throw new CrmException(502,"Não foi possível conferir o acesso com o sistema da clínica.");
         var member=await res.Content.ReadFromJsonAsync<ClinicTeamMember>(cancellationToken:ct);
         return member is {Login.Length:>0,Name.Length:>0}?new(member,null,200):throw new CrmException(502,"Resposta inválida do sistema da clínica.");

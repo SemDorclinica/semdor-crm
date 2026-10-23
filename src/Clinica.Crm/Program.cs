@@ -99,16 +99,24 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
     {
         o.Cookie.Name = s.Demo ? "clinica.crm.demo" : s.Production ? "clinica.crm.production" : "clinica.crm.piloto";
         o.TicketDataFormat = new TicketDataFormat(protection.CreateProtector("Clinica.Crm", s.Demo ? "demo" : s.Production ? "production" : "piloto", "ReceptionSessions.v1"));
+        // Modo Recepção: dentro da moldura do app o CRM é "outro site", e um cookie Strict não iria.
+        // O CSRF continua barrado pelo cabeçalho X-CSRF-TOKEN que toda escrita exige.
+        if (s.EmbedOrigins.Length > 0) o.Cookie.SameSite = SameSiteMode.None;
     });
 builder.Services.AddAntiforgery(o => {
     o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SameSite = SameSiteMode.Strict;
     o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
+builder.Services.AddOptions<AntiforgeryOptions>()
+    .Configure<Settings>((o, s) => { if (s.EmbedOrigins.Length > 0) o.Cookie.SameSite = SameSiteMode.None; });
 builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429;
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
 var app = builder.Build();
 settings = app.Services.GetRequiredService<Settings>();
+// Só as origens do modo Recepção podem pôr o CRM numa moldura; sem elas, nenhuma (como sempre).
+var csp = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors "
+    + (settings.EmbedOrigins.Length > 0 ? string.Join(' ', settings.EmbedOrigins) : "'none'") + "; base-uri 'none'; form-action 'self'";
 RecoveryGuard.ValidateStartup(settings, app.Configuration);
 // This pilot has one app instance per SQLite database. Prevent a second instance
 // from resetting an active submission while the first is still using the database.
@@ -132,7 +140,7 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers.CacheControl = "no-store";
     ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
     ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
-    ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+    ctx.Response.Headers["Content-Security-Policy"] = csp;
     if (settings.Production && !ctx.Request.IsHttps) { ctx.Response.StatusCode = 400; return; }
     try { await next(); }
     catch (CrmException ex) { ctx.Response.StatusCode = ex.Status; await ctx.Response.WriteAsJsonAsync(new { error = ex.Message }); }
@@ -147,7 +155,7 @@ app.Use(async (ctx, next) =>
         ctx.Response.Clear(); ctx.Response.StatusCode = 500;
         ctx.Response.Headers.CacheControl = "no-store"; ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
         ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
-        ctx.Response.Headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+        ctx.Response.Headers["Content-Security-Policy"] = csp;
         ctx.Response.Headers["X-CRM-Error-Id"] = reference;
         await ctx.Response.WriteAsJsonAsync(new { error = "O CRM não concluiu esta ação. Código: " + reference + ". Confira o estado antes de repetir.", reference });
     }
@@ -184,12 +192,7 @@ app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf
         catch (CrmException) { return Results.Json(new { error = "Não foi possível conferir o acesso com o sistema da clínica. Tente de novo em instantes." }, statusCode: 503); }
         catch (HttpRequestException) { return Results.Json(new { error = "Não foi possível conferir o acesso com o sistema da clínica. Tente de novo em instantes." }, statusCode: 503); }
         catch (TaskCanceledException) when (!ctx.RequestAborted.IsCancellationRequested) { return Results.Json(new { error = "Não foi possível conferir o acesso com o sistema da clínica. Tente de novo em instantes." }, statusCode: 503); }
-        if (r.Member is not { } m) return Results.Json(new { error = r.Error ?? "Usuário ou senha inválidos." }, statusCode: r.Status is 403 ? 403 : 401);
-        var membro = new Agent(m.Login, m.Name, Admin: m.Admin);
-        settings.EnsureAgent(membro); // quem entrou antes da próxima releitura da equipe
-        var id = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, membro.Id), new Claim(ClaimTypes.Name, membro.Name),
-            new Claim(ReceptionSessions.ClaimType, sessions.Start(membro.Id))], CookieAuthenticationDefaults.AuthenticationScheme);
-        await ctx.SignInAsync(new ClaimsPrincipal(id)); return Results.Ok();
+        return await EntrarComoMembro(r, "Usuário ou senha inválidos.", ctx, sessions);
     }
     var agent = settings.Agents.FirstOrDefault(a => a.Id == input.AgentId);
     var valid = settings.Demo;
@@ -200,6 +203,20 @@ app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf
     var identity = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, agent.Id), new Claim(ClaimTypes.Name, agent.Name),
         new Claim(ReceptionSessions.ClaimType, sessions.Start(agent.Id))], CookieAuthenticationDefaults.AuthenticationScheme);
     await ctx.SignInAsync(new ClaimsPrincipal(identity)); return Results.Ok();
+}).RequireRateLimiting("login");
+// Modo Recepção (out/2026, docs/modo-recepcao.md): o bilhete de uso único do app da Recepção.
+// Mesmo CSRF e mesmo limite do login; a ponte diz se o bilhete vale e QUEM é a pessoa — o CRM
+// nunca vê senha. Bilhete recusado não é erro: a tela mostra a frase e o login de sempre.
+app.MapPost("/api/login/ticket", async (Clinica.Crm.Contracts.ClinicTicketLogin input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions, IClinicConnector clinic) =>
+{
+    await csrf.ValidateRequestAsync(ctx);
+    if (!settings.ClinicLogin) return Results.Json(new { error = "Este CRM não usa o login do sistema; entre com seu usuário e senha." }, statusCode: 409);
+    if (string.IsNullOrWhiteSpace(input.Ticket) || input.Ticket.Length > 512) return Results.Json(new { error = "Bilhete inválido. Entre com seu usuário e senha." }, statusCode: 401);
+    ClinicLoginResult r;
+    try { r = await clinic.LoginTicket(input.Ticket, ctx.RequestAborted); }
+    catch (Exception ex) when (ex is CrmException or HttpRequestException || ex is TaskCanceledException && !ctx.RequestAborted.IsCancellationRequested)
+    { return Results.Json(new { error = "Não foi possível conferir o acesso com o sistema da clínica. Tente de novo em instantes." }, statusCode: 503); }
+    return await EntrarComoMembro(r, "Não foi possível entrar pela Recepção. Entre com seu usuário e senha.", ctx, sessions);
 }).RequireRateLimiting("login");
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapConversationWorkflow();
@@ -498,6 +515,16 @@ api.MapPost("/demo/incoming-sms", (Store store) =>
     store.Receive([new Incoming("sms:" + Guid.NewGuid(), SmsChannel.Sender, "5511987650001", "5511987650001", "Oi, sou a Carla. Pode me ligar? Quero saber do tratamento para enxaqueca.", "TEXT", DateTimeOffset.UtcNow)]);
     return Results.Ok();
 });
+// Quem a ponte reconheceu (pela senha ou pelo bilhete da Recepção) entra do mesmo jeito.
+async Task<IResult> EntrarComoMembro(ClinicLoginResult r, string recusa, HttpContext ctx, ReceptionSessions sessions)
+{
+    if (r.Member is not { } m) return Results.Json(new { error = r.Error ?? recusa }, statusCode: r.Status is 403 ? 403 : 401);
+    var membro = new Agent(m.Login, m.Name, Admin: m.Admin);
+    settings.EnsureAgent(membro); // quem entrou antes da próxima releitura da equipe
+    var id = new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, membro.Id), new Claim(ClaimTypes.Name, membro.Name),
+        new Claim(ReceptionSessions.ClaimType, sessions.Start(membro.Id))], CookieAuthenticationDefaults.AuthenticationScheme);
+    await ctx.SignInAsync(new ClaimsPrincipal(id)); return Results.Ok();
+}
 bool AuthorizedWebhook(HttpContext ctx)
 {
     if (settings.WebhookPassword.Length < 24) return false;
