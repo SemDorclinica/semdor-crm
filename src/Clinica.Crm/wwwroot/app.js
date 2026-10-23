@@ -73,7 +73,8 @@ async function applyLocationRoute(hash,isCurrent=navigation.cancel()){
  }else showPage(route.page,false,route.section);
  if(isCurrent())writeRoute('replace');
 }
-function showPage(p,hash=true,section=null){setTimeout(()=>{const c=$('headerCrumb');if(c&&p!=='inbox')c.textContent=crumbs[p]||'';},0);
+function showPage(p,hash=true,section=null){if(globalThis.SemDorModoRecepcao?.oculta(p,SemDorModoRecepcao.estado?.ligado))p='inbox';// modo Recepção: a Recepção já tem esta tela
+setTimeout(()=>{const c=$('headerCrumb');if(c&&p!=='inbox')c.textContent=crumbs[p]||'';},0);
  if(settingsSections[p]&&p!=='recall'){section=p;p='settings';}
  if(hash)navigation.cancel();if(p!=='inbox')cancelMediaWork();remember();page=p;
  if(p==='settings'){settingsSection=section&&settingsSections[section]?section:settingsSection;if(!canManage()&&['automation','recall','costs'].includes(settingsSection))settingsSection='quick';}
@@ -854,10 +855,13 @@ $('schedulingDialog').addEventListener('close',()=>{schedulingContext=null;sched
 globalThis.SemDorBooking?.mount({current:()=>current, $, esc, api, own, options, html, clinicTime, run, submit, toast, refresh});
 const conversationWorkflow=globalThis.SemDorConversationWorkflow.mount({$,esc,html,api,run,refresh,toast,agent,date,own,current:()=>current,session:()=>session,page:()=>page,busy:()=>busy,open,renderDetail});
 const callbacksUi=globalThis.SemDorCallbacks.mount({$,esc,html,api,run,refresh,toast,error,agent,date,open,showPage,canManage,current:()=>current,session:()=>session,page:()=>page});
-const relationshipUi=globalThis.SemDorRelationship.mount({$,esc,html,api,run,toast,error,date,open,showPage,page:()=>page});const receptionUi=SemDorReception.mount({$,esc,api,run,toast,open,showPage,current:()=>current,reload:()=>refresh(),page:()=>page,renderToday:()=>renderToday()});
+const relationshipUi=globalThis.SemDorRelationship.mount({$,esc,html,api,run,toast,error,date,open,showPage,page:()=>page});const receptionUi=SemDorReception.mount({$,esc,api,run,toast,open,showPage,current:()=>current,reload:()=>refresh(),page:()=>page,renderToday:()=>renderToday(),session:()=>session});
 mountConversationTools();
 // O @SemDor das secretárias (semdor-secretaria.js): sugerir/melhorar a resposta, resumir e a etiqueta da fila.
 semdorUi=globalThis.SemDorSecretaria?globalThis.SemDorSecretaria.mount({$,esc,api,toast,remember,renderDetail,session:()=>session,current:()=>current,compose:()=>compose}):null;
 receptionSettings=globalThis.SemDorReceptionSettings.mount({host:$('setting-automation'),esc,api,toast,refresh,run,state:()=>({config:clinicData.config,rules:clinicData.rules,agents:session?.agents||[],canManage:canManage()})});
-boot().catch(e=>error(e.message));
+// Modo Recepção: o bilhete da Recepção vira sessão ANTES da primeira leitura; recusado, o login de sempre aparece com a frase.
+(globalThis.SemDorModoRecepcao?SemDorModoRecepcao.entrar(SemDorModoRecepcao.estado,(u,o)=>fetch(u,o)):Promise.resolve(null)).then(aviso=>boot().then(()=>{if(aviso)error(aviso);
+// Fase 2: os pedidos da Recepção ("Escrever no WhatsApp") e os bilhetes do "Entrar de novo" que chegam depois.
+globalThis.SemDorModoRecepcao?.ligar(SemDorModoRecepcao.estado,(u,o)=>fetch(u,o),async({pedido,aviso,entrou})=>{try{if(entrou)await boot();if(aviso){error(aviso);return;}if(pedido&&session?.agentId)await receptionUi.escrever(pedido);}catch(e){error(e.message);}});})).catch(e=>error(e.message));
 })();

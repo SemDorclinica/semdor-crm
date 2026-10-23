@@ -29,9 +29,13 @@ public interface IClinicConnector
     Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a integração para registrar recall."));
     // Um PARAR só (fase 3 Recepção×CRM): o PARAR do CRM revoga a autorização de mensagens no Clinica.
     Task<ClinicDecisionResult> ConsentOptOut(ConsentOptOut input,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para revogar a autorização de mensagens."));
+    // Fase 2 (out/2026): a mensagem da equipe a um paciente identificado entra no Acompanhamento dele.
+    Task<ClinicDecisionResult> RecordContact(ClinicContactNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para registrar o contato no acompanhamento."));
     // O acesso ao CRM é o do sistema (CRM_CLINIC_LOGIN=true): a equipe e a senha vêm da ponte.
     Task<ClinicTeamMember[]> Team(CancellationToken ct)=>Task.FromException<ClinicTeamMember[]>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
     Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
+    // Modo Recepção (out/2026): o bilhete de uso único que o app da Recepção emite; a ponte confere.
+    Task<ClinicLoginResult> LoginTicket(string ticket,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar pela Recepção."));
     // Quem é o paciente da conversa (out/2026): fichas candidatas pelo telefone e pelo nome/documento.
     Task<ClinicPatientCard[]> Patients(ClinicPatientLookup input,CancellationToken ct)=>Task.FromException<ClinicPatientCard[]>(new CrmException(409,"Atualize a ponte do Clinica para identificar o paciente."));
     // O dia do CRM para a direção (out/2026, caminho A): só contagens, gravadas no banco da clínica.
@@ -100,15 +104,19 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     // A senha volta como RESULTADO, não como exceção: 401 e 403 são respostas normais da ponte
     // ("usuário ou senha inválidos", "travado por 5 min", "sem acesso ao CRM") e a frase dela é
     // o que a secretária precisa ler. Só a ponte fora do ar vira erro de conexão.
-    public async Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)
+    public Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Enter("/crm/login",new ClinicLogin(login,password),"Usuário ou senha inválidos.",ct);
+    // O bilhete recusado (vencido, já usado, assinatura errada) também é RESULTADO: a tela mostra a
+    // frase e oferece o login normal.
+    public Task<ClinicLoginResult> LoginTicket(string ticket,CancellationToken ct)=>Enter("/crm/login/ticket",new ClinicTicketLogin(ticket),"Não foi possível entrar pela Recepção. Entre com seu usuário e senha.",ct);
+    async Task<ClinicLoginResult> Enter<T>(string path,T body,string refused,CancellationToken ct)
     {
         if(!Configured)throw new CrmException(409,"A conexão com a agenda ainda não foi configurada.");
-        using var req=new HttpRequestMessage(HttpMethod.Post,configuration["CRM_CLINIC_URL"]!.TrimEnd('/')+"/crm/login");
+        using var req=new HttpRequestMessage(HttpMethod.Post,configuration["CRM_CLINIC_URL"]!.TrimEnd('/')+path);
         req.Headers.Authorization=new AuthenticationHeaderValue("Bearer",configuration["CRM_CLINIC_KEY"]);
-        req.Content=JsonContent.Create(new{login,password});
+        req.Content=JsonContent.Create(body);
         using var res=await http.SendAsync(req,ct);
         var code=(int)res.StatusCode;
-        if(code is 401 or 403)return new(null,await ClinicReason(res,ct)??"Usuário ou senha inválidos.",code);
+        if(code is 401 or 403)return new(null,await ClinicReason(res,ct)??refused,code);
         if(!res.IsSuccessStatusCode)throw new CrmException(502,"Não foi possível conferir o acesso com o sistema da clínica.");
         var member=await res.Content.ReadFromJsonAsync<ClinicTeamMember>(cancellationToken:ct);
         return member is {Login.Length:>0,Name.Length:>0}?new(member,null,200):throw new CrmException(502,"Resposta inválida do sistema da clínica.");
@@ -117,6 +125,7 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Send<RelationshipSnapshot>("/crm/relationship",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
     public Task<ClinicDecisionResult> ConsentOptOut(ConsentOptOut input,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/consent/optout",input,ct);
+    public Task<ClinicDecisionResult> RecordContact(ClinicContactNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/relationship/contact",notice,ct);
     public Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/summary/daily",summary,ct);
     public Task<StaffNumbers> StaffNumbers(CancellationToken ct)=>Send<StaffNumbers>("/crm/v1/staff/numbers",null,ct);
     public Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Send<StaffAnswer>("/crm/v1/staff/ask",input,ct);
@@ -210,6 +219,13 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                     if(job.Kind=="consent-optout") {
                         if(!clinic.Configured){store.FinishJob(job.Id,"skipped","Sem ponte com a clínica: o PARAR vale só no CRM");continue;}
                         var revogado=await clinic.ConsentOptOut(job.ConsentOptOut!,ct);store.FinishJob(job.Id,"done",revogado.Description);LastRecallSync=null;continue;
+                    }
+                    // O contato da equipe no Acompanhamento (fase 2): só registro, nenhuma mensagem. Ponte fora
+                    // do ar volta para a fila (o CommandId torna a repetição inofensiva).
+                    if(job.Kind=="contact-notice") {
+                        try {await clinic.RecordContact(job.ContactNotice!,ct);store.FinishJob(job.Id,"done","Contato registrado no acompanhamento da clínica");}
+                        catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested){store.FinishJob(job.Id,"queued","Ponte indisponível; o registro tenta de novo na próxima rodada");}
+                        continue;
                     }
                     // O texto livre depois do lembrete (@SemDor fase 2): a IA lê; o resultado vira o pedido de
                     // remarcação ou segue para a recepção (FreeTextRead). Sem IA, segue para a recepção.
