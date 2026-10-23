@@ -98,4 +98,29 @@ public static class ReceptionNotices
         // horário mais próximo — é a ordem em que a recepção precisa ligar.
         return result.OrderBy(n => n.Kind switch { "not-coming" => 0, "no-answer" => 1, _ => 2 }).ThenBy(n => n.StartsAt).ToArray();
     }
+
+    /// <summary>
+    /// O aviso do @SemDor (out/2026): a mensagem nova que ele leu como <b>sintoma grave, reação ao
+    /// tratamento ou reclamação</b> (<see cref="TemasDoSemDor.PedeAtencao"/>) e que a clínica ainda
+    /// não respondeu. Vem ANTES dos avisos da agenda: é quem precisa de resposta agora. A chave é a
+    /// mensagem lida — a resposta da clínica tira o aviso; uma mensagem nova grave é aviso novo.
+    /// </summary>
+    public static ReceptionNotice[] DoSemDor(IReadOnlyCollection<Conversation> conversations, IReadOnlyDictionary<string, SemDorTriagem> triagens)
+        => conversations
+            .Where(c => !c.Closed && c.Messages.LastOrDefault() is { Direction: "in" } ultima
+                        && triagens.TryGetValue(c.Id, out var t) && t.Urgente && t.MensagemId == ultima.Id)
+            .Select(c =>
+            {
+                var t = triagens[c.Id];
+                var nome = c.PatientName is { Length: > 0 } p ? p : c.Name;
+                return new ReceptionNotice(ChaveDoSemDor(t.MensagemId), KindSemDor, 0, nome, c.Contact, t.Em, "",
+                    TemasDoSemDor.Rotulo(t.Tema), t.Em, c.Id);
+            })
+            .OrderByDescending(n => n.At).ToArray();
+
+    public const string KindSemDor = "semdor-atencao";
+
+    /// <summary>Curta e estável (o sino guarda até 80 caracteres por chave; o id do WhatsApp é longo).</summary>
+    public static string ChaveDoSemDor(string mensagemId)
+        => "semdor:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(mensagemId)))[..20].ToLowerInvariant();
 }
