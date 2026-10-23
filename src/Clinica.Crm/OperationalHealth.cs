@@ -37,9 +37,9 @@ public sealed class OperationalHealth(Settings settings, OperationPulse pulse, T
             const string reception = " AND json_extract(data,'$.Kind') IN ('menu','route','human-ack','ack','ai-reply') AND json_extract(data,'$.State')='queued'";
             var queued = Count("SELECT COUNT(*)" + jobs + reception);
             var oldQueued = Count("SELECT COUNT(*)" + jobs + reception + " AND julianday(json_extract(data,'$.At'))<julianday($old)");
-            var delayedClinic = Count("SELECT COUNT(*)" + jobs + " AND json_extract(data,'$.Kind') IN ('decision','notice','recall-notice') AND json_extract(data,'$.State') IN ('blocked','uncertain')");
+            var delayedClinic = Count("SELECT COUNT(*)" + jobs + " AND json_extract(data,'$.Kind') IN ('decision','notice','recall-notice','consent-optout') AND json_extract(data,'$.State') IN ('blocked','uncertain')");
             var uncertainJobs = Count("SELECT COUNT(*) FROM workspace j WHERE kind='flowjob' AND json_extract(j.data,'$.State')='uncertain'"
-                + " AND json_extract(j.data,'$.Kind') NOT IN ('decision','notice','recall-notice')"
+                + " AND json_extract(j.data,'$.Kind') NOT IN ('decision','notice','recall-notice','consent-optout')"
                 + " AND NOT EXISTS(SELECT 1 FROM conversations c,json_each(c.data,'$.Messages') m WHERE c.id=json_extract(j.data,'$.ConversationId')"
                 + " AND json_extract(m.value,'$.Id')=json_extract(j.data,'$.MessageId') AND json_extract(m.value,'$.Direction')='out'"
                 + " AND (json_extract(m.value,'$.Status')='uncertain' OR json_extract(m.value,'$.Status')='sending' AND julianday(json_extract(m.value,'$.At'))<julianday($sending)))");

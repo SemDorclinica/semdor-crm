@@ -27,6 +27,8 @@ public interface IClinicConnector
     Task<RecallSnapshot> Recall(CancellationToken ct)=>Task.FromException<RecallSnapshot>(new CrmException(409,"Atualize a integração para consultar recall."));
     Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Task.FromException<RelationshipSnapshot>(new CrmException(409,"Atualize a ponte do Clinica para ver o relacionamento."));
     Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a integração para registrar recall."));
+    // Um PARAR só (fase 3 Recepção×CRM): o PARAR do CRM revoga a autorização de mensagens no Clinica.
+    Task<ClinicDecisionResult> ConsentOptOut(ConsentOptOut input,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para revogar a autorização de mensagens."));
     // O acesso ao CRM é o do sistema (CRM_CLINIC_LOGIN=true): a equipe e a senha vêm da ponte.
     Task<ClinicTeamMember[]> Team(CancellationToken ct)=>Task.FromException<ClinicTeamMember[]>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
     Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
@@ -114,6 +116,7 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<RecallSnapshot> Recall(CancellationToken ct)=>Send<RecallSnapshot>("/crm/recall",null,ct);
     public Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Send<RelationshipSnapshot>("/crm/relationship",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
+    public Task<ClinicDecisionResult> ConsentOptOut(ConsentOptOut input,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/consent/optout",input,ct);
     public Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/summary/daily",summary,ct);
     public Task<StaffNumbers> StaffNumbers(CancellationToken ct)=>Send<StaffNumbers>("/crm/v1/staff/numbers",null,ct);
     public Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Send<StaffAnswer>("/crm/v1/staff/ask",input,ct);
@@ -174,7 +177,7 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
             // This only registers history; it never re-submits a WhatsApp message.
             foreach(var sent in store.Jobs().Where(j=>j.Kind is "recall" or "reminder" && j.State is "accepted" or "delivered" or "seen" or "simulated"))
                 if(sent.Kind=="recall")store.PlanRecallNotice(sent);else store.PlanSentNotice(sent);
-            // Vale nos dois regimes: o lembrete pode ter saído pelo SMS do Clinica.
+            // Vale também para quem foi avisado pelo balcão (o SMS da véspera do Clinica saiu na fase 3).
             store.PlanUnansweredConfirmations(DateTimeOffset.UtcNow);
             // CENTRALIZAR os contatos no Clínico é uma decisão SEPARADA de ligar a fila de envios
             // (out/2026): ligar CRM_CLINICAL_DISPATCH_ENABLED para mandar documentos não pode
@@ -202,6 +205,11 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 {
                     if(job.Kind=="recall-notice") {
                         await clinic.RecordRecall(job.RecallNotice!,ct);store.FinishJob(job.Id,"done","Envio de recall registrado no sistema da clínica");LastRecallSync=null;continue;
+                    }
+                    // Um PARAR só: a autorização de mensagens cai também no Clinica. Sem ponte, não há o que revogar lá.
+                    if(job.Kind=="consent-optout") {
+                        if(!clinic.Configured){store.FinishJob(job.Id,"skipped","Sem ponte com a clínica: o PARAR vale só no CRM");continue;}
+                        var revogado=await clinic.ConsentOptOut(job.ConsentOptOut!,ct);store.FinishJob(job.Id,"done",revogado.Description);LastRecallSync=null;continue;
                     }
                     // O texto livre depois do lembrete (@SemDor fase 2): a IA lê; o resultado vira o pedido de
                     // remarcação ou segue para a recepção (FreeTextRead). Sem IA, segue para a recepção.

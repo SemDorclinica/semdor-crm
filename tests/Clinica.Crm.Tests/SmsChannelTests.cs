@@ -110,11 +110,11 @@ public sealed class SmsChannelTests : IDisposable
     }
 
     // Recall by SMS.
-    static RecallCandidate Candidate(int id = 1, string phone = Mobile) => new("bsv:" + id, id, "Maria Silva", phone, "bsv", "BSV", DateOnly.FromDateTime(DateTime.Today.AddDays(-90)), 90, null, "rev", true, "", null, null);
+    static RecallCandidate Candidate(int id = 1, string phone = Mobile) => new("existing:" + id, id, "Maria Silva", phone, "existing", "BSV", DateOnly.FromDateTime(DateTime.Today.AddDays(-90)), 90, null, "rev", true, "", null, null);
     RecallConfig Configure(string channel, string template = "recall_semdor")
     {
         var c = store.RecallConfig(); c.Enabled = true; c.TemplateName = template; c.StartHour = 0; c.EndHour = 24; c.WeekdaysOnly = false; c.Channel = channel;
-        foreach (var r in c.Rules) r.Enabled = true; return store.SaveRecall(c, "ana", workspace);
+        return store.SaveRecall(c, "ana", workspace);
     }
     [Fact] public void SmsRecallTextMustOfferStopAndFitTwoParts()
     {

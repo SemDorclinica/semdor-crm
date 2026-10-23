@@ -2,11 +2,13 @@
 
 ## Uso no CRM
 
-Abra **Recall** como administrador ou supervisor. A lista combina os acompanhamentos de recall já existentes com três buscas: ausência de qualquer atendimento, ausência de BSV e ausência de acupuntura. Cada regra permite de 1 a 3.650 dias. O piloto foi configurado inicialmente com 60 dias, intervalo de 30 dias entre contatos, até 20 mensagens por dia, de segunda a sexta, das 9h às 18h de Brasília. A rotina geral permanece pausada.
+> **Fase 3 Recepção×CRM (23/10/2026).** O recall convida **só quem está na fila de recall da clínica** (o Acompanhamento do Clinica, tipo Recall), **só quem autorizou mensagens** (consentimento `ComunicacaoEMarketing` vigente no Clinica, colhido no termo do BSV ou no termo LGPD) e **só a partir dos dias do Gerente** ("Recall: dias sem vir", que a ponte devolve em `InactivityDays`). As três buscas próprias do CRM (sem retorno, sem BSV, sem acupuntura) e as regras com dias por tipo saíram: eram uma segunda definição de "quem sumiu". Aqui ficam o canal, o modelo, a janela de horário, o limite diário e o intervalo entre contatos. Mapa e comparação: `Clinica/docs/fase3-recepcao-crm.md`.
 
-As buscas por BSV e acupuntura incluem a modalidade combinada BSV + acupuntura. Os acompanhamentos importados conservam a modalidade exata do sistema original. Só atendimentos com realização registrada e sem estorno entram na contagem. Uma consulta recente não reinicia o prazo de BSV. Pacientes sem qualquer sessão realizada não são tratados como pacientes que deixaram de retornar.
+Abra **Recall** como administrador ou supervisor. A lista é a fila de recall da clínica. O piloto foi configurado inicialmente com intervalo de 30 dias entre contatos, até 20 mensagens por dia, de segunda a sexta, das 9h às 18h de Brasília. A rotina geral permanece pausada.
 
-A prévia informa por que cada paciente está aguardando: autorização de contato, telefone ausente ou compartilhado, agendamento futuro, sessão posterior ao recall, encerramento, espera do plano, próxima data combinada, contato recente, pedido para parar ou restrição do piloto. A configuração geral pausada permite consultar a prévia sem enviar.
+Os acompanhamentos conservam a modalidade exata do sistema. Só atendimentos com realização registrada e sem estorno contam como retorno.
+
+A prévia informa por que cada paciente está aguardando: sem autorização de mensagem, fora da fila de recall da clínica, ainda sem os dias do Gerente, telefone ausente ou compartilhado, agendamento futuro, sessão posterior ao recall, encerramento, espera do plano, próxima data combinada, contato recente, pedido para parar ou restrição do piloto. A configuração geral pausada permite consultar a prévia sem enviar.
 
 As datas e o consentimento são consultados novamente antes do envio. O mesmo telefone recebe no máximo uma mensagem por rodada, mesmo correspondendo a várias regras. Um envio incerto impede nova tentativa automática, inclusive após reinício e após o intervalo de contatos. Relatórios de entrega e leitura atualizam também o histórico da automação.
 
@@ -18,7 +20,7 @@ Modelo sugerido `recall_semdor`, idioma `pt_BR`, um parâmetro (primeiro nome):
 
 O modelo precisa existir e estar aprovado no catálogo do remetente Infobip. O CRM valida texto simples, um parâmetro e a instrução PARAR. A categoria e a cobrança são determinadas pelo modelo aprovado e pelo contrato da Infobip; recall não deve ser orçado automaticamente como mensagem utilitária.
 
-`PARAR`, `SAIR` e `CANCELAR RECALL` suspendem os recalls automáticos para aquele telefone neste CRM. Essa preferência não altera o termo de consentimento do prontuário nem as campanhas manuais de outros sistemas. Uma resposta ao recall é registrada, preserva o responsável existente e encaminha à fila Agendamento quando não há responsável. O mesmo ciclo não é retomado automaticamente depois de uma resposta.
+`PARAR`, `SAIR` e `CANCELAR RECALL` suspendem os recalls automáticos para aquele telefone neste CRM e, desde a fase 3, **revogam também a autorização de mensagens no Clinica** (`consent-optout` → `POST /crm/v1/consent/optout`), em toda ficha com aquele telefone — um PARAR só, as duas pontas concordam. O registro na clínica não manda mensagem e, se a ponte estiver fora, fica "bloqueado" para a gestão repetir em Automação. Uma resposta ao recall é registrada, preserva o responsável existente e encaminha à fila Agendamento quando não há responsável. O mesmo ciclo não é retomado automaticamente depois de uma resposta.
 
 Quando a Infobip aceita o envio, o CRM registra a ação em ContatosCampanha. Se a origem foi um acompanhamento existente, acrescenta também um ContatoAcompanhamento. Preserva etapa, responsável, versão e contatos anteriores. Aceite de envio não comprova entrega. Falha na gravação desse histórico permite repetir somente a sincronização, sem reenviar WhatsApp.
 

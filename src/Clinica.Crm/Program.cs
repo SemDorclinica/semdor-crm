@@ -450,7 +450,7 @@ api.MapPost("/relationship/call", (RelationshipCallInput input, IClinicConnector
     board.Call(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, clinic, input, ctx.RequestAborted));
 api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClinicConnector clinic,ClinicFlowWorker worker)=>{
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-    return Results.Ok(new {configured=clinic.Configured,worker.RecallStatus,worker.LastRecallSync,config=store.RecallConfig(),preview=store.RecallPreview(DateTimeOffset.UtcNow),
+    return Results.Ok(new {configured=clinic.Configured,worker.RecallStatus,worker.LastRecallSync,config=store.RecallConfig(),inactivityDays=store.RecallData()?.InactivityDays??0,preview=store.RecallPreview(DateTimeOffset.UtcNow),
         jobs=store.Jobs().Where(j=>j.Kind is "recall" or "recall-notice").Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.RespondedAt,j.ConversationId,name=j.Recall?.Name,modality=j.Recall?.Modality})});
 });
 api.MapPost("/recall/config",(RecallConfig input,HttpContext ctx,WorkspaceStore workspace,Store store)=>store.SaveRecall(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
