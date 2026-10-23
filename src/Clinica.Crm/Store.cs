@@ -265,6 +265,7 @@ public sealed partial class Store
     {
         var c = Read(db, id); var m = c.Messages.Single(m => m.Id == messageId && m.Direction == "out");
         if (m.Status is "sending" or "uncertain") { m.Status = result.Status; m.Error = result.Error; Save(db, c); }
+        if (result.Status is "accepted" or "delivered" or "seen" or "simulated") PlanContactNotice(db, c, m);
         CaptureLearning(db, c, m);
         return true;
     });

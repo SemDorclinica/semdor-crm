@@ -27,6 +27,8 @@ public interface IClinicConnector
     Task<RecallSnapshot> Recall(CancellationToken ct)=>Task.FromException<RecallSnapshot>(new CrmException(409,"Atualize a integração para consultar recall."));
     Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Task.FromException<RelationshipSnapshot>(new CrmException(409,"Atualize a ponte do Clinica para ver o relacionamento."));
     Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a integração para registrar recall."));
+    // Fase 2 (out/2026): a mensagem da equipe a um paciente identificado entra no Acompanhamento dele.
+    Task<ClinicDecisionResult> RecordContact(ClinicContactNotice notice,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para registrar o contato no acompanhamento."));
     // O acesso ao CRM é o do sistema (CRM_CLINIC_LOGIN=true): a equipe e a senha vêm da ponte.
     Task<ClinicTeamMember[]> Team(CancellationToken ct)=>Task.FromException<ClinicTeamMember[]>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
     Task<ClinicLoginResult> Login(string login,string password,CancellationToken ct)=>Task.FromException<ClinicLoginResult>(new CrmException(409,"Atualize a ponte do Clinica para entrar com o login do sistema."));
@@ -120,6 +122,7 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<RecallSnapshot> Recall(CancellationToken ct)=>Send<RecallSnapshot>("/crm/recall",null,ct);
     public Task<RelationshipSnapshot> Relationship(CancellationToken ct)=>Send<RelationshipSnapshot>("/crm/relationship",null,ct);
     public Task<ClinicDecisionResult> RecordRecall(RecallNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/recall/notice",notice,ct);
+    public Task<ClinicDecisionResult> RecordContact(ClinicContactNotice notice,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/relationship/contact",notice,ct);
     public Task<ClinicDecisionResult> SendDailySummary(CrmDailySummary summary,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/summary/daily",summary,ct);
     public Task<StaffNumbers> StaffNumbers(CancellationToken ct)=>Send<StaffNumbers>("/crm/v1/staff/numbers",null,ct);
     public Task<StaffAnswer> StaffAsk(StaffAsk input,CancellationToken ct)=>Send<StaffAnswer>("/crm/v1/staff/ask",input,ct);
@@ -208,6 +211,13 @@ public sealed class ClinicFlowWorker(Store store,IClinicConnector clinic,IMessag
                 {
                     if(job.Kind=="recall-notice") {
                         await clinic.RecordRecall(job.RecallNotice!,ct);store.FinishJob(job.Id,"done","Envio de recall registrado no sistema da clínica");LastRecallSync=null;continue;
+                    }
+                    // O contato da equipe no Acompanhamento (fase 2): só registro, nenhuma mensagem. Ponte fora
+                    // do ar volta para a fila (o CommandId torna a repetição inofensiva).
+                    if(job.Kind=="contact-notice") {
+                        try {await clinic.RecordContact(job.ContactNotice!,ct);store.FinishJob(job.Id,"done","Contato registrado no acompanhamento da clínica");}
+                        catch(Exception ex) when(ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested){store.FinishJob(job.Id,"queued","Ponte indisponível; o registro tenta de novo na próxima rodada");}
+                        continue;
                     }
                     // O texto livre depois do lembrete (@SemDor fase 2): a IA lê; o resultado vira o pedido de
                     // remarcação ou segue para a recepção (FreeTextRead). Sem IA, segue para a recepção.
