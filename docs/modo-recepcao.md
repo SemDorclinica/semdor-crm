@@ -46,11 +46,38 @@ conferida na partida (só `https`, sem caminho). O CSRF continua barrado pelo ca
 - 🤝 **CX**: nenhum custo novo de servidor. Sem a variável, o risco é zero (tudo como antes); com
   ela, só o app da clínica pode emoldurar o CRM.
 
+## Fase 2: escrever pela Recepção e o contato de volta (out/2026)
+
+- **O pedido da Recepção.** Os botões "Escrever no WhatsApp" do Clinica (Acompanhamento, Retornos,
+  Confirmações, horário da agenda e ficha) levam à aba com `#entrada=…&abrir=<json>&vez=N`.
+  - Com a página já aberta, chega só o fragmento. O `modo-recepcao.js` escuta o `hashchange` antes
+    do roteador e o para; entra com o bilhete e relê a sessão (o CSRF muda com ela).
+  - Em seguida, `reception.js escrever` abre ou começa a conversa (WhatsApp da clínica, ou SMS
+    quando o WhatsApp está desligado) e deixa o texto como rascunho.
+  - A ficha escolhida no Clinica é ligada **só se a conversa ainda não tem ficha**: a da mãe que
+    divide o celular com o filho nunca é trocada (regra 5).
+- **O contato de volta ao Acompanhamento.** Mensagem enviada por alguém da equipe (aceita pelo
+  provedor) numa conversa com ficha vira o job `contact-notice` (`RelationshipContact.cs`, um por
+  conversa por dia). O conector o manda à ponte (`/crm/relationship/contact`).
+  - Ponte fora do ar: o job volta para a fila.
+  - Ponte antiga (409): fica `blocked`, e a gestão pode repetir pela tela de Operação.
+  - Mensagem automática (lembrete, recall, menu) não conta: o recall já tem o registro dele.
+
+### UX · DX · CX da fase 2
+
+- 🧑‍💻 **UX**: a recepcionista sai do Acompanhamento direto para a conversa certa, com a mensagem
+  pronta. Não registra mais à mão que escreveu.
+- 🛠️ **DX**: uma rota na ponte e um tipo de job novo, que entrou nas mesmas listas do
+  `recall-notice` (retentativa, recuperação, saúde da operação). Testes:
+  `modo-recepcao.test.cjs` (pedido, hashchange, uso único) e `RelationshipContactTests`. O
+  contrato `ClinicContactNotice` foi para o fim de `ClinicContracts.cs`.
+- 🤝 **CX**: tudo sai pelo número oficial. Publicar a ponte antes do CRM evita jobs bloqueados à
+  toa.
+
 ## O que NÃO foi feito, e por quê
 
 - **O número de não lidas no item "WhatsApp" do menu da Recepção.** O sino da Recepção já avisa
   ("Atenção no WhatsApp"). Um contador no menu pediria outra leitura periódica do CRM.
 - **Aviso do sistema (Notification) dentro da moldura.** O navegador não deixa uma moldura de
   outra origem pedir essa permissão; o toque do sino e o toast continuam.
-- **Unificar Relacionamento e Acompanhamento** (fase 2) e **recall, SMS e autorização no termo do
-  BSV** (fase 3) ficam em PRs próprios.
+- **Recall, SMS e autorização no termo do BSV** (fase 3) ficam num PR próprio.

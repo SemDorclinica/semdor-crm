@@ -12,6 +12,7 @@ function janela(url, guardado = null) {
     sessionStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
     document: { documentElement: { classList: { add: c => classes.add(c) } } },
     history: { replaceState: (_s, _t, novo) => { w.trocou = novo; } },
+    addEventListener: () => {},
     classes, store
   };
   return w;
@@ -65,4 +66,45 @@ test('entrar troca o bilhete uma vez só e devolve a frase da recusa', async () 
 test('entrar sem rede não trava a tela: cai no login de sempre', async () => {
   const r = await M.entrar({ bilhete: 'x' }, async () => { throw new Error('offline'); });
   assert.equal(r, M.recusa);
+});
+
+// Fase 2: o pedido "Escrever no WhatsApp" da Recepção.
+const abrir = p => '#entrada=b1&abrir=' + encodeURIComponent(JSON.stringify(p));
+
+test('o pedido traz telefone, nome, ficha e texto, e recusa o que não serve', () => {
+  assert.deepEqual(M.pedido(abrir({ telefone: '(22) 99942-2253', nome: 'Maria', paciente: 7, texto: 'Olá' })),
+    { telefone: '22999422253', nome: 'Maria', paciente: 7, texto: 'Olá' });
+  assert.equal(M.pedido(abrir({ telefone: '123' })), null);
+  assert.equal(M.pedido('#abrir=%7Bquebrado'), null);
+  assert.equal(M.pedido(abrir({ telefone: '5522999422253', paciente: -1 })).paciente, null);
+  assert.equal(M.pedido(abrir({ telefone: '5522999422253' })).nome, 'Paciente');
+});
+
+function janelaComEventos(url) {
+  const w = janela(url); const ouvintes = [];
+  w.addEventListener = (tipo, fn) => { if (tipo === 'hashchange') ouvintes.push(fn); };
+  w.trocarFragmento = hash => { w.location.hash = hash; let parou = false; ouvintes.forEach(fn => fn({ stopImmediatePropagation: () => { parou = true; } })); return parou; };
+  return w;
+}
+
+test('o pedido que chega com a página aberta entra, relê a sessão e abre a conversa uma vez', async () => {
+  const w = janelaComEventos('https://crm.exemplo/?modo=recepcao');
+  const estado = M.iniciar(w);
+  const fetchFn = async url => url === '/api/session' ? { json: async () => ({ csrf: 't' }) } : { ok: true, json: async () => ({}) };
+  const chamadas = [];
+  M.ligar(estado, fetchFn, async x => chamadas.push(x));
+  const parou = w.trocarFragmento(abrir({ telefone: '22999422253', nome: 'Maria' }));
+  await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+  assert.equal(parou, true); // o roteador do app.js não vê "#entrada=…"
+  assert.equal(w.trocou, '/?modo=recepcao');
+  assert.equal(chamadas.length, 1);
+  assert.equal(chamadas[0].entrou, true);
+  assert.equal(chamadas[0].pedido.telefone, '22999422253');
+  assert.equal(estado.pedido, null);
+});
+
+test('fragmento de rota comum segue para o roteador do app', () => {
+  const w = janelaComEventos('https://crm.exemplo/?modo=recepcao');
+  M.iniciar(w);
+  assert.equal(w.trocarFragmento('#inbox'), false);
 });
