@@ -43,6 +43,10 @@ public interface IClinicConnector
     Task<PatientMessage[]> PatientMessages(CancellationToken ct)=>Task.FromException<PatientMessage[]>(new CrmException(409,"Atualize a ponte do Clinica para a remarcação pelo paciente."));
     Task PatientMessageAck(PatientMessageAck input,CancellationToken ct)=>Task.FromException(new CrmException(409,"Atualize a ponte do Clinica para a remarcação pelo paciente."));
     Task<PatientChoiceAnswer> PatientChoice(PatientChoice input,CancellationToken ct)=>Task.FromException<PatientChoiceAnswer>(new CrmException(409,"Atualize a ponte do Clinica para a remarcação pelo paciente."));
+    // O @SemDor com IA nos apps (SemDorNosAppsWorker): a fila de perguntas do chat dos apps e os avisos para o sino da Recepção.
+    Task<StaffQuestion[]> StaffQuestions(CancellationToken ct)=>Task.FromException<StaffQuestion[]>(new CrmException(409,"Atualize a ponte do Clinica para o @SemDor nos apps."));
+    Task<ClinicDecisionResult> StaffRewrite(StaffRewrite input,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para o @SemDor nos apps."));
+    Task<ClinicDecisionResult> SemDorAlerts(SemDorAlerts input,CancellationToken ct)=>Task.FromException<ClinicDecisionResult>(new CrmException(409,"Atualize a ponte do Clinica para o @SemDor nos apps."));
 }
 
 /// <summary>A resposta da ponte à senha: o membro quando entrou; senão a frase e o código (401/403).</summary>
@@ -118,6 +122,9 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<PatientMessage[]> PatientMessages(CancellationToken ct)=>Send<PatientMessage[]>("/crm/v1/patient/messages",null,ct);
     public Task PatientMessageAck(PatientMessageAck input,CancellationToken ct)=>Send<System.Text.Json.JsonElement>("/crm/v1/patient/messages/ack",input,ct);
     public Task<PatientChoiceAnswer> PatientChoice(PatientChoice input,CancellationToken ct)=>Send<PatientChoiceAnswer>("/crm/v1/patient/choice",input,ct);
+    public Task<StaffQuestion[]> StaffQuestions(CancellationToken ct)=>Send<StaffQuestion[]>("/crm/v1/staff/questions",null,ct);
+    public Task<ClinicDecisionResult> StaffRewrite(StaffRewrite input,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/staff/questions/answer",input,ct);
+    public Task<ClinicDecisionResult> SemDorAlerts(SemDorAlerts input,CancellationToken ct)=>Send<ClinicDecisionResult>("/crm/v1/semdor/alerts",input,ct);
     public Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Send<ClinicDispatch[]>("/crm/v1/dispatches?consumer=" + Uri.EscapeDataString(consumer), null, ct);
     public Task<ClinicDispatch> ClaimDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatch>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/claim", new ClinicDispatchClaim(consumer, 2), ct);
     public Task<ClinicDispatchPermit> SubmitDispatch(string id, string consumer, CancellationToken ct) => Send<ClinicDispatchPermit>("/crm/v1/dispatches/" + Uri.EscapeDataString(id) + "/submit", new ClinicDispatchClaim(consumer, 2), ct);

@@ -54,6 +54,9 @@ builder.Services.AddSingleton<ISemDorIA>(sp => sp.GetRequiredService<SemDorIA>()
 builder.Services.AddSingleton<ISemDorSecretaria>(sp => sp.GetRequiredService<Settings>().Demo
     ? new SemDorSecretariaDemo() : sp.GetRequiredService<SemDorIA>());
 builder.Services.AddHostedService<SemDorTriagemWorker>();
+// O @SemDor com IA nos apps do Clinica (CRM_SEMDOR_APPS_ENABLED, SemDorNosAppsWorker): a fila do chat dos apps e os avisos do sino.
+builder.Services.AddSingleton<SemDorNosAppsWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SemDorNosAppsWorker>());
 builder.Services.AddSingleton<StaffWhatsApp>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StaffWhatsApp>());
 builder.Services.AddSingleton<ClinicFlowWorker>();
