@@ -358,11 +358,14 @@ api.MapPost("/quality", (QualityReview input, HttpContext ctx, QualityAudit audi
 api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().ContactWrite(actor,input);return workspace.SaveContact(input, actor, store.List());});
 // Avisos da recepção (out/2026): quem confirmou, quem não vem e quem não respondeu ao lembrete.
 // Toda a equipe vê — é a recepção quem liga, e quem atende entra pelo login do sistema.
-api.MapGet("/notices", (Store store) => ReceptionNotices.From(store.ClinicData(), store.MetricSnapshot().Conversations, DateTimeOffset.UtcNow));
+// O que o @SemDor leu como grave vem antes da agenda (ReceptionNotices.DoSemDor).
+static ReceptionNotice[] Avisos(Store store) { var snapshot = store.MetricSnapshot();
+    return [.. ReceptionNotices.DoSemDor(snapshot.Conversations, store.Triagens()), .. ReceptionNotices.From(store.ClinicData(), snapshot.Conversations, DateTimeOffset.UtcNow)]; }
+api.MapGet("/notices", (Store store) => Avisos(store));
 // O sino com visto/lido (out/2026): os avisos e, de cada um, se ESTA atendente já viu (número do
 // sino) e já leu (destaque). Só as chaves de avisos ativos voltam — o resto é histórico.
 api.MapGet("/notices/state", (HttpContext ctx, Store store, WorkspaceStore workspace) => {
-    var notices = ReceptionNotices.From(store.ClinicData(), store.MetricSnapshot().Conversations, DateTimeOffset.UtcNow);
+    var notices = Avisos(store);
     var marks = workspace.NoticeMarks(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     return new { notices, seen = notices.Select(n => n.Id).Where(marks.Seen.Contains).ToArray(), read = notices.Select(n => n.Id).Where(marks.Read.Contains).ToArray() };
 });

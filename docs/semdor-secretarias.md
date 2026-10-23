@@ -11,6 +11,7 @@ mesa de trabalho, sem trocar de tela. Ela **lê e redige**; quem decide e quem e
 | Campo de resposta, ao lado do anexo | **✨** | Campo **vazio**: o @SemDor lê a conversa e escreve uma sugestão no campo. Campo **com texto**: ele corrige ortografia e tom, sem mudar o sentido, e o **↶** volta ao texto dela. Nada é enviado. |
 | Cabeçalho da conversa | **✨ Resumo** | Três linhas: o que o paciente quer, o que já foi feito, o que falta. Para quem assume uma conversa longa ou volta do almoço. |
 | Fila de conversas | **✨ Remarcar**, **✨ Dúvida**, **✨ Documento**… | O assunto da mensagem nova de quem espera a clínica. Em vermelho quando pede atenção já (relato de sintoma grave, reação ao tratamento, reclamação). Some quando a clínica responde. |
+| **Sino** | **Atenção** | A mensagem que o @SemDor leu como sintoma grave, reação ao tratamento ou reclamação, ainda sem resposta, toca o sino, na aba "Pedem ação", antes dos avisos da agenda. "Escrever" abre a conversa. Sai quando a clínica responde (regra 4 do CRM; a regra mora em `ReceptionNotices.DoSemDor`). |
 | Topo da tela (só gestão) | Aviso | Quando a IA está ligada e parou de responder, diz o porquê em uma frase (ex.: falta o workspace da chave, conta sem crédito). |
 
 ## Regras que a construção garante

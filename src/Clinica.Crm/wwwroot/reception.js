@@ -14,7 +14,9 @@
   const kinds = {
     'not-coming': { label: 'Não vem', tone: 'red', verb: 'avisou que não vem' },
     'no-answer': { label: 'Sem resposta', tone: 'amber', verb: 'não respondeu ao lembrete' },
-    confirmed: { label: 'Confirmou', tone: 'green', verb: 'confirmou' }
+    confirmed: { label: 'Confirmou', tone: 'green', verb: 'confirmou' },
+    // O @SemDor leu sintoma grave, reação ou reclamação numa mensagem ainda sem resposta.
+    'semdor-atencao': { label: 'Atenção', tone: 'red', verb: 'precisa de resposta agora (lido pelo @SemDor)' }
   };
   const answerLabel = a => ({ confirmed: 'Confirmou', 'not-coming': 'Avisou que não vem' })[a] || '';
   /**
@@ -251,7 +253,9 @@
 
     /** O aviso da agenda de uma conversa (pela conversa ou pelo telefone), para o selo na lista. */
     function noticeFor(c) {
-      const n = notices.find(x => x.conversationId === c.id) || notices.find(x => x.phone && x.phone === c.contact);
+      // O aviso do @SemDor já aparece na linha como a etiqueta ✨; aqui fica o da agenda.
+      const daAgenda = notices.filter(x => x.kind !== 'semdor-atencao');
+      const n = daAgenda.find(x => x.conversationId === c.id) || daAgenda.find(x => x.phone && x.phone === c.contact);
       if (!n) return null;
       const d = new Date(n.startsAt), tz = { timeZone: 'America/Sao_Paulo' };
       const when = d.toLocaleDateString('pt-BR', { ...tz, weekday: 'short' }).replace('.', '') + ' ' + d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' });

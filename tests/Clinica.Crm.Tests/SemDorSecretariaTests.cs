@@ -161,6 +161,29 @@ public sealed class SemDorSecretariaTests : IDisposable
     }
 
     [Fact]
+    public void O_que_o_SemDor_leu_como_grave_toca_o_sino_ate_a_clinica_responder()
+    {
+        var agora = DateTimeOffset.UtcNow;
+        var grave = new Conversation { Id = "g", Name = "Maria", Contact = "5511999990001" };
+        grave.Messages.Add(new() { Id = "wamid.HBgNNTUxMTk5OTk5MDAwMRUCABIYFjNFQjBDMDk0QkU2RDFBM0VGNUU1QzQA", Direction = "in", Text = "estou com falta de ar depois da infusão", Type = "TEXT", At = agora });
+        var leve = new Conversation { Id = "l", Name = "João", Contact = "5511999990002" };
+        leve.Messages.Add(Fala("in", "qual o valor da sessão?"));
+        var triagens = new Dictionary<string, SemDorTriagem>
+        {
+            ["g"] = new(grave.Messages[0].Id, "urgencia", true, agora),
+            ["l"] = new(leve.Messages[0].Id, "valores", false, agora),
+        };
+
+        var aviso = Assert.Single(ReceptionNotices.DoSemDor([grave, leve], triagens));
+        Assert.Equal((ReceptionNotices.KindSemDor, "g", "Urgência clínica"), (aviso.Kind, aviso.ConversationId, aviso.Specialty));
+        Assert.True(aviso.Id.Length <= 80); // o sino guarda chaves de até 80 caracteres
+
+        // A clínica respondeu: o aviso sai.
+        grave.Messages.Add(Fala("out", "Procure o pronto-socorro agora, estamos avisando a equipe.", minutos: 1));
+        Assert.Empty(ReceptionNotices.DoSemDor([grave, leve], triagens));
+    }
+
+    [Fact]
     public async Task A_demonstracao_sugere_com_o_campo_vazio_e_revisa_com_texto()
     {
         var demo = new SemDorSecretariaDemo();
