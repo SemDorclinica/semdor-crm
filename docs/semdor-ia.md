@@ -38,10 +38,27 @@ servidor para recusas. Uma chamada leva até 30 s; passou disso, segue sem IA.
 - **A chamada real não foi testada no desenvolvimento**: não havia chave. Os testes usam uma IA
   falsa. O primeiro uso real é ao ligar em produção. Se a chamada falhar, o fluxo é o de sempre,
   e o aviso fica no log (`@SemDor: a leitura pela IA falhou`).
-- O chat da equipe **nos apps** continua só com as regras: a chave fica num servidor só (VPS 2),
-  nunca nas máquinas da clínica.
+- ~~O chat da equipe nos apps continua só com as regras.~~ Desde Clinica#307 o chat dos apps também
+  tem a releitura, **feita aqui** (`SemDorNosAppsWorker`, seção abaixo): a chave continua num
+  servidor só (VPS 2), nunca nas máquinas da clínica.
 - O contrato com a Anthropic (DPA) e a base legal do art. 33 não são código. Estão pendentes no
   item 10 da conformidade.
+
+## O @SemDor nos apps do Clinica (Clinica#307)
+
+`SemDorNosAppsWorker`, ligado por `CRM_SEMDOR_APPS_ENABLED=true` (com a IA ligada e só depois de a
+ponte nova estar na VPS 1):
+
+- a cada 5 s lê pela ponte as perguntas do chat dos apps que as regras não entenderam
+  (`StaffQuestions`), reescreve cada uma com `ReescreverEquipeAsync` e devolve (`StaffRewrite`; nulo
+  quando a IA falha ou não acha pergunta conhecida — a pessoa recebe a ajuda logo). Quem responde é
+  a clínica. Ler a fila é o pulso: sem esta rotina, os apps não prometem releitura;
+- a cada minuto manda os avisos "Atenção" (`ReceptionNotices.DoSemDor`) ao sino da Recepção dos
+  apps: primeiro nome, assunto e o link `CRM_UI_URL/#inbox/<conversa>`. A lista vai inteira, mesmo
+  vazia, para o aviso respondido aqui sumir lá.
+
+Desenho completo, UX · DX · CX e o que não foi feito: `Clinica/docs/semdor-assistente.md`, seção
+"IA nos apps".
 
 ## 🧑‍💻 UX
 
