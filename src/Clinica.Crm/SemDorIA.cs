@@ -28,7 +28,7 @@ public interface ISemDorIA
     Task<string?> ReescreverEquipeAsync(string texto, CancellationToken ct);
 }
 
-public sealed class SemDorIA(Settings settings, IConfiguration config, ILogger<SemDorIA> logger) : ISemDorIA
+public sealed partial class SemDorIA(Settings settings, IConfiguration config, ILogger<SemDorIA> logger) : ISemDorIA, ISemDorSecretaria
 {
     static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
     static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
@@ -39,7 +39,26 @@ public sealed class SemDorIA(Settings settings, IConfiguration config, ILogger<S
     string Modelo => config["CRM_SEMDOR_AI_MODEL"] is { Length: > 0 } m ? m : "claude-opus-5-5";
 
     AnthropicClient? cliente;
-    AnthropicClient Cliente => cliente ??= new AnthropicClient { ApiKey = config["ANTHROPIC_API_KEY"] };
+    // A chave da clínica é de ORGANIZAÇÃO (não presa a um workspace): a Anthropic recusa a
+    // chamada sem o cabeçalho anthropic-workspace-id ("This API key is not scoped to a
+    // workspace…", visto ao ligar em 22/10/2026). CRM_ANTHROPIC_WORKSPACE_ID o envia.
+    AnthropicClient Cliente => cliente ??= new AnthropicClient { ApiKey = config["ANTHROPIC_API_KEY"], HttpClient = ClienteHttp(config) };
+
+    /// <summary>O HTTP da IA, com o workspace em toda chamada quando configurado (o timeout é o da chamada, 30 s).</summary>
+    public static HttpClient ClienteHttp(IConfiguration config)
+    {
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        if (config["CRM_ANTHROPIC_WORKSPACE_ID"] is { Length: > 0 } workspace)
+            http.DefaultRequestHeaders.TryAddWithoutValidation("anthropic-workspace-id", workspace.Trim());
+        return http;
+    }
+
+    // O estado que a tela de Configurações mostra (sem segredo): a última chamada que deu certo
+    // e a última que falhou, com o motivo em uma frase.
+    DateTimeOffset? ultimoSucesso, ultimaFalha;
+    string motivoDaFalha = "";
+    public EstadoDoSemDor Estado => new(Ligada, Ligada && (ultimaFalha is null || ultimoSucesso > ultimaFalha),
+        ultimoSucesso, ultimaFalha, motivoDaFalha);
 
     public const string InstrucaoDoPaciente = """
         Você lê UMA mensagem que um paciente mandou pelo WhatsApp a uma clínica de acupuntura e dor,
@@ -118,13 +137,16 @@ public sealed class SemDorIA(Settings settings, IConfiguration config, ILogger<S
                 Betas = ["server-side-fallback-2026-07-01"],
                 Fallbacks = new Default(),
             }, limite.Token);
+            ultimoSucesso = DateTimeOffset.UtcNow;
             if (resposta.StopReason == "refusal") { logger.LogInformation("@SemDor: o modelo recusou ler a mensagem."); return null; }
             var texto = string.Concat(resposta.Content.Select(b => b.Value).OfType<BetaTextBlock>().Select(b => b.Text));
             return JsonSerializer.Deserialize<JsonElement>(texto);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            logger.LogWarning("@SemDor: a leitura pela IA falhou ({Erro}); segue o fluxo sem ela.", ex.GetType().Name);
+            ultimaFalha = DateTimeOffset.UtcNow;
+            motivoDaFalha = Motivo(ex);
+            logger.LogWarning("@SemDor: a leitura pela IA falhou ({Erro}: {Motivo}); segue o fluxo sem ela.", ex.GetType().Name, motivoDaFalha);
             return null;
         }
     }

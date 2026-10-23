@@ -47,7 +47,13 @@ builder.Services.AddSingleton<ClinicalDispatchWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<ClinicalDispatchWorker>());
 // A equipe pergunta ao sistema pelo WhatsApp da clínica (CRM_STAFF_WHATSAPP_ENABLED, StaffWhatsApp).
 // A IA do @SemDor (CRM_SEMDOR_AI_ENABLED + ANTHROPIC_API_KEY): só lê o texto livre — ver SemDorIA.
-builder.Services.AddSingleton<ISemDorIA, SemDorIA>();
+builder.Services.AddSingleton<SemDorIA>();
+builder.Services.AddSingleton<ISemDorIA>(sp => sp.GetRequiredService<SemDorIA>());
+// O @SemDor das secretárias (sugerir, resumir, etiquetar a fila): a MESMA IA; na demonstração,
+// respostas fixas para ver as telas sem chave (SemDorSecretaria.cs, docs/semdor-secretarias.md).
+builder.Services.AddSingleton<ISemDorSecretaria>(sp => sp.GetRequiredService<Settings>().Demo
+    ? new SemDorSecretariaDemo() : sp.GetRequiredService<SemDorIA>());
+builder.Services.AddHostedService<SemDorTriagemWorker>();
 builder.Services.AddSingleton<StaffWhatsApp>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<StaffWhatsApp>());
 builder.Services.AddSingleton<ClinicFlowWorker>();
@@ -153,7 +159,7 @@ if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
     new { version = string.Join('-', new[] { "index.html", "style.css", "clinic-ui.css", "workspace-ui.css", "flow-editor.css", "reception-settings.js", "reception-settings.css", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
 app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
 {
-    demo = settings.Demo, profile = settings.Profile, sendEnabled = settings.SendEnabled, whatsappOff = settings.WhatsAppOff,
+    demo = settings.Demo, profile = settings.Profile, semdor = app.Services.GetRequiredService<ISemDorSecretaria>().Ligada, sendEnabled = settings.SendEnabled, whatsappOff = settings.WhatsAppOff,
     agentId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), csrf = csrf.GetAndStoreTokens(ctx).RequestToken,
     agents = ctx.User.Identity?.IsAuthenticated == true || settings.Demo ? settings.Agents.Select(a => new { a.Id, a.Name }) : [],
     inboxes = ctx.User.Identity?.IsAuthenticated == true ? settings.Inboxes : [], queues = Settings.Queues,
@@ -217,11 +223,36 @@ api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
 });
 api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
     sessions.Touch(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
+api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); var triagens = store.Triagens(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
-    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.FileName ?? last.Type) : "Nova conversa" }; }); });
+    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.FileName ?? last.Type) : "Nova conversa",
+    // A etiqueta do @SemDor só vale enquanto o paciente espera a clínica (a última fala é dele).
+    semdor = !c.Closed && c.Messages.LastOrDefault()?.Direction == "in" && triagens.GetValueOrDefault(c.Id) is { } t
+        ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null }; }); });
+// O @SemDor das secretárias: só lê e redige; quem envia e decide é a secretária (regra 3 do CRM).
+api.MapPost("/conversations/{id}/semdor/sugestao", async (string id, PedidoAoSemDor input, Store store, ISemDorSecretaria ia, HttpContext ctx) => {
+    if (!ia.Ligada) throw new CrmException(409, "O @SemDor está desligado neste CRM.");
+    var rascunho = input.Rascunho?.Trim();
+    if (rascunho is { Length: > 4096 }) throw new CrmException(400, "O texto passou de 4.096 caracteres.");
+    var conversa = ConversaParaIA.De(store.Get(id));
+    if (string.IsNullOrEmpty(rascunho) && !conversa.TemFalaDoPaciente) throw new CrmException(409, "O paciente ainda não escreveu nada para o @SemDor responder.");
+    return await ia.SugerirAsync(conversa, rascunho, ctx.RequestAborted)
+        ?? throw new CrmException(502, "O @SemDor não respondeu agora. Escreva normalmente ou tente de novo em instantes.");
+});
+api.MapPost("/conversations/{id}/semdor/resumo", async (string id, Store store, ISemDorSecretaria ia, HttpContext ctx) => {
+    if (!ia.Ligada) throw new CrmException(409, "O @SemDor está desligado neste CRM.");
+    var conversa = ConversaParaIA.De(store.Get(id));
+    if (conversa.Falas.Count == 0) throw new CrmException(409, "Ainda não há conversa para resumir.");
+    return await ia.ResumirAsync(conversa, ctx.RequestAborted)
+        ?? throw new CrmException(502, "O @SemDor não conseguiu resumir agora. Tente de novo em instantes.");
+});
+// O estado da IA: todos veem se está funcionando; o motivo da falha é só da gestão.
+api.MapGet("/semdor/estado", (ISemDorSecretaria ia, HttpContext ctx, WorkspaceStore workspace) => {
+    var e = ia.Estado; var gestao = workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+    return new { e.Ligada, e.Funcionando, e.UltimoSucessoEm, e.UltimaFalhaEm, ultimaFalha = gestao ? e.UltimaFalha : (e.UltimaFalha.Length > 0 ? "Fale com a gestão." : "") };
+});
 api.MapPost("/conversations", (NewConversation input, HttpContext ctx, Store store) => store.Start(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
 api.MapPost("/conversations/{id}/read", (string id, ReadMarker input, HttpContext ctx, Store store) => { store.MarkRead(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.IncomingCount); return Results.Ok(); });
 api.MapGet("/templates/{sender}", (string sender, RichMessaging rich) => rich.Templates(sender));
