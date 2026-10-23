@@ -73,8 +73,9 @@ regras abaixo, e o PR diz em **UX · DX · CX** como cada uma foi atendida:
    regressão, e não se publica). Marcar usa `AgendaService.AgendarAsync`; cancelar usa
    `CancelarAsync`, que suspende as guias. Uma regra de agenda reescrita aqui seria uma segunda
    verdade.
-2. **O mesmo fato tem a mesma palavra nas duas pontas.** A resposta pelo WhatsApp (CRM) e a pelo
-   link do SMS (Clinica) gravam o mesmo contato, com o mesmo vocabulário. Na agenda do balcão,
+2. **O mesmo fato tem a mesma palavra nas duas pontas.** A resposta pelo WhatsApp (CRM) grava o
+   mesmo contato e o mesmo vocabulário do balcão (e da resposta pelo antigo link do SMS do Clinica,
+   que saiu na fase 3). Na agenda do balcão,
    "não vou" e "quero remarcar" aparecem como **"Não vem — remarcar"**, nunca como "Confirmou".
 3. **A mensagem ao paciente diz o que a clínica FEZ.** Ela não anuncia o que ninguém fez. Cancelar
    ou remarcar pela equipe não manda mensagem sozinho: a secretária revisa e envia.
@@ -82,10 +83,12 @@ regras abaixo, e o PR diz em **UX · DX · CX** como cada uma foi atendida:
    remarcar e cancelar repetem o mesmo comando quando a resposta se perde. Um segundo clique
    nunca cria um segundo horário nem cancela duas vezes.
 5. **SMS custa dinheiro.** O texto vai sem acento (GSM-7), em no máximo 3 partes, e cada aviso sai
-   uma vez só. Provedores aceitos: **Zenvia, Twilio ou API própria**, os mesmos do lembrete do
-   Clinica. **Em produção é a Brevo**, pela API própria (`generic`), com os IPs das duas VPS
+   uma vez só. Provedores aceitos: **Zenvia, Twilio ou API própria**. **O CRM é o único que manda
+   SMS** (fase 3 Recepção×CRM, out/2026: o lembrete de SMS do Clinica saiu). **Em produção é a Brevo**, pela API própria (`generic`), com os IPs das duas VPS
    liberados lá. **A clínica não usa a Infobip para SMS** (decisão de out/2026).
-6. **PARAR vale para os dois canais**, e **nada sai sem configuração**: sem a variável, a feature
+6. **PARAR vale para os dois canais e para as duas pontas** (revoga a autorização de mensagens
+   no Clinica pela ponte), **o recall só convida quem autorizou e está na fila de recall da
+   clínica**, e **nada sai sem configuração**: sem a variável, a feature
    fica desligada e tudo funciona como antes.
 
 ## Produção

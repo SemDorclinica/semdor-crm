@@ -47,7 +47,7 @@ public sealed class PatientSelectionTests : IDisposable
         "Pessoa fictícia " + patient, phone, now.AddDays(id), "A", "Acupuntura", "Equipe fictícia",
         "scheduled", "internal-revision-" + id, "pending");
     RecallCandidate Candidate(int patient, string phone) => new("internal-key-" + patient, patient,
-        "Pessoa fictícia " + patient, phone, "return", "Retorno", DateOnly.FromDateTime(now.AddDays(-90).Date),
+        "Pessoa fictícia " + patient, phone, "existing", "Retorno", DateOnly.FromDateTime(now.AddDays(-90).Date),
         90, 900 + patient, "internal-recall-revision", true, "", null, null);
     void Seed()
     {

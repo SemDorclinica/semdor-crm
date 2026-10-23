@@ -111,8 +111,8 @@ public sealed class AccessHttpTests : IDisposable
             new(1,10,"Pessoa A",visible.Contact,now.AddDays(1),"A","Acupuntura","Equipe","scheduled","r1","pending"),
             new(2,20,"Pessoa B",visible.Contact,now.AddDays(2),"B","BSV","Equipe","scheduled","r2","responded"),
             new(3,30,"Segredo",hidden.Contact,now.AddDays(3),"C","Outro","Equipe","scheduled","r3","pending")]));
-        store.SyncRecall(new(now,[new("bsv-10",10,"Pessoa A",visible.Contact,"bsv","BSV",DateOnly.FromDateTime(now.AddDays(-90).Date),90,null,"r1",true,"",null,null),
-            new("private",30,"Segredo",hidden.Contact,"return","Retorno",DateOnly.FromDateTime(now.AddDays(-90).Date),90,null,"r2",true,"",null,null)]));
+        store.SyncRecall(new(now,[new("existing:10",10,"Pessoa A",visible.Contact,"existing","BSV",DateOnly.FromDateTime(now.AddDays(-90).Date),90,null,"r1",true,"",null,null),
+            new("private",30,"Segredo",hidden.Contact,"existing","Retorno",DateOnly.FromDateTime(now.AddDays(-90).Date),90,null,"r2",true,"",null,null)]));
         using var client=await Client("attendant");var version=store.Get(visible.Id).Version;var jobs=store.Jobs().Count;
         var view=await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{visible.Id}/clinic-context");
         Assert.True(view.GetProperty("sharedPhone").GetBoolean());Assert.Equal(2,view.GetProperty("patients").GetArrayLength());
@@ -148,10 +148,8 @@ public sealed class AccessHttpTests : IDisposable
     [Fact] public async Task EligibleRecallStillShowsPausedWhenGlobalRoutineIsDisabled()
     {
         store.Change(hidden.Id,"finance","close",new(hidden.Version,null,null));
-        var config=store.RecallConfig();config.Rules.Single(r=>r.Kind=="bsv").Enabled=true;
-        store.SaveRecall(config,"admin",workspace);
         var now=DateTimeOffset.UtcNow;
-        store.SyncRecall(new(now,[new("bsv-10",10,"Paciente de teste",hidden.Contact,"bsv","BSV",DateOnly.FromDateTime(now.AddDays(-90).Date),90,null,"r1",true,"",null,null)]));
+        store.SyncRecall(new(now,[new("existing:10",10,"Paciente de teste",hidden.Contact,"existing","BSV",DateOnly.FromDateTime(now.AddDays(-90).Date),90,null,"r1",true,"",null,null)]));
         using var client=await Client("finance");var view=await client.GetFromJsonAsync<JsonElement>($"/api/conversations/{hidden.Id}/clinic-context");
         Assert.False(view.GetProperty("recallEnabled").GetBoolean());
         var recall=Assert.Single(view.GetProperty("recalls").EnumerateArray());

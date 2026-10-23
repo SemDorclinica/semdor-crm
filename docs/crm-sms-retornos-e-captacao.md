@@ -16,7 +16,7 @@ homologação. Não declara implantação em produção.
 | Canal SMS na caixa de entrada | `Sms.cs` (`SmsChannel`, `SmsSender`, `ChannelSender`) | SMS vira uma conversa como qualquer outra: fila, responsável, transferência, notas, conclusão e auditoria. Remetente reservado `sms`. |
 | Envio por canal | `ChannelSender : IMessageSender` | Respostas, menus, avisos, recall e envios do Clínico escolhem o fio pelo canal da conversa. Nenhum fluxo antigo mudou de assinatura. |
 | Texto sem acento | `SmsChannel.ToGsm`, `Segments`, `Prepare` | O que sai (e fica gravado) é GSM-7: 160 caracteres por parte. Até 3 partes. A mesma regra de `Clinica.Domain.TextoSms`. |
-| Provedores | `SmsOptions` / `SmsSender.Build` | Zenvia, Twilio e API própria (JSON), os mesmos do lembrete do Clinica. **A Infobip não é usada para SMS.** |
+| Provedores | `SmsOptions` / `SmsSender.Build` | Zenvia, Twilio e API própria (JSON). Desde a fase 3 Recepção×CRM (23/10/2026) **o CRM é o único que manda SMS**: o lembrete de SMS do Clinica e a configuração de provedor de lá saíram. **A Infobip não é usada para SMS.** |
 | Respostas e entrega | `POST /webhooks/sms/incoming` e `/webhooks/sms/reports` | Zenvia, Twilio (formulário) e formato genérico. Mesma autenticação Basic dos webhooks do WhatsApp. |
 | PARAR único | `ApplyRecallResponse` | PARAR/SAIR/STOP por WhatsApp **ou** SMS suspende marketing e convites de retorno do número nos dois canais. |
 | Pedidos de retorno | `Callbacks.cs`, página **Retornos e recuperação** | Quem pede para a clínica ligar: prazo, responsável, tentativas, resultado e conferência na agenda. |

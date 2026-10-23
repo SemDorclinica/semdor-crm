@@ -4,12 +4,10 @@ using System.Text.RegularExpressions;
 
 namespace Clinica.Crm;
 
-public sealed class RecallRule
-{
-    public string Kind {get;set;}="return";
-    public bool Enabled {get;set;}
-    public int Days {get;set;}=60;
-}
+// Fase 3 Recepção×CRM (out/2026): o recall do CRM convida SÓ quem está na fila de recall da
+// clínica e só quem tem autorização de mensagem vigente lá; os DIAS sem vir são os do Gerente
+// (RecallSnapshot.InactivityDays). Aqui ficam o canal, o modelo, a janela de horário, o limite
+// diário e o intervalo — as "regras por tipo" com dias próprios (RecallRule) saíram.
 public sealed class RecallConfig:WorkspaceItem
 {
     public bool Enabled {get;set;}
@@ -26,14 +24,12 @@ public sealed class RecallConfig:WorkspaceItem
     public string Channel {get;set;}="whatsapp";
     public string SmsText {get;set;}=DefaultSmsText;
     public const string DefaultSmsText="Ola {nome}, sentimos sua falta na Clinica SemDor! Quer agendar seu retorno? Responda aqui ou envie LIGAR. Para nao receber mais, responda PARAR.";
-    public RecallRule[] Rules {get;set;}=[new(){Kind="existing"},new(){Kind="return"},new(){Kind="bsv"},new(){Kind="acupuncture"}];
 }
 public sealed record RecallPreview(RecallCandidate Candidate,string Status,string Reason,string? ConversationId);
 public sealed record RecallOptOut(DateTimeOffset At,string MessageId);
 
 public sealed partial class Store
 {
-    public static readonly string[] RecallKinds=["existing","return","bsv","acupuncture"];
     static readonly TimeZoneInfo RecallZone=TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo");
     public RecallConfig RecallConfig(){using var db=Open();return RecallConfig(db);}
     static string RecallSender(RecallConfig c)=>c.Channel=="sms"?SmsChannel.Sender:c.Sender;
@@ -43,12 +39,11 @@ public sealed partial class Store
     public RecallConfig SaveRecall(RecallConfig input,string actor,WorkspaceStore workspace)
     {
         workspace.RequireManager(actor);
-        if(input.Rules is null||input.Rules.Length!=4||!input.Rules.All(r=>r is not null&&RecallKinds.Contains(r.Kind)&&r.Days is >=1 and <=3650)||input.Rules.Select(r=>r.Kind).Distinct().Count()!=4
-            ||input.CooldownDays is <1 or >365||input.DailyLimit is <1 or >500||input.StartHour is <0 or >23||input.EndHour<=input.StartHour||input.EndHour>24
+        if(input.CooldownDays is <1 or >365||input.DailyLimit is <1 or >500||input.StartHour is <0 or >23||input.EndHour<=input.StartHour||input.EndHour>24
             ||input.Channel is not ("whatsapp" or "sms" or "whatsapp-sms")
             ||input.Channel!="sms"&&!settings.Inboxes.Any(i=>i.Sender==input.Sender)||!Regex.IsMatch(input.TemplateLanguage??"","^[a-z]{2}(_[A-Z]{2})?$")
-            ||input.TemplateName is null||input.TemplateName.Length>100||input.Enabled&&(!input.Rules.Any(r=>r.Enabled)||input.Channel!="sms"&&!Regex.IsMatch(input.TemplateName,"^[a-z0-9_]+$")))
-            throw new CrmException(400,"Confira as regras, canal, modelo, número, intervalo, limite diário e horário de envio.");
+            ||input.TemplateName is null||input.TemplateName.Length>100||input.Enabled&&input.Channel!="sms"&&!Regex.IsMatch(input.TemplateName,"^[a-z0-9_]+$"))
+            throw new CrmException(400,"Confira canal, modelo, número, intervalo, limite diário e horário de envio.");
         if(input.Channel=="sms")input.Sender=settings.Inboxes.FirstOrDefault()?.Sender??input.Sender;
         input.SmsText=(input.SmsText??"").Trim();
         if(input.Channel!="whatsapp") {
@@ -70,19 +65,20 @@ public sealed partial class Store
         if(snapshot is null)return [];
         var jobs=FlowJobs(db);var conversations=All(db);var result=new List<RecallPreview>();
         var today=DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now,RecallZone).DateTime);
-        foreach(var candidate in snapshot.Candidates.Where(c=>phone is null||c.Phone==phone).OrderBy(c=>Array.IndexOf(RecallKinds,c.Kind)).ThenByDescending(c=>c.Days))
+        foreach(var candidate in snapshot.Candidates.Where(c=>phone is null||c.Phone==phone).OrderByDescending(c=>c.Days))
         {
-            var rule=config.Rules.Single(r=>r.Kind==candidate.Kind);
             var prior=jobs.Where(j=>j.Kind=="recall"&&j.Recall?.PatientId==candidate.PatientId).OrderByDescending(j=>j.At).FirstOrDefault();
             var reason=candidate.BlockReason;
             var c=conversations.FirstOrDefault(c=>c.Contact==candidate.Phone&&c.Sender==RecallSender(config));
-            // Sem trava de consentimento (out/2026, decisão da direção): o recall é a clínica
-            // retomando o tratamento do próprio paciente. Quem pediu para parar (PARAR) fica de fora.
+            // Fase 3 Recepção×CRM (out/2026): a trava de consentimento VOLTOU. O recall usa um modelo
+            // de MARKETING da Meta, que exige o aceite do paciente; a autorização mora no Clinica (termo
+            // do BSV ou termo LGPD) e a ponte já devolve o bloqueio — conferir aqui também segura a
+            // ponte antiga. E só a fila de recall da clínica: as listas que a ponte montava fora dela saíram.
+            if(reason==""&&candidate.Kind!="existing")reason="Fora da fila de recall da clínica";
+            if(reason==""&&!candidate.Consent)reason="Sem autorização de mensagem";
             if(reason==""&&!Regex.IsMatch(candidate.Phone,"^[0-9]{10,15}$"))reason="Telefone inválido";
             if(reason==""&&config.Channel=="sms"&&!SmsChannel.Mobile(candidate.Phone))reason="Sem celular para SMS";
             if(reason==""&&FlowRead<RecallOptOut>(db,"recall-optout",candidate.Phone) is not null)reason="Paciente pediu para parar";
-            if(reason==""&&!rule.Enabled)reason="Regra pausada";
-            if(reason==""&&candidate.Days<rule.Days)reason="Ainda não atingiu o período";
             if(reason==""&&candidate.NextContact>today)reason="Próximo contato ainda não venceu";
             if(reason==""&&candidate.LastContact>now.AddDays(-config.CooldownDays))reason="Contato recente no sistema da clínica";
             if(reason==""&&jobs.Any(j=>j.Kind=="recall"&&j.State=="uncertain"&&(j.Recall?.PatientId==candidate.PatientId||j.Recall?.Phone==candidate.Phone)))reason="Envio incerto: conferir na Infobip";
@@ -117,7 +113,7 @@ public sealed partial class Store
         if(!config.Enabled||config.Version!=job.ConfigVersion||!RecallHours(config,now))throw new CrmException(409,"Recall pausado, alterado ou fora do horário permitido.");
         if(FlowRead<RecallOptOut>(db,"recall-optout",a.Phone) is not null)throw new CrmException(409,"Paciente pediu para parar as mensagens de recall.");
         var snapshot=FlowRead<RecallSnapshot>(db,"recall","snapshot");var latest=snapshot?.Candidates.FirstOrDefault(c=>c.Key==a.Key);
-        if(snapshot is null||now-snapshot.SyncedAt>TimeSpan.FromMinutes(5)||latest is null||latest.Revision!=a.Revision||latest.BlockReason!=""
+        if(snapshot is null||now-snapshot.SyncedAt>TimeSpan.FromMinutes(5)||latest is null||latest.Revision!=a.Revision||latest.BlockReason!=""||!latest.Consent||latest.Kind!="existing"
             ||latest.LastContact>now.AddDays(-config.CooldownDays))throw new CrmException(409,"O recall mudou na clínica. Confira a prévia atualizada.");
         var c=Read(db,job.ConversationId);
         if(c.LastIncoming>job.At)throw new CrmException(409,"Paciente enviou mensagem após o planejamento; equipe deve acompanhar.");
@@ -144,6 +140,12 @@ public sealed partial class Store
     {
         if(input.Text.Trim().ToUpperInvariant() is "PARAR" or "SAIR" or "CANCELAR RECALL" or "STOP") {
             FlowPut(db,"recall-optout",c.Contact,new RecallOptOut(DateTimeOffset.UtcNow,input.Id));
+            // UM PARAR SÓ (fase 3 Recepção×CRM): a autorização de mensagens do Clinica também cai,
+            // pela ponte (/crm/v1/consent/optout), para as duas pontas concordarem. É um registro
+            // na clínica, como o "recall-notice": não manda mensagem e repete até a ponte responder.
+            var optout=new ClinicFlowJob{Id="consent-optout-"+input.Id,Kind="consent-optout",ConversationId=c.Id,
+                ConsentOptOut=new(Guid.NewGuid().ToString("N"),c.Contact,input.Id,input.At,SmsChannel.Is(c)?"sms":"whatsapp"),Description="Revogando a autorização de mensagens na clínica"};
+            if(FlowRead<ClinicFlowJob>(db,"flowjob",optout.Id) is null)FlowPut(db,"flowjob",optout.Id,optout);
             c.Audit.Add(new(DateTimeOffset.UtcNow,"Paciente",SmsChannel.Is(c)?"Pediu por SMS para suspender marketing e convites de retorno (vale para WhatsApp e SMS)":"Pediu para suspender marketing e convites de retorno (vale para WhatsApp e SMS)"));
             EnqueueText(db,c,"ack","Os convites de retorno e as mensagens de marketing foram suspensos para este numero, no WhatsApp e no SMS. Nossa equipe continua disponivel para atender voce.");return true;
         }
