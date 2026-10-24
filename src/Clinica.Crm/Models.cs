@@ -8,7 +8,7 @@ public sealed record Incoming(string Id, string Sender, string Contact, string N
 /// <summary>Relatório de entrega do provedor. Reason: o motivo da falha, em português, quando o provedor diz (out/2026).</summary>
 public sealed record Receipt(string Id, string Status, string? Reason = null);
 public sealed record Change(int Version, string? AgentId, string? Queue, string? Note = null);
-public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null, bool HumanChoice = false);
+public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null, bool HumanChoice = false, bool ContactRecordedByApp = false);
 public sealed record TemplateSelection(string Name, string Language, string[] Parameters, string[]? ButtonPayloads = null);
 public sealed record NewConversation(string Sender, string Contact, string Name);
 public sealed record ReadMarker(int IncomingCount);
@@ -81,6 +81,8 @@ public sealed class Message
     public string? ReplyToId { get; set; }
     public InteractiveMenu? Interactive { get; set; }
     public string? ActionId { get; set; }
+    /// <summary>O app já gravou o contato no Acompanhamento (AppReply.ContactRecordedByApp): sem aviso à ponte.</summary>
+    public bool ContactRecordedByApp { get; set; }
 }
 public sealed record Audit(DateTimeOffset At, string Actor, string Action);
 public sealed class CrmException(int status, string message) : Exception(message)

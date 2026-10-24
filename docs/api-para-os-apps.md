@@ -23,7 +23,7 @@ duas conveniências para um cliente que não roda no navegador.
 | `GET /api/conversations` | o objeto anônimo da linha 246 do `Program.cs` (`Id, Name, Contact, Channel, Sender, Queue, AgentId, Closed, Version, UpdatedAt, LastIncoming, Stage, Priority, PatientId, PatientName, FollowupState, ResumeAt, ClosedAt, waitingSince, deliveryAttention, resolution, awaitingMenu, unread, preview, semdor…`) | `AppConversationSummary` (os campos que a tela usa; `previewDirection` e `previewStatus` são NOVOS) |
 | `GET /api/conversations/{id}` | o `Conversation` inteiro (`Messages`, `Notes`, `Audit`, `Transfers`, `Resolutions`…) | `AppConversation` |
 | `POST /api/conversations` `NewConversation(Sender, Contact, Name)` | cria | `AppConversation` |
-| `POST /api/conversations/{id}/reply` `Reply(Version, Id, Text, AttachmentId?, Template?, ReplyToId?, …)` | envia; modelo via `TemplateSelection(Name, Language, Parameters)` | `AppConversation` |
+| `POST /api/conversations/{id}/reply` `Reply(Version, Id, Text, AttachmentId?, Template?, ReplyToId?, …, ContactRecordedByApp)` | envia; modelo via `TemplateSelection(Name, Language, Parameters)`. `ContactRecordedByApp` = o app já gravou o contato no Acompanhamento (o convite da retenção): o CRM não manda o aviso de contato à ponte, senão o mesmo envio conta duas tentativas (decisão da direção, 24/10) | `AppConversation` |
 | `POST /api/conversations/{id}/notes` `InternalNote(Version, Id, Text)` | nota interna | `AppConversation` |
 | `POST /api/conversations/{id}/read` `ReadMarker(IncomingCount)` | marca lida | 200 sem corpo |
 | `POST /api/conversations/{id}/claim` · `/transfer` · `/reopen` `Change(Version, AgentId?, Queue?, Note?)` | assumir, transferir, reabrir | `AppConversation` |

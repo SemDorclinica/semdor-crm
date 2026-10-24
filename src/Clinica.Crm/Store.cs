@@ -241,7 +241,7 @@ public sealed partial class Store
         cmd.Parameters.AddWithValue("$id", input.Id); cmd.Parameters.AddWithValue("$c", c.Id);
         if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador já utilizado em outra conversa.");
         var message = prepared ?? new Message { Text = text };
-        message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";
+        message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";message.ContactRecordedByApp=input.ContactRecordedByApp;
         MarkHumanTaken(db, c);
         c.Messages.Add(message); Save(db, c); return (c, message, true);
     });

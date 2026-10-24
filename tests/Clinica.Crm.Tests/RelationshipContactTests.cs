@@ -17,13 +17,13 @@ public sealed class RelationshipContactTests : IDisposable
         store = new(settings);
     }
 
-    string Enviar(int? paciente, string status = "accepted")
+    string Enviar(int? paciente, string status = "accepted", bool registradoPeloApp = false)
     {
         store.Receive([new(Guid.NewGuid().ToString(), "sender", "5522999422253", "Maria Fictícia", "Oi", "TEXT", DateTimeOffset.UtcNow)]);
         var c = store.List().Single();
         if (paciente is { } p && store.Get(c.Id).PatientId != p) store.LinkPatient(c.Id, "ana", p, "Maria Fictícia");
         c = store.TakeHuman(c.Id, "ana", store.Get(c.Id).Version);
-        var reply = new Reply(c.Version, Guid.NewGuid().ToString(), "Olá, Maria!");
+        var reply = new Reply(c.Version, Guid.NewGuid().ToString(), "Olá, Maria!", ContactRecordedByApp: registradoPeloApp);
         store.Reserve(c.Id, "ana", reply); store.Complete(c.Id, reply.Id, new(status));
         return c.Id;
     }
@@ -48,6 +48,13 @@ public sealed class RelationshipContactTests : IDisposable
     [Fact] public void Sem_ficha_identificada_nao_registra()
     {
         Enviar(null);
+        Assert.Empty(Avisos());
+    }
+
+    [Fact] public void Convite_que_o_app_ja_registrou_nao_conta_duas_vezes()
+    {
+        // O convite da retenção enviado pela Recepção: o app gravou o contato no caso; daqui, nada.
+        Enviar(42, registradoPeloApp: true);
         Assert.Empty(Avisos());
     }
 
