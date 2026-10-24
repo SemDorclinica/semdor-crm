@@ -24,6 +24,13 @@ public static class ListaDesde
     public static bool Mudou(Conversation c, DateTimeOffset desde) => c.UpdatedAt > desde - Margem;
 
     /// <summary>
+    /// A etiqueta do @SemDor (<see cref="SemDorTriagem"/>) é guardada FORA da conversa e não carimba UpdatedAt
+    /// (a secretária no meio de uma resposta não recebe "a conversa mudou"). Quem pede o "desde" recebe a
+    /// conversa de novo quando a etiqueta nasceu depois dele — com a mesma margem.
+    /// </summary>
+    public static bool Mudou(SemDorTriagem t, DateTimeOffset desde) => t.Em > desde - Margem;
+
+    /// <summary>
     /// Lê o "desde" (ISO-8601; sem fuso = UTC). Um "+" não codificado na URL chega como espaço
     /// ("…T12:00:00 00:00"): o espaço volta a ser "+". Nulo = inválido (a rota responde 400).
     /// </summary>

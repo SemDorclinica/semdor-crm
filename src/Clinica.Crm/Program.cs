@@ -261,7 +261,9 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
         ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null,
     previewDirection = c.Messages.LastOrDefault()?.Direction ?? "in", previewStatus = c.Messages.LastOrDefault()?.Status ?? "" }; }
     if (since is not { } d) return Results.Ok(visiveis.Select(Linha));
-    var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d)).ToArray();
+    // A etiqueta do @SemDor chega DEPOIS da mensagem (a leitura roda a cada 20 s) e fica fora da conversa: sem
+    // olhar a hora dela, o app só a veria na próxima lista inteira (minutos depois).
+    var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d) || triagens.GetValueOrDefault(c.Id) is { } t && ListaDesde.Mudou(t, d)).ToArray();
     return Results.Ok(new { conversations = mudaram.Select(Linha).ToArray(), closed = mudaram.Where(c => c.Closed).Select(c => c.Id).ToArray(), now }); });
 // O @SemDor das secretárias: só lê e redige; quem envia e decide é a secretária (regra 3 do CRM).
 api.MapPost("/conversations/{id}/semdor/sugestao", async (string id, PedidoAoSemDor input, Store store, ISemDorSecretaria ia, HttpContext ctx) => {

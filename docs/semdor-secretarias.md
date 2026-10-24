@@ -6,6 +6,11 @@ mesa de trabalho, sem trocar de tela. Ela **lê e redige**; quem decide e quem e
 
 ## O que a secretária vê
 
+Tudo o que a tabela mostra vale **também na tela de WhatsApp dos apps** (a Recepção nativa, desde 24/10:
+✨ no campo, ↶ depois da revisão, "✨ Resumo" no cabeçalho, as etiquetas na lista e o aviso da gestão no topo
+da lista) — pelas mesmas rotas, com a sessão do bilhete (`docs/api-para-os-apps.md` §9). Só o sino é o de cada
+lado: o do CRM web toca aqui; o dos apps é o da Recepção, que ainda não recebe a etiqueta de atenção.
+
 | Onde | O quê | Como funciona |
 |---|---|---|
 | Campo de resposta, ao lado do anexo | **✨** | Campo **vazio**: o @SemDor lê a conversa e escreve uma sugestão no campo. Campo **com texto**: ele corrige ortografia e tom, sem mudar o sentido, e o **↶** volta ao texto dela. Nada é enviado. |
@@ -45,8 +50,8 @@ Em `/etc/semdor-crm/production.env`: `CRM_SEMDOR_AI_ENABLED=true`, `ANTHROPIC_AP
 - **A chamada real não foi testada no desenvolvimento** (a chave fica só na VPS 2). Os testes usam
   uma IA falsa; a demonstração (`CRM_DEMO`) usa respostas fixas (`SemDorSecretariaDemo`). O
   primeiro uso real é em produção; falhando, o aviso da gestão diz o motivo.
-- **A IA não entra nos apps do Clinica**: a chave fica num servidor só. O chat dos apps continua
-  com as regras.
+- **A IA não roda nos apps do Clinica**: a chave fica num servidor só. A tela de WhatsApp dos apps chama
+  as rotas deste CRM (24/10); o chat da equipe dos apps continua com as regras.
 - **Não há envio automático nem resposta automática ao paciente.** É de propósito (regra 3).
 - O contrato com a Anthropic (DPA) e a base legal do art. 33 continuam pendentes
   (`Clinica/docs/conformidade-lgpd.md`, item 10).
