@@ -25,7 +25,7 @@ duas conveniências para um cliente que não roda no navegador.
 | `POST /api/conversations` `NewConversation(Sender, Contact, Name)` | cria | `AppConversation` |
 | `POST /api/conversations/{id}/reply` `Reply(Version, Id, Text, AttachmentId?, Template?, ReplyToId?, …)` | envia; modelo via `TemplateSelection(Name, Language, Parameters)` | `AppConversation` |
 | `POST /api/conversations/{id}/notes` `InternalNote(Version, Id, Text)` | nota interna | `AppConversation` |
-| `POST /api/conversations/{id}/read` `ReadMarker(IncomingCount)` | marca lida | 204 |
+| `POST /api/conversations/{id}/read` `ReadMarker(IncomingCount)` | marca lida | 200 sem corpo |
 | `POST /api/conversations/{id}/claim` · `/transfer` · `/reopen` `Change(Version, AgentId?, Queue?, Note?)` | assumir, transferir, reabrir | `AppConversation` |
 | `POST /api/conversations/{id}/reassign` `Change` | devolver à fila (`AgentId = null`) | `AppConversation` |
 | `POST /api/conversations/{id}/close` `ServiceClose(Version, Outcome, Summary, NextStep?, DueAt?, AgentId?)` | encerra com resultado | `AppConversation` |
@@ -56,7 +56,7 @@ abre pelo link quando a direção pedir).
    O PR do CRM e o PR do Clinica que a copia saem juntos.
 4. **`GET /api/conversations?desde=<ISO-8601>`** (opcional, barato): devolve só as conversas
    com `UpdatedAt > desde` **mais** os ids das que fecharam desde então
-   (`{ conversas: [...], fechadas: ["id", ...], agora: "<ISO>" }`). Sem `desde`, a lista
+   (`AppConversationsSince`: `{ conversations: [...], closed: ["id", ...], now: "<ISO>" }`). Sem `desde`, a lista
    inteira como hoje. É o que faz a releitura de 7 s da tela custar quase nada.
 5. **Documentar o fluxo de entrada para um cliente HTTP** (aqui, §4), porque o antiforgery
    foi desenhado para o navegador.
@@ -101,7 +101,56 @@ abre pelo link quando a direção pedir).
   quando a tela nativa entrar. Risco: só o de um campo renomeado escapar — é o que o teste
   existe para pegar antes da clínica.
 
-## 7. Depois deste PR
+## 7. O que foi entregue (24/10/2026)
+
+- **`GET /api/conversations`** devolve tudo o que `AppConversationSummary` declara: ganhou
+  `previewDirection` (`"in"` | `"out"` da última mensagem; `"in"` quando não há mensagem) e
+  `previewStatus` (o `Status` dela; `""` sem mensagem). Nada saiu nem mudou de nome: o `app.js`
+  lê o mesmo objeto (um objeto só — a linha da web é um superconjunto do record).
+- **`GET /api/conversations?desde=<ISO-8601>`** devolve `AppConversationsSince`. `now` é a hora do
+  servidor lida ANTES da leitura. Codifique o valor na URL (`Uri.EscapeDataString`); um `+` sem
+  codificar, que chega como espaço, também é aceito. Valor inválido: `400` com `AppError`.
+  - **Margem de 5 s** (`ListaDesde.Margem`): a resposta inclui também o que mudou até 5 s ANTES
+    do `desde`. `Store.Save` carimba `UpdatedAt` antes de a transação confirmar; sem a margem, uma
+    escrita confirmada durante a leitura anterior ficaria para trás para sempre. O app junta por
+    `Id`, então repetir uma linha não custa nada.
+  - **O que carimba `UpdatedAt`**: toda escrita na conversa passa por `Store.Save` — mensagem
+    recebida, envio (reserva e resultado), relatório de entrega `delivered`/`seen`/`failed`,
+    assumir, transferir (pedido e aceite), encerrar, reabrir, devolver à fila, ligar ficha, nota.
+  - **O que NÃO carimba** (lacunas conhecidas; a lista inteira, sem `desde`, corrige): (1) a
+    marca de leitura (`read_markers`, por pessoa) — o `unread` zerado noutro aparelho só chega na
+    lista inteira; (2) a conversa que SAIU da visão de quem pede (transferida para fila que a
+    pessoa não vê) não volta no `desde`, nem em `closed`; (3) o que é calculado na hora sem
+    gravar na conversa (`waitingBusinessSeconds`, etiqueta do `@SemDor`). **O app relê a lista
+    inteira ao abrir a tela e de tempos em tempos** (a cada poucos minutos), e usa o `desde` entre
+    uma e outra.
+- **`tests/Clinica.Crm.Tests/ApiParaOsAppsTests.cs`**: cada rota do §2 chamada pelo app em memória
+  (entrada por bilhete, sessão anônima e logada, lista, lista com `desde`, conversa, nova conversa,
+  reply de texto/modelo/anexo, notes, read, claim, transfer, reopen, reassign, close, patient,
+  attachments, templates, workspace e as respostas de erro). Reprova quando uma propriedade do
+  record não vem no JSON (por reflexão, em camelCase, nos aninhados também) e desserializa com
+  `JsonSerializerDefaults.Web`. Inclui o teste da identidade do arquivo (SHA-256 igual ao do
+  Clinica).
+- **Defeito achado pelo teste e corrigido**: `Store.TeamProfiles` (as checagens de gestão de
+  reorganizar e de pedir transferência pela gestão) tratava como administrador o PRIMEIRO da lista
+  da equipe, também com o login do sistema — enquanto `WorkspaceStore.Team` já usava quem gerencia
+  usuários no Clinica. Agora as duas seguem a mesma regra.
+
+**O que NÃO foi feito, e por quê**
+
+- `ApiParaOsApps.cs` não mudou (mesmo SHA-256). Dois comentários dele não batem com o servidor
+  e ficam para a próxima troca de contrato, nos dois repositórios juntos: (a) o `AppReply.Id`
+  (e o `AppNoteRequest.Id`) é Guid **"D"** (com hífens) — o servidor recusa "N" com `400`; (b) os
+  `Status` de saída que o CRM grava são `sending`, `accepted`, `simulated`, `uncertain`,
+  `delivered`, **`seen`** (lida) e `failed` — não `queued`/`sent`/`read`. O app desenha o tick por
+  esses valores.
+- `read` continua `200` sem corpo (o documento dizia `204`): trocar não traz nada e o `app.js`
+  já lê assim.
+- O `desde` não ganhou campo para "saiu da sua visão" nem para leitura noutro aparelho: seria
+  campo novo no contrato e coluna nova em `read_markers`; a releitura inteira periódica resolve
+  com zero peça nova.
+
+## 8. Depois deste PR
 
 Fase 1 no Clinica (`docs/whatsapp-nativo-implementacao.md`, PRs 1–5). Fase 3 remove daqui o
 `modo=recepcao`, o `modo-recepcao.js`, `CRM_EMBED_ORIGINS` e o `ModoRecepcaoHttpTests` — a

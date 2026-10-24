@@ -243,14 +243,26 @@ api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
 });
 api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
     sessions.Touch(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); var triagens = store.Triagens(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
+// A lista da caixa de entrada. Sem "desde": a lista inteira, como o app.js sempre leu. Com "desde" (ISO-8601):
+// AppConversationsSince (docs/api-para-os-apps.md) — só o que mudou, os ids encerrados entre elas e o "now"
+// da próxima releitura. Toda escrita na conversa passa por Store.Save, que carimba UpdatedAt (ListaDesde.cs).
+// previewDirection/previewStatus: a direção e o Status da última mensagem, para o tick da lista nos apps.
+api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    DateTimeOffset? since = desde is null ? null : ListaDesde.Ler(desde) ?? throw new CrmException(400, "Parâmetro \"desde\" inválido. Use data e hora ISO-8601, como 2026-10-24T12:00:00Z.");
+    var now = DateTimeOffset.UtcNow; // ANTES de ler: o que mudar durante a leitura volta na próxima releitura.
+    var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); var triagens = store.Triagens(); var visiveis = access.Conversations(actor,snapshot.Conversations);
+    object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
     messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.FileName ?? last.Type) : "Nova conversa",
     // A etiqueta do @SemDor só vale enquanto o paciente espera a clínica (a última fala é dele).
     semdor = !c.Closed && c.Messages.LastOrDefault()?.Direction == "in" && triagens.GetValueOrDefault(c.Id) is { } t
-        ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null }; }); });
+        ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null,
+    previewDirection = c.Messages.LastOrDefault()?.Direction ?? "in", previewStatus = c.Messages.LastOrDefault()?.Status ?? "" }; }
+    if (since is not { } d) return Results.Ok(visiveis.Select(Linha));
+    var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d)).ToArray();
+    return Results.Ok(new { conversations = mudaram.Select(Linha).ToArray(), closed = mudaram.Where(c => c.Closed).Select(c => c.Id).ToArray(), now }); });
 // O @SemDor das secretárias: só lê e redige; quem envia e decide é a secretária (regra 3 do CRM).
 api.MapPost("/conversations/{id}/semdor/sugestao", async (string id, PedidoAoSemDor input, Store store, ISemDorSecretaria ia, HttpContext ctx) => {
     if (!ia.Ligada) throw new CrmException(409, "O @SemDor está desligado neste CRM.");

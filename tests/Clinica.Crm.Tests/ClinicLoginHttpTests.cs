@@ -17,7 +17,7 @@ namespace Clinica.Crm.Tests;
 // quem é a equipe e confere a senha, e a frase dela chega inteira à tela.
 public sealed class ClinicLoginHttpTests : IDisposable
 {
-    const string Senha = "senha-do-sistema";
+    internal const string Senha = "senha-do-sistema"; // também em ApiParaOsAppsTests
     readonly ProductionFixture fixture = new();
     readonly WebApplicationFactory<Program> factory;
     readonly TeamClinic clinic = new();
@@ -138,7 +138,8 @@ public sealed class ClinicLoginHttpTests : IDisposable
 
     public void Dispose() { factory.Dispose(); fixture.Dispose(); }
 
-    sealed class TeamClinic : IClinicConnector
+    // A ponte falsa: também sobe o app em memória de ApiParaOsAppsTests (o contrato da API para os apps).
+    internal sealed class TeamClinic : IClinicConnector
     {
         public bool ForaDoAr;
         public int BilhetesConferidos;
