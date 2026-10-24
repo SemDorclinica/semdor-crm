@@ -335,13 +335,3 @@ body:not(.is-manager) [data-management], body:not(.is-manager) .nav-group-manage
 .agenda-answer[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-wash); color: var(--brand); }
 .agenda-answer:disabled { opacity: .45; cursor: default; }
 .agenda-row .small-button { white-space: nowrap; }
-
-/* Modo Recepção (modo-recepcao.js, docs/modo-recepcao.md): o CRM dentro do app da Recepção.
-   A Recepção já tem Agenda, Meu dia, Relacionamento (Acompanhamento) e o sino dos avisos de
-   confirmação; aqui eles somem inteiros — menu, atalhos e sino — para não haver duas portas. */
-html.modo-recepcao [data-page="clinic"],
-html.modo-recepcao [data-page="today"],
-html.modo-recepcao [data-page="relationship"],
-html.modo-recepcao #notifications,
-html.modo-recepcao #noticeCount,
-html.modo-recepcao #noticePanel { display: none !important; }

@@ -72,8 +72,8 @@ abre pelo link quando a direção pedir).
 5. 401 em qualquer chamada              → volta ao passo 1 com um bilhete novo (o app emite); UMA vez
 ```
 
-- `SameSite=Strict` dos cookies **não atrapalha** um cliente HTTP (não há navegador); a variável
-  `CRM_EMBED_ORIGINS` continua só para a moldura e sai na fase 3.
+- `SameSite=Strict` dos cookies **não atrapalha** um cliente HTTP (não há navegador). A
+  `CRM_EMBED_ORIGINS` da moldura saiu na fase 3 (24/10): o CRM não abre em moldura nenhuma.
 - O rate limit `login` vale para o ticket também: a renovação a cada 2 h por usuário cabe com
   folga; **não** entre a cada chamada.
 - Toda escrita leva a `Version` da conversa; `409` = alguém mexeu antes: o app relê e mostra.
@@ -152,6 +152,8 @@ abre pelo link quando a direção pedir).
 
 ## 8. Depois deste PR
 
-Fase 1 no Clinica (`docs/whatsapp-nativo-implementacao.md`, PRs 1–5). Fase 3 remove daqui o
-`modo=recepcao`, o `modo-recepcao.js`, `CRM_EMBED_ORIGINS` e o `ModoRecepcaoHttpTests` — a
-entrada por bilhete **fica**.
+Fase 1 no Clinica (`docs/whatsapp-nativo-implementacao.md`, PRs 1–5). **A fase 3 aconteceu em
+24/10:** saíram daqui o `modo=recepcao`, o `modo-recepcao.js`, o `CRM_EMBED_ORIGINS`, os cookies
+`SameSite=None` da moldura e os testes deles (`docs/modo-recepcao.md` ficou como registro). A
+entrada por bilhete **fica**. Na VPS 2, a linha `CRM_EMBED_ORIGINS` do `production.env` pode sair:
+o CRM novo não a lê mais.

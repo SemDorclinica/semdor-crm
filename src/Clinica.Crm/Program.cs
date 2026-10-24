@@ -99,24 +99,18 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
     {
         o.Cookie.Name = s.Demo ? "clinica.crm.demo" : s.Production ? "clinica.crm.production" : "clinica.crm.piloto";
         o.TicketDataFormat = new TicketDataFormat(protection.CreateProtector("Clinica.Crm", s.Demo ? "demo" : s.Production ? "production" : "piloto", "ReceptionSessions.v1"));
-        // Modo Recepção: dentro da moldura do app o CRM é "outro site", e um cookie Strict não iria.
-        // O CSRF continua barrado pelo cabeçalho X-CSRF-TOKEN que toda escrita exige.
-        if (s.EmbedOrigins.Length > 0) o.Cookie.SameSite = SameSiteMode.None;
     });
 builder.Services.AddAntiforgery(o => {
     o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SameSite = SameSiteMode.Strict;
     o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
-builder.Services.AddOptions<AntiforgeryOptions>()
-    .Configure<Settings>((o, s) => { if (s.EmbedOrigins.Length > 0) o.Cookie.SameSite = SameSiteMode.None; });
 builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429;
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
 var app = builder.Build();
 settings = app.Services.GetRequiredService<Settings>();
-// Só as origens do modo Recepção podem pôr o CRM numa moldura; sem elas, nenhuma (como sempre).
-var csp = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors "
-    + (settings.EmbedOrigins.Length > 0 ? string.Join(' ', settings.EmbedOrigins) : "'none'") + "; base-uri 'none'; form-action 'self'";
+// O CRM não abre em moldura nenhuma (fase 3, 24/10: a Recepção usa a tela nativa, que fala com /api/*).
+var csp = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 RecoveryGuard.ValidateStartup(settings, app.Configuration);
 // This pilot has one app instance per SQLite database. Prevent a second instance
 // from resetting an active submission while the first is still using the database.
@@ -204,7 +198,7 @@ app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf
         new Claim(ReceptionSessions.ClaimType, sessions.Start(agent.Id))], CookieAuthenticationDefaults.AuthenticationScheme);
     await ctx.SignInAsync(new ClaimsPrincipal(identity)); return Results.Ok();
 }).RequireRateLimiting("login");
-// Modo Recepção (out/2026, docs/modo-recepcao.md): o bilhete de uso único do app da Recepção.
+// O bilhete de uso único dos apps da clínica (out/2026): é por ele que a tela nativa do WhatsApp entra.
 // Mesmo CSRF e mesmo limite do login; a ponte diz se o bilhete vale e QUEM é a pessoa — o CRM
 // nunca vê senha. Bilhete recusado não é erro: a tela mostra a frase e o login de sempre.
 app.MapPost("/api/login/ticket", async (Clinica.Crm.Contracts.ClinicTicketLogin input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions, IClinicConnector clinic) =>

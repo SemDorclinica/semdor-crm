@@ -40,18 +40,6 @@ public sealed class Settings
     public Inbox[] Inboxes { get; init; } = [];
     public SmsOptions Sms { get; init; } = SmsOptions.Off;
     public string LeadToken { get; init; } = "";
-    // Modo Recepção (out/2026, docs/modo-recepcao.md): as origens que podem abrir o CRM DENTRO de
-    // outra página — o app da Recepção é https://0.0.0.0 (o BlazorWebView da suíte). Vazio = o CRM
-    // não abre em moldura nenhuma e os cookies continuam SameSite=Strict, como sempre.
-    public string[] EmbedOrigins { get; init; } = [];
-    public static string[] ReadEmbedOrigins(string? value)
-    {
-        var origins = (value ?? "").Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var o in origins)
-            if (!Uri.TryCreate(o, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.PathAndQuery != "/" || o.EndsWith('/') || u.UserInfo.Length > 0)
-                throw new InvalidOperationException("CRM_EMBED_ORIGINS aceita só origens https, sem caminho (ex.: https://0.0.0.0).");
-        return origins;
-    }
     // WhatsApp senders plus the SMS channel when it is configured.
     // Sem nenhuma variável INFOBIP_* o WhatsApp fica DESLIGADO (out/2026: a clínica sobe o CRM
     // só com SMS e liga o WhatsApp depois). Configuração pela metade continua sendo erro.
@@ -141,7 +129,6 @@ public sealed class Settings
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = testRecipient, Meta = meta, WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes, Sms = sms,
-            LeadToken = demo ? "demo-lead-token-local-0000000000" : Get("CRM_LEAD_TOKEN") is { Length: >= 24 } lead ? lead : "",
-            EmbedOrigins = ReadEmbedOrigins(Get("CRM_EMBED_ORIGINS")) };
+            LeadToken = demo ? "demo-lead-token-local-0000000000" : Get("CRM_LEAD_TOKEN") is { Length: >= 24 } lead ? lead : "" };
     }
 }
