@@ -18,21 +18,21 @@ duas conveniências para um cliente que não roda no navegador.
 
 | Rota | Hoje | Record de resposta a nomear |
 |---|---|---|
-| `GET /api/session` | anônimo devolve `csrf` e o cookie antiforgery; logado devolve `agentId`, `agents`, `inboxes`, `queues`, `sms`, `attachmentsEnabled` | `SessaoDoApp` |
-| `POST /api/login/ticket` `{ ticket }` | entra pelo bilhete (ponte `/crm/login/ticket`), cookie 2 h, rate limit `login` | `EntradaDoApp` (`agentId`, `name`) |
-| `GET /api/conversations` | o objeto anônimo da linha 246 do `Program.cs` (`Id, Name, Contact, Channel, Sender, Queue, AgentId, Closed, Version, UpdatedAt, LastIncoming, Stage, Priority, PatientId, PatientName, FollowupState, ResumeAt, ClosedAt, waitingSince, deliveryAttention, resolution, awaitingMenu, unread, preview, semdor…`) | `ConversaResumo` — **só o que a tela usa**: `Id, Name, Contact, Channel, Sender, Queue, AgentId, Closed, Version, UpdatedAt, LastIncoming, PatientId, PatientName, Unread, Preview, PreviewDirection, PreviewStatus, AwaitingMenu, DeliveryAttention, Resolution` |
-| `GET /api/conversations/{id}` | o `Conversation` inteiro (`Messages`, `Notes`, `Audit`, `Transfers`, `Resolutions`…) | `ConversaCompleta` = `Conversation` como está, documentado campo a campo |
-| `POST /api/conversations` `NewConversation(Sender, Contact, Name)` | cria | `ConversaCompleta` |
-| `POST /api/conversations/{id}/reply` `Reply(Version, Id, Text, AttachmentId?, Template?, ReplyToId?, …)` | envia; modelo via `TemplateSelection(Name, Language, Parameters)` | `ConversaCompleta` |
-| `POST /api/conversations/{id}/notes` `InternalNote(Version, Id, Text)` | nota interna | `ConversaCompleta` |
+| `GET /api/session` | anônimo devolve `csrf` e o cookie antiforgery; logado devolve `agentId`, `agents`, `inboxes`, `queues`, `sms`, `attachmentsEnabled` | `AppSession` |
+| `POST /api/login/ticket` `{ ticket }` | entra pelo bilhete (ponte `/crm/login/ticket`), cookie 2 h, rate limit `login` | sessão (cookie); depois `GET /api/session` → `AppSession` |
+| `GET /api/conversations` | o objeto anônimo da linha 246 do `Program.cs` (`Id, Name, Contact, Channel, Sender, Queue, AgentId, Closed, Version, UpdatedAt, LastIncoming, Stage, Priority, PatientId, PatientName, FollowupState, ResumeAt, ClosedAt, waitingSince, deliveryAttention, resolution, awaitingMenu, unread, preview, semdor…`) | `AppConversationSummary` (os campos que a tela usa; `previewDirection` e `previewStatus` são NOVOS) |
+| `GET /api/conversations/{id}` | o `Conversation` inteiro (`Messages`, `Notes`, `Audit`, `Transfers`, `Resolutions`…) | `AppConversation` |
+| `POST /api/conversations` `NewConversation(Sender, Contact, Name)` | cria | `AppConversation` |
+| `POST /api/conversations/{id}/reply` `Reply(Version, Id, Text, AttachmentId?, Template?, ReplyToId?, …)` | envia; modelo via `TemplateSelection(Name, Language, Parameters)` | `AppConversation` |
+| `POST /api/conversations/{id}/notes` `InternalNote(Version, Id, Text)` | nota interna | `AppConversation` |
 | `POST /api/conversations/{id}/read` `ReadMarker(IncomingCount)` | marca lida | 204 |
-| `POST /api/conversations/{id}/claim` · `/transfer` · `/reopen` `Change(Version, AgentId?, Queue?, Note?)` | assumir, transferir, reabrir | `ConversaCompleta` |
-| `POST /api/conversations/{id}/reassign` `Change` | devolver à fila (`AgentId = null`) | `ConversaCompleta` |
-| `POST /api/conversations/{id}/close` `ServiceClose(Version, Outcome, Summary, NextStep?, DueAt?, AgentId?)` | encerra com resultado | `ConversaCompleta` |
-| `POST /api/conversations/{id}/patient` `PatientLink(PatientId?, Name, Version?)` | liga a ficha conferida | `ConversaCompleta` |
-| `POST /api/conversations/{id}/attachments` (multipart) | anexo | `AnexoEnviado(AttachmentId, FileName, Size)` |
+| `POST /api/conversations/{id}/claim` · `/transfer` · `/reopen` `Change(Version, AgentId?, Queue?, Note?)` | assumir, transferir, reabrir | `AppConversation` |
+| `POST /api/conversations/{id}/reassign` `Change` | devolver à fila (`AgentId = null`) | `AppConversation` |
+| `POST /api/conversations/{id}/close` `ServiceClose(Version, Outcome, Summary, NextStep?, DueAt?, AgentId?)` | encerra com resultado | `AppConversation` |
+| `POST /api/conversations/{id}/patient` `PatientLink(PatientId?, Name, Version?)` | liga a ficha conferida | `AppConversation` |
+| `POST /api/conversations/{id}/attachments` (multipart) | anexo | `AppAttachment` |
 | `GET /api/templates/{sender}` | `WhatsAppTemplate[]` (`Name, Language, Status, Text, Parameters, Supported, Reason, Buttons, Category`) | já é record: só entra no arquivo |
-| `GET /api/quick-replies` (se a direção confirmar) | respostas rápidas | `RespostaRapida(Id, Title, Text)` |
+| `GET /api/workspace` | respostas rápidas e os seis resultados de encerrar (`Store.Outcomes`) | `AppWorkspace` (`quickReplies` e `outcomes`, já em `GET /api/workspace`) |
 
 **Fora do contrato na fase 1** (continuam só no CRM web): `semdor/*`, `booking/*`,
 `scheduling/*`, `clinic-context`, `ai-*`, `media/{messageId}` (a tela mostra o anexo pelo nome e
@@ -40,9 +40,9 @@ abre pelo link quando a direção pedir).
 
 ## 3. O que entregar neste PR
 
-1. **`src/Clinica.Crm/ApiParaOsApps.cs`**: os records da coluna da direita, `sealed record`,
+1. **`src/Clinica.Crm/ApiParaOsApps.cs`** (JÁ ESCRITO, 24/10 — é a fonte dos nomes): os records da coluna da direita, `sealed record`,
    com comentário de uma linha por campo dizendo o que a tela faz com ele. `GET
-   /api/conversations` passa a devolver `ConversaResumo` **sem perder** o que o `app.js` usa:
+   /api/conversations` passa a devolver `AppConversationSummary` **sem perder** o que o `app.js` usa:
    ou o front migra para os mesmos nomes no mesmo PR, ou a rota ganha `?forma=resumo` e a
    antiga continua até o front migrar (prefira migrar: um objeto só).
 2. **`tests/ApiParaOsAppsTests.cs`**: para cada rota, sobe o app em memória (como

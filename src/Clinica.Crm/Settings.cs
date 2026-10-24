@@ -46,7 +46,7 @@ public sealed class Settings
     public string[] EmbedOrigins { get; init; } = [];
     public static string[] ReadEmbedOrigins(string? value)
     {
-        var origins = (value ?? "").Split([' ', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var origins = (value ?? "").Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var o in origins)
             if (!Uri.TryCreate(o, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || u.PathAndQuery != "/" || o.EndsWith('/') || u.UserInfo.Length > 0)
                 throw new InvalidOperationException("CRM_EMBED_ORIGINS aceita só origens https, sem caminho (ex.: https://0.0.0.0).");
