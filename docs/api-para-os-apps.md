@@ -34,9 +34,9 @@ duas conveniências para um cliente que não roda no navegador.
 | `GET /api/templates/{sender}` | `WhatsAppTemplate[]` (`Name, Language, Status, Text, Parameters, Supported, Reason, Buttons, Category`) | já é record: só entra no arquivo |
 | `GET /api/workspace` | respostas rápidas e os seis resultados de encerrar (`Store.Outcomes`) | `AppWorkspace` (`quickReplies` e `outcomes`, já em `GET /api/workspace`) |
 
-**Fora do contrato na fase 1** (continuam só no CRM web): `semdor/*`, `booking/*`,
+**Fora do contrato na fase 1** (continuam só no CRM web): `booking/*`,
 `scheduling/*`, `clinic-context`, `ai-*`, `media/{messageId}` (a tela mostra o anexo pelo nome e
-abre pelo link quando a direção pedir).
+abre pelo link quando a direção pedir). O `@SemDor` (`semdor/*`) entrou no contrato em 24/10 (§9).
 
 ## 3. O que entregar neste PR
 
@@ -121,7 +121,8 @@ abre pelo link quando a direção pedir).
     marca de leitura (`read_markers`, por pessoa) — o `unread` zerado noutro aparelho só chega na
     lista inteira; (2) a conversa que SAIU da visão de quem pede (transferida para fila que a
     pessoa não vê) não volta no `desde`, nem em `closed`; (3) o que é calculado na hora sem
-    gravar na conversa (`waitingBusinessSeconds`, etiqueta do `@SemDor`). **O app relê a lista
+    gravar na conversa (`waitingBusinessSeconds`). A etiqueta do `@SemDor` saiu desta lista em 24/10:
+    o `desde` a traz pela hora em que ela foi guardada (§9). **O app relê a lista
     inteira ao abrir a tela e de tempos em tempos** (a cada poucos minutos), e usa o `desde` entre
     uma e outra.
 - **`tests/Clinica.Crm.Tests/ApiParaOsAppsTests.cs`**: cada rota do §2 chamada pelo app em memória
@@ -157,3 +158,33 @@ Fase 1 no Clinica (`docs/whatsapp-nativo-implementacao.md`, PRs 1–5). **A fase
 `SameSite=None` da moldura e os testes deles (`docs/modo-recepcao.md` ficou como registro). A
 entrada por bilhete **fica**. Na VPS 2, a linha `CRM_EMBED_ORIGINS` do `production.env` pode sair:
 o CRM novo não a lê mais.
+
+## 9. O @SemDor das secretárias na tela dos apps (24/10/2026)
+
+O mesmo @SemDor do CRM web (`docs/semdor-secretarias.md`) na tela de WhatsApp da Recepção. A IA continua
+**só aqui** (a chave da Anthropic fica na VPS 2); o app chama as mesmas rotas, com a sessão do bilhete.
+
+| Rota | Corpo | Resposta (record) | Falhas |
+|---|---|---|---|
+| `GET /api/semdor/estado` | — | `AppSemDorState(Ligada, Funcionando, UltimoSucessoEm, UltimaFalhaEm, UltimaFalha)` — `UltimaFalha` só traz o motivo para a gestão; para os outros, `"Fale com a gestão."` ou vazio | — |
+| `POST /api/conversations/{id}/semdor/sugestao` | `AppSemDorRequest(Rascunho)` — nulo: sugira; texto: revise | `AppSemDorSuggestion(Texto, Modo)` — `"sugestao"` \| `"revisao"` | `409` desligado / paciente ainda não escreveu; `400` passou de 4.096; `502` a IA não respondeu |
+| `POST /api/conversations/{id}/semdor/resumo` | `{}` (a rota não lê corpo) | `AppSemDorSummary(Quer, Feito, Falta)` | `409` desligado / sem conversa; `502` |
+| `GET /api/conversations` (e `?desde=`) | — | `AppConversationSummary.Semdor` = `AppSemDorTag(Tema, Rotulo, Atencao)` ou nulo | — |
+
+- **O `desde` traz a etiqueta nova.** Ela é guardada FORA da conversa (não muda `UpdatedAt` nem a `Version`)
+  e nasce até 20 s depois da mensagem; a conversa volta no `desde` quando a etiqueta foi guardada depois dele
+  (`ListaDesde.Mudou(SemDorTriagem, …)`, com a mesma margem de 5 s). O `SemDorTriagemWorker` carimba a hora de
+  GUARDAR (antes carimbava o começo da rodada, que podia ficar segundos para trás e cair fora da margem).
+- **Some quando a clínica responde**: a resposta carimba `UpdatedAt`, e a linha volta com `semdor` nulo.
+- **A IA leva até 30 s** (`SemDorIA`): o app espera 35 s nessas duas rotas, e não as repete no `502` (cada
+  pedido é uma chamada paga).
+- **Teste**: `ApiParaOsAppsTests` — `SemDor_estado_sugestao_revisao_e_resumo_seguem_o_contrato`,
+  `SemDor_desligado_ou_sem_resposta_responde_AppError_com_a_frase_para_a_tela` e
+  `Etiqueta_do_SemDor_vem_na_lista_e_no_desde_e_some_quando_a_clinica_responde` (este reprova sem a mudança
+  do `desde`: foi conferido tirando-a). SHA-256 do contrato: `84200af20226503b53e698e576fd9126e8726331b091342f273ed456fa96dae6`.
+
+🧑‍💻 **UX** — a secretária tem o ✨, o resumo e as etiquetas também na Recepção, sem abrir o CRM; a etiqueta
+chega à lista em até 7 s depois de nascer, não na próxima lista inteira (minutos). 🛠️ **DX** — quatro
+records no fim do contrato e um campo com padrão no fim de `AppConversationSummary`; uma linha no `desde`;
+nenhuma rota nova. 🤝 **CX** — o custo é o mesmo do CRM web (uma chamada por toque); desligar continua sendo
+uma variável na VPS 2, e a tela dos apps some com os botões junto.

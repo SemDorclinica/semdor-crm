@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "35284d966f92f4a1676ce7521439d6f28c7799e9ba262ca1018e41c8366a673e";
+    const string HashDoContrato = "84200af20226503b53e698e576fd9126e8726331b091342f273ed456fa96dae6";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -40,6 +40,8 @@ public sealed class ApiParaOsAppsTests : IDisposable
     readonly WebApplicationFactory<Program> factory;
     readonly ClinicLoginHttpTests.TeamClinic clinic = new();
     readonly Store store;
+    /// <summary>O @SemDor destes testes: as respostas fixas da demonstração, com "desligado" e "não respondeu" à mão.</summary>
+    readonly SemDorDeTeste semdor = new();
 
     public ApiParaOsAppsTests()
     {
@@ -60,6 +62,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
                 s.RemoveAll<IMessageSender>(); s.AddSingleton<IMessageSender>(new ProvedorAceita());
                 s.RemoveAll<RichMessaging>();
                 s.AddSingleton(sp => new RichMessaging(sp.GetRequiredService<Settings>(), new HttpClient(new ModelosDaInfobip())));
+                s.RemoveAll<ISemDorSecretaria>(); s.AddSingleton<ISemDorSecretaria>(semdor);
             });
         });
         factory.Services.GetRequiredService<Settings>().ReplaceAgents(ClinicTeamWorker.Agentes(clinic.Membros));
@@ -295,6 +298,81 @@ public sealed class ApiParaOsAppsTests : IDisposable
         Assert.Equal(Store.Outcomes.Keys.Order(), area.Outcomes.Keys.Order());
     }
 
+    // ---------- O @SemDor das secretárias (a tela de WhatsApp dos apps, 24/10) ----------
+
+    [Fact] public async Task SemDor_estado_sugestao_revisao_e_resumo_seguem_o_contrato()
+    {
+        var id = Receber(Paciente, "Maria das Graças", "Bom dia, preciso remarcar a sessão de hoje");
+        using var ana = await PeloBilhete();
+        var estado = Contrato<AppSemDorState>(await Json(await ana.GetAsync("/api/semdor/estado")));
+        Assert.True(estado.Ligada); Assert.True(estado.Funcionando); Assert.Equal("", estado.UltimaFalha);
+
+        // Campo vazio: a sugestão (o primeiro nome só, nunca o sobrenome). Nada é enviado: a conversa não muda.
+        var antes = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}")));
+        var sugestao = Contrato<AppSemDorSuggestion>(await Json(await Postar(ana, $"/api/conversations/{id}/semdor/sugestao", new AppSemDorRequest(null))));
+        Assert.Equal("sugestao", sugestao.Modo);
+        Assert.Contains("Maria", sugestao.Texto); Assert.DoesNotContain("Graças", sugestao.Texto);
+        // Campo com texto: a revisão, sem mudar o sentido.
+        var revisao = Contrato<AppSemDorSuggestion>(await Json(await Postar(ana, $"/api/conversations/{id}/semdor/sugestao", new AppSemDorRequest("pode vir quinta as 14h"))));
+        Assert.Equal(("revisao", "Pode vir quinta as 14h."), (revisao.Modo, revisao.Texto));
+        // O resumo vai sem corpo útil (o app manda {}), como o CRM web.
+        var resumo = Contrato<AppSemDorSummary>(await Json(await Postar(ana, $"/api/conversations/{id}/semdor/resumo", new { })));
+        Assert.Equal("Bom dia, preciso remarcar a sessão de hoje", resumo.Quer);
+        var depois = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}")));
+        Assert.Equal((antes.Version, antes.Messages.Length), (depois.Version, depois.Messages.Length));
+    }
+
+    [Fact] public async Task SemDor_desligado_ou_sem_resposta_responde_AppError_com_a_frase_para_a_tela()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Oi");
+        using var ana = await PeloBilhete();
+        semdor.Falhando = true;
+        var r = await Postar(ana, $"/api/conversations/{id}/semdor/sugestao", new AppSemDorRequest(null));
+        Assert.Equal(HttpStatusCode.BadGateway, r.StatusCode);
+        Assert.StartsWith("O @SemDor não respondeu agora.", Contrato<AppError>(await Json(r, aceitarErro: true)).Error);
+        r = await Postar(ana, $"/api/conversations/{id}/semdor/resumo", new { });
+        Assert.Equal(HttpStatusCode.BadGateway, r.StatusCode);
+        Contrato<AppError>(await Json(r, aceitarErro: true));
+        // Quem não é da gestão vê que falhou, não o motivo (o motivo pode citar a conta da Anthropic).
+        var estado = Contrato<AppSemDorState>(await Json(await ana.GetAsync("/api/semdor/estado")));
+        Assert.Equal((true, false, "Fale com a gestão."), (estado.Ligada, estado.Funcionando, estado.UltimaFalha));
+
+        semdor.Ligada = false;
+        r = await Postar(ana, $"/api/conversations/{id}/semdor/sugestao", new AppSemDorRequest("oi"));
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        Assert.Equal("O @SemDor está desligado neste CRM.", Contrato<AppError>(await Json(r, aceitarErro: true)).Error);
+        Assert.False(Contrato<AppSemDorState>(await Json(await ana.GetAsync("/api/semdor/estado"))).Ligada);
+    }
+
+    [Fact] public async Task Etiqueta_do_SemDor_vem_na_lista_e_no_desde_e_some_quando_a_clinica_responde()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Quero trocar o horário de amanhã");
+        using var ana = await PeloBilhete();
+        Assert.Null(Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Semdor);
+
+        // A etiqueta nasce DEPOIS da mensagem e fora da conversa (UpdatedAt não muda): o "desde" a traz assim mesmo.
+        Envelhecer(id);
+        var desde = DateTimeOffset.UtcNow;
+        store.GuardarTriagem(id, new SemDorTriagem(store.Get(id).Messages.Last().Id, "remarcar", false, DateTimeOffset.UtcNow));
+        var r = Contrato<AppConversationsSince>(await Json(await ana.GetAsync("/api/conversations?desde=" + Url(desde))));
+        var tag = Assert.Single(r.Conversations).Semdor;
+        Assert.Equal(new AppSemDorTag("remarcar", "Remarcar", false), tag);
+        // Já entregue: o "desde" seguinte não a repete.
+        Assert.Empty(Contrato<AppConversationsSince>(await Json(await ana.GetAsync("/api/conversations?desde=" + Url(r.Now.AddSeconds(6))))).Conversations);
+
+        // Urgência: vermelha na lista inteira.
+        store.GuardarTriagem(id, new SemDorTriagem(store.Get(id).Messages.Last().Id, "urgencia", true, DateTimeOffset.UtcNow));
+        var linha = Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations"))));
+        Assert.Equal(new AppSemDorTag("urgencia", "Urgência clínica", true), linha.Semdor);
+
+        // A clínica respondeu: a etiqueta some (a lista e o "desde" trazem nulo).
+        Envelhecer(id);
+        desde = DateTimeOffset.UtcNow;
+        Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/reply", new AppReply(linha.Version, Guid.NewGuid().ToString("D"), "Claro! Qual dia fica melhor?"))));
+        Assert.Null(Assert.Single(Contrato<AppConversationsSince>(await Json(await ana.GetAsync("/api/conversations?desde=" + Url(desde)))).Conversations).Semdor);
+        Assert.Null(Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Semdor);
+    }
+
     // ---------- A identidade do contrato ----------
 
     [Fact] public void O_contrato_e_o_mesmo_arquivo_nos_dois_repositorios()
@@ -410,6 +488,23 @@ public sealed class ApiParaOsAppsTests : IDisposable
     }
 
     public void Dispose() { factory.Dispose(); SqliteConnection.ClearAllPools(); fixture.Dispose(); }
+
+    /// <summary>O @SemDor dos testes: as respostas da demonstração; <see cref="Ligada"/> falso é o CRM sem a IA e
+    /// <see cref="Falhando"/> é a Anthropic sem responder (nulo, como o SemDorIA devolve).</summary>
+    sealed class SemDorDeTeste : ISemDorSecretaria
+    {
+        readonly SemDorSecretariaDemo demo = new();
+        public bool Ligada { get; set; } = true;
+        public bool Falhando { get; set; }
+        public EstadoDoSemDor Estado => Falhando
+            ? new(Ligada, false, null, DateTimeOffset.UtcNow, "A Anthropic recusou a chave (conta sem crédito).")
+            : new(Ligada, Ligada, Ligada ? DateTimeOffset.UtcNow : null, null, "");
+        public Task<SugestaoDoSemDor?> SugerirAsync(ConversaParaIA conversa, string? rascunho, CancellationToken ct)
+            => Falhando ? Task.FromResult<SugestaoDoSemDor?>(null) : demo.SugerirAsync(conversa, rascunho, ct);
+        public Task<ResumoDoSemDor?> ResumirAsync(ConversaParaIA conversa, CancellationToken ct)
+            => Falhando ? Task.FromResult<ResumoDoSemDor?>(null) : demo.ResumirAsync(conversa, ct);
+        public Task<TriagemDoSemDor?> TriarAsync(string mensagem, CancellationToken ct) => demo.TriarAsync(mensagem, ct);
+    }
 
     /// <summary>O provedor aceita tudo: o contrato é do CRM, não da Infobip.</summary>
     sealed class ProvedorAceita : IMessageSender
