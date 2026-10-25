@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "49d26d079134fede2d2fa122a545c0fed780f55d4725b51e54434c2f22651da3";
+    const string HashDoContrato = "ea3d21f73d7e5898a6453b81afbe2f566723f32e08760ad4870f38fd6f2b3c52";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -274,6 +274,37 @@ public sealed class ApiParaOsAppsTests : IDisposable
         using var direcao = await PelaSenha("direcao");
         c = Contrato<AppConversation>(await Json(await Postar(direcao, $"/api/conversations/{id}/reassign", new AppChange(c.Version, null, "Recepção", "Ana saiu mais cedo; volta para a fila."))));
         Assert.Null(c.AgentId);
+    }
+
+    // A DONA devolve à fila pelo /transfer sem responsável (o "Transferir" do CRM web): o /reassign acima é da gestão.
+    // É a rota do "Com você → Devolver" e do "Passar o turno" dos apps (25/10).
+    [Fact] public async Task Devolver_a_fila_pela_dona_e_o_transfer_sem_responsavel_e_a_nota_fica()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Oi");
+        using var ana = await PeloBilhete();
+        var c = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}")));
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/claim", new AppChange(c.Version, null, null))));
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/transfer", new AppChange(c.Version, null, c.Queue, "Fim do turno da manhã."))));
+        Assert.Null(c.AgentId);
+        Assert.Contains(c.Notes, n => n.Text.Contains("Fim do turno da manhã."));
+        Assert.False(c.Closed);
+    }
+
+    // ---------- A presença do app (25/10) ----------
+
+    // O app pulsa /api/presence enquanto a pessoa está logada (decisão da direção: o app conta como conectado). A resposta é o
+    // AppPresence; depois da saída (logout), o pulso é 401 — e o app para de pulsar antes de sair.
+    [Fact] public async Task Pulso_de_presenca_do_app_segue_o_contrato_e_acaba_com_a_saida()
+    {
+        using var ana = await PeloBilhete();
+        var pulso = Contrato<AppPresence>(await Json(await Postar(ana, "/api/presence", new { })));
+        Assert.True(pulso.Connected);
+        Assert.Equal(ReceptionSessions.LeaseSeconds, pulso.LeaseSeconds);
+        Assert.Contains(store.TeamConnections(), t => t.Id == "ana" && t.Connected);
+
+        Assert.Equal(HttpStatusCode.OK, (await Postar(ana, "/api/logout", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Postar(ana, "/api/presence", new { })).StatusCode);
+        Assert.Contains(store.TeamConnections(), t => t.Id == "ana" && !t.Connected);
     }
 
     [Fact] public async Task Escrita_recusada_responde_AppError_e_o_id_do_envio_e_Guid_com_hifens()

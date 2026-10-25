@@ -210,3 +210,37 @@ Testes: `MidiaRecebidaTests` (a marca na figurinha e não na foto), `ApiParaOsAp
 🧑‍💻 **UX** — a secretária vê a figurinha como no celular, e a lista não chama figurinha de foto.
 🛠️ **DX** — uma propriedade em três lugares (entrada, mensagem, contrato) e nenhum tipo novo de mídia.
 🤝 **CX** — nada a configurar; o envio de figurinha continua de fora (WEBP 512×512, e a recepção responde com texto).
+
+## 11. A presença do app e a devolução pela dona (25/10/2026)
+
+Decisão da direção: **quem usa só o app conta como conectado** no CRM. Até aqui só o CRM web mandava o
+pulso, e para o CRM toda secretária da tela nativa estava "sem sinal": a distribuição automática não lhe
+entregava conversa e o painel "responsável sem sinal" da gestão mostrava todo mundo.
+
+| Rota | Corpo | Resposta | Recusa |
+|---|---|---|---|
+| `POST /api/presence` (já existia; agora no contrato) | `{}` com o `X-CSRF-TOKEN` | `AppPresence(Connected, LeaseSeconds)` — `true`, `120` | `401` sem sessão (depois do logout) |
+| `POST /api/conversations/{id}/transfer` com `AgentId` nulo e a MESMA fila | `AppChange(Version, null, Queue, Note)` | `AppConversation` sem responsável, com a nota "Encaminhamento à fila: …" | `403` quem não é a dona nem a gestão; `409` versão velha ou envio em andamento |
+
+- **O contrato ganhou só o `AppPresence`, no FIM do arquivo** (os dois arquivos idênticos; SHA-256
+  `ea3d21f73d7e5898a6453b81afbe2f566723f32e08760ad4870f38fd6f2b3c52`). A rota e o `PresenceLease` do
+  `ReceptionSessions` não mudaram: o record só dá nome ao JSON que ela já devolvia.
+- **Quem pulsa no app** é a janela (o `VigiaDoWhatsApp` do Clinica), a cada 30 s, enquanto a pessoa está
+  logada, para quem tem a aba WhatsApp (bit `EditarAgenda`) e com o CRM configurado. A saída do app avisa o
+  `/api/logout` (que apaga a sessão e, com ela, a presença); o vigia **para antes** e cancela o pulso em voo
+  — um pulso atrasado que tomasse `401` entraria de novo pelo bilhete.
+- **Devolver à fila é o `/transfer` sem responsável** (o "Transferir" do CRM web: "Atendimento disponível
+  para ser assumido pela equipe"). O `/reassign` é o "Reorganizar" da GESTÃO (`ReceptionHandoffs.cs`,
+  `403` para a secretária comum) — era por ele que o "Com você → Devolver" dos apps ia, e para quem não é
+  admin ou supervisora o botão respondia "Somente a gestão pode reorganizar…". O "Passar o turno" dos apps
+  usa a mesma devolução, conversa por conversa.
+- **Testes**: `ApiParaOsAppsTests.Pulso_de_presenca_do_app_segue_o_contrato_e_acaba_com_a_saida` (o
+  `AppPresence`, a conexão em `TeamConnections` e o `401` depois do logout) e
+  `Devolver_a_fila_pela_dona_e_o_transfer_sem_responsavel_e_a_nota_fica`.
+
+🧑‍💻 **UX** — a secretária do app aparece como conectada para a gestão e passa a receber conversas pela
+distribuição automática (setor, folga, expediente e limite continuam valendo); o "Devolver" funciona para
+quem não é da gestão. 🛠️ **DX** — um record no fim do contrato; nenhuma rota nova no CRM. 🤝 **CX** — um
+POST pequeno a cada 30 s por posto logado (o CRM web manda a cada 25 s); ordem de publicação indiferente
+(a rota já existia), mas **é uma mudança de operação**: com o app novo, a distribuição automática passa a
+contar com as secretárias do balcão.
