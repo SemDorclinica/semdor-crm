@@ -148,7 +148,7 @@ public sealed partial class Store
                 c.FollowupState = "needs-reply"; c.ResumeAt = null;
                 c.Audit.Add(new(presenceClock.GetUtcNow(), "Sistema", "Nova mensagem do paciente: acompanhamento retomado"));
             }
-            c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
+            c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName, Sticker = item.Sticker });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
             if (c.Closed) { c.ReturnAgentId = c.AgentId; c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }

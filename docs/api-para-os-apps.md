@@ -182,10 +182,31 @@ O mesmo @SemDor do CRM web (`docs/semdor-secretarias.md`) na tela de WhatsApp da
   `SemDor_desligado_ou_sem_resposta_responde_AppError_com_a_frase_para_a_tela` e
   `Etiqueta_do_SemDor_vem_na_lista_e_no_desde_e_some_quando_a_clinica_responde` (este reprova sem a mudança
   do `desde`: foi conferido tirando-a). SHA-256 do contrato nesta rodada: `84200af2…`; o atual, com o `AppSession.RecordingEnabled` (o
-  microfone dos apps só aparece com o conversor de gravações), é `7dc0717ed14a851f429a8fc8737832c1a9a5d5913b515cecd348fe4dd1156642`.
+  microfone dos apps só aparece com o conversor de gravações), era `7dc0717ed14a…6642`; com o `AppMessage.Sticker` (a figurinha), é `49d26d079134fede2d2fa122a545c0fed780f55d4725b51e54434c2f22651da3`.
 
 🧑‍💻 **UX** — a secretária tem o ✨, o resumo e as etiquetas também na Recepção, sem abrir o CRM; a etiqueta
 chega à lista em até 7 s depois de nascer, não na próxima lista inteira (minutos). 🛠️ **DX** — quatro
 records no fim do contrato e um campo com padrão no fim de `AppConversationSummary`; uma linha no `desde`;
 nenhuma rota nova. 🤝 **CX** — o custo é o mesmo do CRM web (uma chamada por toque); desligar continua sendo
 uma variável na VPS 2, e a tela dos apps some com os botões junto.
+
+## 10. A figurinha (25/10/2026)
+
+Pergunta da direção: *"Figurinhas e fotos de perfis estão inclusos?"*. A Meta manda a figurinha como
+`type: "sticker"` (WEBP). O CRM já a guardava como `IMAGE`; agora com a marca:
+
+- `Incoming.Sticker` (só quando a figurinha traz arquivo) → `Message.Sticker`, gravada no JSON da
+  conversa; `AppMessage.Sticker` no FIM do contrato, padrão `false`. O `Type` continua `IMAGE`: o app
+  antigo segue mostrando a figurinha como foto, então a ordem de publicação não quebra nada.
+- A prévia da lista diz **"Figurinha"** (antes, "IMAGE" cru, que o app traduzia para "Foto").
+- O CRM web a desenha solta, 128 px, sem o link de abrir (`.message-sticker`); o @SemDor lê
+  "[figurinha]".
+- **Foto de perfil: não há.** A Cloud API entrega o nome do perfil (`contacts[].profile.name`) e
+  nunca a foto. Os apps mostram o retrato da FICHA do Clinica quando a conversa está ligada a uma.
+
+Testes: `MidiaRecebidaTests` (a marca na figurinha e não na foto), `ApiParaOsAppsTests.Figurinha_chega_marcada_na_conversa_e_a_lista_diz_Figurinha`
+(gravada, relida e lida pelo contrato) e `SemDorSecretariaTests`.
+
+🧑‍💻 **UX** — a secretária vê a figurinha como no celular, e a lista não chama figurinha de foto.
+🛠️ **DX** — uma propriedade em três lugares (entrada, mensagem, contrato) e nenhum tipo novo de mídia.
+🤝 **CX** — nada a configurar; o envio de figurinha continua de fora (WEBP 512×512, e a recepção responde com texto).

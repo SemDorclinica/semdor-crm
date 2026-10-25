@@ -56,6 +56,7 @@ public sealed record ConversaParaIA(string PrimeiroNome, IReadOnlyList<FalaParaI
         "TEXT" => m.Text.Trim(),
         "TEMPLATE" => m.Text.Length > 0 ? m.Text.Trim() : "[mensagem modelo da clínica]",
         "AUDIO" or "VOICE" => "[áudio]",
+        "IMAGE" when m.Sticker => "[figurinha]",
         "IMAGE" => m.Text.Length > 0 ? $"[imagem] {m.Text.Trim()}" : "[imagem]",
         "DOCUMENT" or "FILE" => "[arquivo]",
         "VIDEO" => "[vídeo]",

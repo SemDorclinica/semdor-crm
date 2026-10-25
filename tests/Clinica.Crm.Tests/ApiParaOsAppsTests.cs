@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "7dc0717ed14a851f429a8fc8737832c1a9a5d5913b515cecd348fe4dd1156642";
+    const string HashDoContrato = "49d26d079134fede2d2fa122a545c0fed780f55d4725b51e54434c2f22651da3";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -134,6 +134,17 @@ public sealed class ApiParaOsAppsTests : IDisposable
         Assert.Empty(nova.Messages);
         var linha = Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations"))));
         Assert.Equal((nova.Id, "in", "", "Nova conversa"), (linha.Id, linha.PreviewDirection, linha.PreviewStatus, linha.Preview));
+    }
+
+    [Fact] public async Task Figurinha_chega_marcada_na_conversa_e_a_lista_diz_Figurinha()
+    {
+        // Gravada e relida do banco: a marca sobrevive ao JSON da conversa e chega ao AppMessage.
+        store.Receive([new(Guid.NewGuid().ToString("N"), Remetente, Paciente, "Paciente fictício", "", "IMAGE", DateTimeOffset.UtcNow, "meta-media:987654321", Sticker: true)]);
+        var id = store.List().Single(c => c.Contact == Paciente).Id;
+        using var ana = await PeloBilhete();
+        Assert.Equal("Figurinha", Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Preview);
+        var m = Assert.Single(Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}"))).Messages);
+        Assert.Equal(("IMAGE", true), (m.Type, m.Sticker));
     }
 
     [Fact] public async Task Lista_desde_traz_so_o_que_mudou_as_encerradas_e_o_agora()

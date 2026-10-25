@@ -182,7 +182,8 @@ public static class MetaWebhooks
         if (texto.Length > 16000) throw new CrmException(400, "Conteúdo recebido inválido.");
         if (exibicao.Length > 100) exibicao = "";
         var nome = nomes.GetValueOrDefault(contato, "");
-        return new(id, o.Sender, contato, nome.Length is > 0 and <= 200 ? nome : contato, texto, tipoCrm, em, midia, arquivo, exibicao.Length > 0 ? exibicao : null);
+        return new(id, o.Sender, contato, nome.Length is > 0 and <= 200 ? nome : contato, texto, tipoCrm, em, midia, arquivo, exibicao.Length > 0 ? exibicao : null,
+            Sticker: tipo == "sticker" && midia is not null);
     }
 
     /// <summary>
