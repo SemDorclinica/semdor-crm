@@ -181,7 +181,8 @@ O mesmo @SemDor do CRM web (`docs/semdor-secretarias.md`) na tela de WhatsApp da
 - **Teste**: `ApiParaOsAppsTests` — `SemDor_estado_sugestao_revisao_e_resumo_seguem_o_contrato`,
   `SemDor_desligado_ou_sem_resposta_responde_AppError_com_a_frase_para_a_tela` e
   `Etiqueta_do_SemDor_vem_na_lista_e_no_desde_e_some_quando_a_clinica_responde` (este reprova sem a mudança
-  do `desde`: foi conferido tirando-a). SHA-256 do contrato: `84200af20226503b53e698e576fd9126e8726331b091342f273ed456fa96dae6`.
+  do `desde`: foi conferido tirando-a). SHA-256 do contrato nesta rodada: `84200af2…`; o atual, com o `AppSession.RecordingEnabled` (o
+  microfone dos apps só aparece com o conversor de gravações), é `7dc0717ed14a851f429a8fc8737832c1a9a5d5913b515cecd348fe4dd1156642`.
 
 🧑‍💻 **UX** — a secretária tem o ✨, o resumo e as etiquetas também na Recepção, sem abrir o CRM; a etiqueta
 chega à lista em até 7 s depois de nascer, não na próxima lista inteira (minutos). 🛠️ **DX** — quatro
