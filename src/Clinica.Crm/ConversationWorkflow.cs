@@ -1,3 +1,4 @@
+using Clinica.Crm.Contracts;
 using Microsoft.Data.Sqlite;
 using System.Security.Claims;
 
@@ -99,6 +100,14 @@ public sealed partial class Store {
         }
         Save(db, c); return c;
     });
+    /// <summary>
+    /// O pedido para uma PESSOA que ainda espera o aceite, na forma do contrato dos apps (AppPendingTransfer; nulo sem
+    /// pedido). A mesma validade de ConversationAttention: a conversa aberta, com o mesmo responsável e a mesma fila de
+    /// quando o pedido nasceu. O setor e a fila passam na hora e nunca ficam pendentes.
+    /// </summary>
+    public static AppPendingTransfer? PendingTransferOf(Conversation c)
+        => !c.Closed && c.Transfers.LastOrDefault(t => t.Status == "pending" && t.To.Length > 0 && t.From == c.AgentId && t.SourceQueue == c.Queue) is { } t
+            ? new(t.Id, t.RequestedBy, t.To, t.Context, t.At) : null;
     public string DecideTransfer(string requestId, string actor, string action, TransferDecision input) => Write(db => {
         var c = All(db).FirstOrDefault(c => c.Transfers.Any(t => t.Id == requestId)) ?? throw new CrmException(404, "Transferência não encontrada.");
         var t = c.Transfers.Single(t => t.Id == requestId); var profiles = TeamProfiles(db);

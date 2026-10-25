@@ -210,3 +210,43 @@ Testes: `MidiaRecebidaTests` (a marca na figurinha e não na foto), `ApiParaOsAp
 🧑‍💻 **UX** — a secretária vê a figurinha como no celular, e a lista não chama figurinha de foto.
 🛠️ **DX** — uma propriedade em três lugares (entrada, mensagem, contrato) e nenhum tipo novo de mídia.
 🤝 **CX** — nada a configurar; o envio de figurinha continua de fora (WEBP 512×512, e a recepção responde com texto).
+
+## 11. A transferência com aceite e o lembrete ligado, no contrato (25/10/2026)
+
+A tela de WhatsApp dos apps prometia o que não acontecia (Clinica, `docs/whatsapp-nativo-implementacao.md` §14):
+"Transferir" para uma PESSOA dizia que a conversa passava a ser dela, e o CRM — corretamente — só criava o PEDIDO
+"aguardando aceite" (`Store.RequestTransfer`), que ninguém aceitava sem abrir o CRM web. E a mensagem de remarcação
+prometia "o lembrete chega na manhã do dia" com o pedido de confirmação automático desligado. O CRM já tinha as
+regras; faltava o contrato dizer.
+
+| Campo / record (no FIM, com padrão) | O que é | De onde sai no CRM |
+|---|---|---|
+| `AppSession.RemindersEnabled` (`false`) | o pedido de confirmação automático está ligado (Automação → Agenda e lembretes). Anônimo: `false` | `/api/session` → `FlowConfig().RemindersEnabled` |
+| `AppPendingTransfer(Id, From, To, Note, At)` | o pedido para uma PESSOA que espera o aceite. `From` = quem pediu (`RequestedBy`), `To` = quem recebe, `Note` = o contexto | `Store.PendingTransferOf(c)`: o último `pending` com destino, e só enquanto a conversa está aberta, com o mesmo responsável e a mesma fila de quando ele nasceu (a regra de `ConversationAttention`) |
+| `AppConversationSummary.PendingTransfer` (`null`) | o pedido na linha da lista (e no `?desde=`: pedir e decidir carimbam `UpdatedAt`) | `pendingTransfer` na projeção de `/api/conversations` |
+| `AppConversation.PendingTransfer` (`null`) | o pedido na conversa e na resposta de toda escrita | `Conversation.PendingTransfer` (calculado; lido do `Transfers`) |
+| `AppTransferDecision(Reason)` | o corpo de `POST /api/transfers/{id}/accept · reject · cancel`. Recusar exige 3 a 500 letras | a rota de `ConversationWorkflow` que já existia |
+| `AppTransferDecided(ConversationId)` | a resposta da decisão; o app relê a conversa | idem |
+
+O `/transfer` dos apps não mudou de comportamento — só de documentação: com `AgentId` nasce o pedido; sem, a conversa
+vai à fila (o "setor") na hora, sem responsável. Repetir a decisão é inofensivo (o CRM já devolvia a mesma resposta).
+
+Testes (`ApiParaOsAppsTests`): `Transferir_para_uma_pessoa_vira_pedido_que_quem_recebe_ve_e_aceita` (o pedido no detalhe,
+na lista e no `desde` de quem recebe; recusa sem motivo com `AppError`; aceitar e repetir o aceite),
+`Quem_pediu_cancela_quem_recebe_recusa_com_motivo_e_o_setor_passa_na_hora` (403 de quem não pode cancelar) e
+`Sessao_diz_se_o_lembrete_automatico_esta_ligado`. **SHA-256 do contrato: `dbbf45cdc079cf755db7d9f39ef3d1c078ed61d28d89901a18d0a7db33cd7ad9`**
+(o MESMO arquivo e a MESMA constante no `ContratosDoCrmTests` do Clinica).
+
+**Ordem de publicação:** o CRM primeiro. O app antigo ignora os campos novos (o pedido continua pendurado, como hoje);
+o app novo com o CRM antigo lê `pendingTransfer` nulo e `remindersEnabled` falso — não mostra Aceitar nem promete
+lembrete, que é o comportamento seguro.
+
+🧑‍💻 **UX** — quem recebe o pedido aceita ou recusa na própria tela da Recepção, e quem pede vê "aguardando o aceite"
+em vez de achar que a conversa já passou. 🛠️ **DX** — três campos com padrão, três records no fim e nenhuma rota nova;
+a validade do pedido mora num método só (`PendingTransferOf`), o mesmo que a lista e a conversa usam. 🤝 **CX** — nada a
+configurar e nada cobrado; a passagem entre pessoas deixa de depender de alguém abrir o CRM no navegador.
+
+**O que NÃO foi feito:** o pedido para uma pessoa de OUTRA fila só aparece na lista de quem a vê (`AccessPolicy`): a
+recepção da clínica trabalha numa fila só, e abrir a visão de outra fila para mostrar o convite seria uma regra de acesso
+nova. O "setor" dos apps é a fila do CRM (`Settings.Queues`); os setores do menu de atendimento (`TransferRequest.Sector`)
+continuam só no CRM web.
