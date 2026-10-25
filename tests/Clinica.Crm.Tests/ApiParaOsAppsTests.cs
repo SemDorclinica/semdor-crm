@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "ea3d21f73d7e5898a6453b81afbe2f566723f32e08760ad4870f38fd6f2b3c52";
+    const string HashDoContrato = "3cf530df4a114518d438eb0cc4098be55cb7a9e0ba916c2aaf6d7a41357ffe02";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -258,6 +258,78 @@ public sealed class ApiParaOsAppsTests : IDisposable
         Assert.False(c.Closed);
         c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/transfer", new AppChange(c.Version, null, "Agendamento", "Paciente quer falar do pacote."))));
         Assert.Equal(id, c.Id);
+    }
+
+    // ---------- Transferência para uma pessoa: pedido que espera o aceite ----------
+
+    [Fact] public async Task Transferir_para_uma_pessoa_vira_pedido_que_quem_recebe_ve_e_aceita()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Quero falar do pacote");
+        using var ana = await PeloBilhete();
+        using var direcao = await PelaSenha("direcao");
+        var c = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}")));
+        Assert.Null(c.PendingTransfer);
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/claim", new AppChange(c.Version, null, null))));
+
+        // Para uma PESSOA a conversa NÃO muda de mãos: nasce o pedido, e ela continua com quem pediu.
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/transfer",
+            new AppChange(c.Version, "direcao", "Recepção", "Paciente quer falar do pacote."))));
+        Assert.Equal("ana", c.AgentId);
+        var pedido = Assert.IsType<AppPendingTransfer>(c.PendingTransfer);
+        Assert.Equal(("ana", "direcao", "Paciente quer falar do pacote."), (pedido.From, pedido.To, pedido.Note));
+
+        // A lista de quem recebe traz o pedido (é o que acende o "Aceitar" na tela dos apps), e o ?desde= também.
+        var linha = Contrato<AppConversationSummary[]>(await Json(await direcao.GetAsync("/api/conversations"))).Single(x => x.Id == id);
+        Assert.Equal(pedido.Id, linha.PendingTransfer?.Id);
+        var desde = Contrato<AppConversationsSince>(await Json(await direcao.GetAsync("/api/conversations?desde=" + Url(DateTimeOffset.UtcNow.AddMinutes(-1)))));
+        Assert.Equal(pedido.Id, desde.Conversations.Single(x => x.Id == id).PendingTransfer?.Id);
+
+        // Recusar sem motivo é recusado com a frase; aceitar devolve a conversa, que passa a ser de quem aceitou.
+        var semMotivo = await Postar(direcao, $"/api/transfers/{pedido.Id}/reject", new AppTransferDecision());
+        Assert.Equal(HttpStatusCode.BadRequest, semMotivo.StatusCode);
+        Assert.False(string.IsNullOrWhiteSpace(Contrato<AppError>(await Json(semMotivo, aceitarErro: true)).Error));
+        var decidido = Contrato<AppTransferDecided>(await Json(await Postar(direcao, $"/api/transfers/{pedido.Id}/accept", new AppTransferDecision())));
+        Assert.Equal(id, decidido.ConversationId);
+        c = Contrato<AppConversation>(await Json(await direcao.GetAsync($"/api/conversations/{id}")));
+        Assert.Equal("direcao", c.AgentId);
+        Assert.Null(c.PendingTransfer);
+        // Repetir o aceite (a resposta se perdeu) é inofensivo.
+        Assert.Equal(id, Contrato<AppTransferDecided>(await Json(await Postar(direcao, $"/api/transfers/{pedido.Id}/accept", new AppTransferDecision()))).ConversationId);
+    }
+
+    [Fact] public async Task Quem_pediu_cancela_quem_recebe_recusa_com_motivo_e_o_setor_passa_na_hora()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Oi");
+        using var ana = await PeloBilhete();
+        using var direcao = await PelaSenha("direcao");
+        var c = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}")));
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/claim", new AppChange(c.Version, null, null))));
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/transfer", new AppChange(c.Version, "direcao", "Recepção"))));
+        var primeiro = c.PendingTransfer!.Id;
+        // Quem recebe não cancela; quem pediu, sim.
+        Assert.Equal(HttpStatusCode.Forbidden, (await Postar(direcao, $"/api/transfers/{primeiro}/cancel", new AppTransferDecision())).StatusCode);
+        Contrato<AppTransferDecided>(await Json(await Postar(ana, $"/api/transfers/{primeiro}/cancel", new AppTransferDecision())));
+        c = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}")));
+        Assert.Equal("ana", c.AgentId); Assert.Null(c.PendingTransfer);
+
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/transfer", new AppChange(c.Version, "direcao", "Recepção"))));
+        Contrato<AppTransferDecided>(await Json(await Postar(direcao, $"/api/transfers/{c.PendingTransfer!.Id}/reject", new AppTransferDecision("Estou no caixa agora."))));
+        c = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}")));
+        Assert.Equal("ana", c.AgentId); Assert.Null(c.PendingTransfer);
+
+        // Para a FILA (o setor), sem pessoa: passa na hora, sem pedido pendente.
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/transfer", new AppChange(c.Version, null, "Agendamento"))));
+        Assert.Null(c.AgentId); Assert.Equal("Agendamento", c.Queue); Assert.Null(c.PendingTransfer);
+    }
+
+    [Fact] public async Task Sessao_diz_se_o_lembrete_automatico_esta_ligado()
+    {
+        using var ana = await PeloBilhete();
+        Assert.False(Contrato<AppSession>(await Json(await ana.GetAsync("/api/session"))).RemindersEnabled);
+        var config = store.FlowConfig();
+        config.RemindersEnabled = true; config.TemplateName = "semdor_lembrete_sessao"; config.Sender = Remetente;
+        store.SaveFlow(config, "direcao", factory.Services.GetRequiredService<WorkspaceStore>());
+        Assert.True(Contrato<AppSession>(await Json(await ana.GetAsync("/api/session"))).RemindersEnabled);
     }
 
     [Fact] public async Task Devolver_a_fila_pela_gestao_devolve_o_AppConversation()

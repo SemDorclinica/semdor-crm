@@ -226,7 +226,7 @@ entregava conversa e o painel "responsável sem sinal" da gestão mostrava todo 
   `ea3d21f73d7e5898a6453b81afbe2f566723f32e08760ad4870f38fd6f2b3c52`). A rota e o `PresenceLease` do
   `ReceptionSessions` não mudaram: o record só dá nome ao JSON que ela já devolvia.
 - **Quem pulsa no app** é a janela (o `VigiaDoWhatsApp` do Clinica), a cada 30 s, enquanto a pessoa está
-  logada, para quem tem a aba WhatsApp (bit `EditarAgenda`) e com o CRM configurado. A saída do app avisa o
+  logada, para quem atende o WhatsApp (perfil Recepção ou Gerente com o bit `EditarAgenda` — `AcessoAoWhatsApp`, a mesma regra que a ponte usa para deixar entrar no CRM) e com o CRM configurado. A saída do app avisa o
   `/api/logout` (que apaga a sessão e, com ela, a presença); o vigia **para antes** e cancela o pulso em voo
   — um pulso atrasado que tomasse `401` entraria de novo pelo bilhete.
 - **Devolver à fila é o `/transfer` sem responsável** (o "Transferir" do CRM web: "Atendimento disponível
@@ -244,3 +244,47 @@ quem não é da gestão. 🛠️ **DX** — um record no fim do contrato; nenhum
 POST pequeno a cada 30 s por posto logado (o CRM web manda a cada 25 s); ordem de publicação indiferente
 (a rota já existia), mas **é uma mudança de operação**: com o app novo, a distribuição automática passa a
 contar com as secretárias do balcão.
+
+## 12. A transferência com aceite e o lembrete ligado, no contrato (25/10/2026)
+
+A tela de WhatsApp dos apps prometia o que não acontecia (Clinica, `docs/whatsapp-nativo-implementacao.md` §14):
+"Transferir" para uma PESSOA dizia que a conversa passava a ser dela, e o CRM — corretamente — só criava o PEDIDO
+"aguardando aceite" (`Store.RequestTransfer`), que ninguém aceitava sem abrir o CRM web. E a mensagem de remarcação
+prometia "o lembrete chega na manhã do dia" com o pedido de confirmação automático desligado. O CRM já tinha as
+regras; faltava o contrato dizer.
+
+| Campo / record (no FIM, com padrão) | O que é | De onde sai no CRM |
+|---|---|---|
+| `AppSession.RemindersEnabled` (`false`) | o pedido de confirmação automático está ligado (Automação → Agenda e lembretes). Anônimo: `false` | `/api/session` → `FlowConfig().RemindersEnabled` |
+| `AppPendingTransfer(Id, From, To, Note, At)` | o pedido para uma PESSOA que espera o aceite. `From` = quem pediu (`RequestedBy`), `To` = quem recebe, `Note` = o contexto | `Store.PendingTransferOf(c)`: o último `pending` com destino, e só enquanto a conversa está aberta, com o mesmo responsável e a mesma fila de quando ele nasceu (a regra de `ConversationAttention`) |
+| `AppConversationSummary.PendingTransfer` (`null`) | o pedido na linha da lista (e no `?desde=`: pedir e decidir carimbam `UpdatedAt`) | `pendingTransfer` na projeção de `/api/conversations` |
+| `AppConversation.PendingTransfer` (`null`) | o pedido na conversa e na resposta de toda escrita | `Conversation.PendingTransfer` (calculado; lido do `Transfers`) |
+| `AppTransferDecision(Reason)` | o corpo de `POST /api/transfers/{id}/accept · reject · cancel`. Recusar exige 3 a 500 letras | a rota de `ConversationWorkflow` que já existia |
+| `AppTransferDecided(ConversationId)` | a resposta da decisão; o app relê a conversa | idem |
+
+O `/transfer` dos apps não mudou de comportamento — só de documentação: com `AgentId` nasce o pedido; sem, a conversa
+vai à fila (o "setor") na hora, sem responsável. Repetir a decisão é inofensivo (o CRM já devolvia a mesma resposta).
+
+Testes (`ApiParaOsAppsTests`): `Transferir_para_uma_pessoa_vira_pedido_que_quem_recebe_ve_e_aceita` (o pedido no detalhe,
+na lista e no `desde` de quem recebe; recusa sem motivo com `AppError`; aceitar e repetir o aceite),
+`Quem_pediu_cancela_quem_recebe_recusa_com_motivo_e_o_setor_passa_na_hora` (403 de quem não pode cancelar) e
+`Sessao_diz_se_o_lembrete_automatico_esta_ligado`. **SHA-256 do contrato: `dbbf45cdc079cf755db7d9f39ef3d1c078ed61d28d89901a18d0a7db33cd7ad9`**
+(o MESMO arquivo e a MESMA constante no `ContratosDoCrmTests` do Clinica).
+
+**Ordem de publicação:** o CRM primeiro. O app antigo ignora os campos novos (o pedido continua pendurado, como hoje);
+o app novo com o CRM antigo lê `pendingTransfer` nulo e `remindersEnabled` falso — não mostra Aceitar nem promete
+lembrete, que é o comportamento seguro.
+
+🧑‍💻 **UX** — quem recebe o pedido aceita ou recusa na própria tela da Recepção, e quem pede vê "aguardando o aceite"
+em vez de achar que a conversa já passou. 🛠️ **DX** — três campos com padrão, três records no fim e nenhuma rota nova;
+a validade do pedido mora num método só (`PendingTransferOf`), o mesmo que a lista e a conversa usam. 🤝 **CX** — nada a
+configurar e nada cobrado; a passagem entre pessoas deixa de depender de alguém abrir o CRM no navegador.
+
+**O que NÃO foi feito:** o pedido para uma pessoa de OUTRA fila só aparece na lista de quem a vê (`AccessPolicy`): a
+recepção da clínica trabalha numa fila só, e abrir a visão de outra fila para mostrar o convite seria uma regra de acesso
+nova. O "setor" dos apps é a fila do CRM (`Settings.Queues`); os setores do menu de atendimento (`TransferRequest.Sector`)
+continuam só no CRM web.
+
+**SHA-256 depois da junção das duas rodadas de 25/10 (presença + transferência com aceite):**
+`3cf530df4a114518d438eb0cc4098be55cb7a9e0ba916c2aaf6d7a41357ffe02` — os dois arquivos idênticos e a constante igual nos dois testes. Os hashes citados em §11 e §12 são os de
+cada rodada antes da junção.

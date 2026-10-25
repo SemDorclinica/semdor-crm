@@ -42,6 +42,8 @@ public sealed class Conversation
     public string Priority { get; set; } = "Normal";
     public List<Note> Notes { get; set; } = [];
     public List<ConversationTransfer> Transfers { get; set; } = [];
+    /// <summary>O pedido de transferência que espera o aceite, para os apps (AppConversation.PendingTransfer). Calculado: lido do Transfers.</summary>
+    public Clinica.Crm.Contracts.AppPendingTransfer? PendingTransfer => Store.PendingTransferOf(this);
     public string FollowupState { get; set; } = "needs-reply";
     public DateTimeOffset? ResumeAt { get; set; }
     public DateTimeOffset? FollowupChangedAt { get; set; }

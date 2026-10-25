@@ -162,7 +162,7 @@ app.MapGet("/health/ready", (OperationalHealth health) => health.Ready()
 // Static-file updates appear locally without compiling or deploying the app.
 if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
     new { version = string.Join('-', new[] { "index.html", "style.css", "clinic-ui.css", "workspace-ui.css", "flow-editor.css", "reception-settings.js", "reception-settings.css", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
-app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
+app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media, Store store) => Results.Ok(new
 {
     demo = settings.Demo, profile = settings.Profile, semdor = app.Services.GetRequiredService<ISemDorSecretaria>().Ligada, sendEnabled = settings.SendEnabled, whatsappOff = settings.WhatsAppOff,
     agentId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), csrf = csrf.GetAndStoreTokens(ctx).RequestToken,
@@ -171,6 +171,8 @@ app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media
     clinicLogin = settings.ClinicLogin,
     stages = Store.Stages, priorities = Store.Priorities, development = app.Environment.IsDevelopment(),
     attachmentsEnabled = media.Available, recordingEnabled = media.RecordingAvailable,
+    // O pedido de confirmação automático da agenda (Automação → Agenda e lembretes): sem ele, os apps não prometem lembrete ao paciente.
+    remindersEnabled = ctx.User.Identity?.IsAuthenticated == true && store.FlowConfig().RemindersEnabled,
     sms = ctx.User.Identity?.IsAuthenticated == true ? new { enabled = settings.Sms.Enabled, provider = settings.Sms.Label } : null,
     leads = ctx.User.Identity?.IsAuthenticated == true && settings.LeadToken.Length > 0
 }));
@@ -253,7 +255,9 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     // A etiqueta do @SemDor só vale enquanto o paciente espera a clínica (a última fala é dele).
     semdor = !c.Closed && c.Messages.LastOrDefault()?.Direction == "in" && triagens.GetValueOrDefault(c.Id) is { } t
         ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null,
-    previewDirection = c.Messages.LastOrDefault()?.Direction ?? "in", previewStatus = c.Messages.LastOrDefault()?.Status ?? "" }; }
+    previewDirection = c.Messages.LastOrDefault()?.Direction ?? "in", previewStatus = c.Messages.LastOrDefault()?.Status ?? "",
+    // O pedido para uma pessoa que espera o aceite (a tela dos apps mostra Aceitar/Recusar a quem recebe e Cancelar a quem pediu).
+    pendingTransfer = Store.PendingTransferOf(c) }; }
     if (since is not { } d) return Results.Ok(visiveis.Select(Linha));
     // A etiqueta do @SemDor chega DEPOIS da mensagem (a leitura roda a cada 20 s) e fica fora da conversa: sem
     // olhar a hora dela, o app só a veria na próxima lista inteira (minutos depois).
