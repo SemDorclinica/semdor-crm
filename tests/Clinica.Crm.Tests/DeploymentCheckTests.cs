@@ -38,6 +38,20 @@ public sealed class DeploymentCheckTests : IDisposable {
         Initialize(); var before=Snapshot();
         DeploymentCheck.Validate(Settings,true); Assert.Equal(before,Snapshot());
     }
+    // As tabelas que a auditoria cria com o uso também passam (26/10/2026: sem a quality_picks na lista, o CRM não subia).
+    [Fact] public void TabelasDaAuditoriaCriadasComOUsoPassamNaConferencia() {
+        Initialize();
+        Sql("CREATE TABLE IF NOT EXISTS quality_reviews(conversation_id TEXT NOT NULL,subject_id TEXT NOT NULL,version INTEGER NOT NULL,data TEXT NOT NULL,PRIMARY KEY(conversation_id,subject_id,version))");
+        Sql("CREATE TABLE IF NOT EXISTS quality_picks(conversation_id TEXT NOT NULL,subject_id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(conversation_id,subject_id))");
+        DeploymentCheck.Validate(Settings, true);
+    }
+    [Fact] public void ATabelaDaAmostraEAMesmaQueAAuditoriaCria() {
+        Initialize();
+        var auditoria = new QualityAudit(Settings, new WorkspaceStore(Settings));
+        auditoria.SelecionarAmostra(new Store(Settings), DateTimeOffset.UtcNow, 5, new Random(1)); // cria quality_picks como em produção
+        _ = auditoria.History(Settings.Agents[0].Id);                                              // cria quality_reviews
+        DeploymentCheck.Validate(Settings, true);
+    }
     [Theory][InlineData("DROP TABLE incoming")][InlineData("ALTER TABLE incoming ADD COLUMN unexpected TEXT")]
     [InlineData("CREATE TABLE unknown(id TEXT)")][InlineData("CREATE VIEW private_view AS SELECT * FROM workspace")]
     [InlineData("UPDATE workspace SET data='invalid' WHERE kind='ai-config'")]
