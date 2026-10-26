@@ -12,7 +12,9 @@ namespace Clinica.Crm;
 /// "ainda podemos ajudar?"; sem resposta <see cref="EncerraAposAviso"/> úteis depois, encerra com a
 /// despedida. Fora da janela de 24 h do WhatsApp nada pode sair: encerra sem mensagem.</item>
 /// <item>A conversa só teve mensagens automáticas da clínica (lembrete, horário marcado) e, do
-/// paciente, no máximo o toque em Confirmar: encerra sem mensagem no fim do dia.</item>
+/// paciente, no máximo o toque em Confirmar e agradecimentos ("ok", "obrigada", 👍 —
+/// <see cref="Cortesia"/>): encerra sem mensagem no fim do dia. "Sim"/"confirmo" digitado só conta
+/// quando houve o toque no botão: sem ele a agenda não registrou a confirmação.</item>
 /// <item>A última mensagem é do paciente: nunca encerra sozinha. Ele espera a clínica.</item>
 /// </list>
 /// "Úteis" conta só o expediente da recepção (<see cref="Expediente"/>). Liga com
@@ -40,6 +42,28 @@ public static class EncerramentoPorInatividade
     /// <summary>O toque em Confirmar do lembrete (o botão manda "CONFIRMAR" e o código do lembrete).</summary>
     public static bool ToqueEmConfirmar(Message m) => m.Direction == "in"
         && Regex.IsMatch((m.ActionId ?? m.Text).Trim(), @"^CONFIRMAR\s+[A-F0-9]{12}$", RegexOptions.IgnoreCase);
+
+    static readonly HashSet<string> PalavrasDeCortesia = [
+        "ok", "okay", "okk", "obrigado", "obrigada", "obrigadu", "obg", "brigado", "brigada", "grato", "grata", "valeu", "vlw",
+        "blz", "beleza", "certo", "certinho", "combinado", "ta", "to", "bom", "boa",
+        "perfeito", "otimo", "amem", "dia", "tarde", "noite", "ate", "la", "entao", "muito", "mto", "e", "de", "nada", "show", "joia", "top"
+    ];
+
+    /// <summary>
+    /// O agradecimento depois de confirmar ("ok", "obrigada", "tá bom, obrigado", 👍, a reação na
+    /// mensagem): não pede resposta. Até 40 caracteres e só palavras de cortesia — qualquer outra
+    /// palavra ("ok, mas posso chegar mais cedo?") deixa a conversa aberta para a recepção.
+    /// </summary>
+    public static bool Cortesia(Message m) => m.Direction == "in" && (m.Type == "REACTION" || Palavras(m) is { } p && p.All(PalavrasDeCortesia.Contains));
+
+    static readonly HashSet<string> PalavrasDeConfirmar = ["sim", "confirmo", "confirmado", "confirmada", "confirma", "confirmar"];
+
+    /// <summary>"Sim", "confirmo", "confirmado, obrigada" digitado: a confirmação que só vale com o toque no botão.</summary>
+    public static bool ConfirmaPorTexto(Message m) => m.Direction == "in" && Palavras(m) is { } p
+        && p.Any(PalavrasDeConfirmar.Contains) && p.All(w => PalavrasDeConfirmar.Contains(w) || PalavrasDeCortesia.Contains(w));
+
+    static string[]? Palavras(Message m) => m.Type != "TEXT" || m.Text.Length > 40 || m.Text.Contains('?') ? null
+        : Regex.Split(Store.NormalizeReceptionText(m.Text), "[^a-z0-9]+").Where(p => p.Length > 0).ToArray();
 }
 
 public sealed partial class Store
@@ -96,7 +120,8 @@ public sealed partial class Store
             }
             // Regra 2: só a clínica falou (automático) e o paciente, no máximo, confirmou.
             if (c.AgentId is not null || c.Menu is not null || c.AttendanceMode != "assisted"
-                || ciclo.Any(m => m.Direction == "in" && !EncerramentoPorInatividade.ToqueEmConfirmar(m))) continue;
+                || ciclo.Any(m => m.Direction == "in" && !EncerramentoPorInatividade.ToqueEmConfirmar(m) && !EncerramentoPorInatividade.Cortesia(m)
+                    && !(EncerramentoPorInatividade.ConfirmaPorTexto(m) && c.Messages.Any(EncerramentoPorInatividade.ToqueEmConfirmar)))) continue;
             var ultima = ciclo.Max(m => m.At);
             var hoje = ReceptionSchedule.LocalDate(agora);
             if (agora - ultima < TimeSpan.FromHours(1)
