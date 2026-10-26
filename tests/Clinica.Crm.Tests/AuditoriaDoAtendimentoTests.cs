@@ -56,6 +56,13 @@ public sealed class AuditoriaDoAtendimentoTests : IDisposable
         Assert.Equal((2, 100m), (final.Version, final.Score));
         Assert.Equal("avaliada", Assert.Single(auditoria.Fila("gil", store)).State);
         Assert.Equal((1, 100m, 0), auditoria.Painel("gil", store, 7, true).Agents.Single(a => a.AgentId == "ana") is var x ? (x.Reviewed, x.AverageScore, x.ToReview) : default);
+
+        var evolucao = auditoria.Evolucao("gil", store, 8);
+        Assert.Equal(8, evolucao.Weeks.Length);
+        Assert.Equal(DayOfWeek.Monday, evolucao.Weeks[0].DayOfWeek);
+        var semana = evolucao.Agents.Single(a => a.AgentId == "ana").Weeks[^1];
+        Assert.Equal((1, 100m, 1, 1), (semana.Conversations, semana.AverageScore, semana.Reviewed, semana.RepliesMeasured));
+        Assert.All(evolucao.Agents.Single(a => a.AgentId == "ana").Weeks[..^1], w => Assert.Equal((0, (decimal?)null), (w.Conversations, w.AverageScore)));
     }
 
     [Fact] public void Reclamacao_vem_antes_do_sorteio_e_a_cota_vale_por_secretaria()
@@ -70,6 +77,7 @@ public sealed class AuditoriaDoAtendimentoTests : IDisposable
     {
         Assert.Equal(403, Assert.Throws<CrmException>(() => auditoria.Painel("ana", store, 7, false)).Status);
         Assert.Equal(403, Assert.Throws<CrmException>(() => auditoria.Fila("ana", store)).Status);
+        Assert.Equal(403, Assert.Throws<CrmException>(() => auditoria.Evolucao("ana", store, 8)).Status);
     }
 
     [Fact] public async Task Nota_sem_prova_da_propria_secretaria_vira_nao_avaliavel()

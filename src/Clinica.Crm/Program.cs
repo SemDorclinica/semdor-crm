@@ -398,6 +398,7 @@ api.MapPost("/reception/rules", (ReceptionRules input, HttpContext ctx, Workspac
 api.MapPost("/reception/menu", (MenuSave input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveMenu(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/quality", (HttpContext ctx, QualityAudit audit, Store store) => audit.Overview(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapGet("/quality/painel", (int? dias, HttpContext ctx, QualityAudit audit, Store store, AuditoriaSemanalWorker rodada) => audit.Painel(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store, dias ?? 7, rodada.Ligada));
+api.MapGet("/quality/evolucao", (int? semanas, HttpContext ctx, QualityAudit audit, Store store) => audit.Evolucao(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store, semanas ?? 8));
 api.MapGet("/quality/fila", (HttpContext ctx, QualityAudit audit, Store store) => audit.Fila(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapGet("/quality/{id}", (string id, HttpContext ctx, QualityAudit audit, Store store) => audit.Detail(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapPost("/quality", (QualityReview input, HttpContext ctx, QualityAudit audit) => audit.Save(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));

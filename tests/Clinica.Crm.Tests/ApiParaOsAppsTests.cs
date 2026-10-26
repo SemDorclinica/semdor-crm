@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "5bacab187b48afdc8d0e813815ecf4afc1d522100ee749b0937c756b1e16890d";
+    const string HashDoContrato = "f21ecf2fce1ce31fe4f6ee465f35b25fa277f68fa74b9146ddb942f237d7ffae";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -554,6 +554,8 @@ public sealed class ApiParaOsAppsTests : IDisposable
         var salvo = Contrato<AppQualityReview>(await Json(await Postar(direcao, "/api/quality", new AppQualitySave(id, "ana", rascunho.Version, detalhe.Fingerprint, "final",
             rascunho.Answers.Select(a => a with { Score = 2, Reason = "Conferido pela gerente." }).ToArray(), "resolved", "Muito bem.", "", null))));
         Assert.Equal((2, "final", 100m), (salvo.Version, salvo.State, salvo.Score));
+        var evolucao = Contrato<AppQualityTrend>(await Json(await direcao.GetAsync("/api/quality/evolucao?semanas=4")));
+        Assert.Equal((4, 100m), (evolucao.Weeks.Length, Assert.Single(evolucao.Agents).Weeks[^1].AverageScore));
     }
 
     // ---------- A identidade do contrato ----------

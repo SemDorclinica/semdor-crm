@@ -27,6 +27,9 @@ devolutiva e plano de ação), mas a gerente trabalha no app do Gerente e teria 
   Evidência que não é da conversa sai; Cordialidade e Clareza sem mensagem da própria secretária viram "não
   avaliável". Guardado como versão 1 com `ReviewerId = "semdor"`, `State = "draft"`. Até 10 por rodada, duas
   tentativas por conversa.
+- **Evolução** (`GET /api/quality/evolucao?semanas=8`, 4 a 26): por secretária e por semana (segunda a domingo), conversas,
+  mediana e prazo da 1ª resposta e a média das avaliações finais sobre as conversas ENCERRADAS na semana — mostra se a
+  devolutiva faz efeito. A semana corrente vem por último, parcial.
 - **Fila** (`GET /api/quality/fila`): as escolhidas dos últimos 30 dias, "para-conferir" primeiro.
 - **A avaliação da gerente** continua sendo o `POST /api/quality` de sempre (`Save`): é ele que dá a nota final.
 

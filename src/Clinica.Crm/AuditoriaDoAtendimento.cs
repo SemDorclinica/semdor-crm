@@ -55,27 +55,10 @@ public sealed partial class QualityAudit
         var conversas = store.List();
         var ultimas = Ultimas(History(actor));
         var escolhidas = Escolhidas();
+        var metricas = conversas.ToDictionary(c => c.Id, c => ServiceMetrics.Calculate(c, settings.Agents));
         var linhas = Secretarias().Select(s =>
         {
-            int atendidas = 0, resolvidas = 0, semRetorno = 0, noPrazo = 0;
-            var respostas = new List<double>();
-            foreach (var c in conversas)
-            foreach (var m in ServiceMetrics.Calculate(c, settings.Agents))
-            {
-                var fim = m.ClosedAt ?? ate;
-                if (m.StartedAt >= de && c.Messages.Any(x => ServiceMetrics.HumanSent(x) && x.AgentId == s.Id && x.At >= m.StartedAt && x.At <= fim)) atendidas++;
-                if (m.FirstReplyAgentId == s.Id && m.FirstReplyAt is { } r && r >= de && (m.HumanReadyAt ?? m.FirstIncomingAt) is { } pronta && r >= pronta)
-                {
-                    var minutos = Uteis(pronta, r).TotalMinutes;
-                    respostas.Add(minutos);
-                    if (minutos <= PrazoDaRespostaEmMinutos) noPrazo++;
-                }
-                if (m.Closed && m.ClosedAt >= de && m.AgentId == s.Id && m.Resolution is { } res)
-                {
-                    if (res.Outcome is "resolved" or "scheduled" or "information") resolvidas++;
-                    else if (res.Outcome == "no_response") semRetorno++;
-                }
-            }
+            var (atendidas, respostas, noPrazo, resolvidas, semRetorno) = Atendimento(s.Id, de, ate, conversas, metricas);
             var esperando = conversas.Count(c => !c.Closed && c.AgentId == s.Id && Store.WaitingSince(c) is { } w && Uteis(w, ate).TotalMinutes >= PrazoDaRespostaEmMinutos);
             var transferencias = conversas.Sum(c => c.Transfers.Count(t => (t.RequestedBy == s.Id || t.From == s.Id) && t.At >= de));
             var finais = ultimas.Where(r => r.SubjectId == s.Id && r.State == "final" && r.ReviewerId != RevisorSemDor && r.ReviewedAt >= de && r.Score is not null).ToList();
@@ -85,6 +68,68 @@ public sealed partial class QualityAudit
         }).OrderBy(a => a.Name, StringComparer.CurrentCulture).ToArray();
         return new(de, ate, linhas, semdorLigado);
     }
+
+    /// <summary>O que a secretária fez entre os dois instantes: conversas em que escreveu (pelo início do ciclo), as primeiras
+    /// respostas dela em minutos úteis (e quantas no prazo) e os encerramentos dela pelo resultado.</summary>
+    (int Atendidas, List<double> Respostas, int NoPrazo, int Resolvidas, int SemRetorno) Atendimento(string id, DateTimeOffset de, DateTimeOffset ate,
+        List<Conversation> conversas, Dictionary<string, ServiceMetric[]> metricas)
+    {
+        int atendidas = 0, resolvidas = 0, semRetorno = 0, noPrazo = 0;
+        var respostas = new List<double>();
+        foreach (var c in conversas)
+        foreach (var m in metricas[c.Id])
+        {
+            var fim = m.ClosedAt ?? DateTimeOffset.UtcNow;
+            if (m.StartedAt >= de && m.StartedAt < ate && c.Messages.Any(x => ServiceMetrics.HumanSent(x) && x.AgentId == id && x.At >= m.StartedAt && x.At <= fim)) atendidas++;
+            if (m.FirstReplyAgentId == id && m.FirstReplyAt is { } r && r >= de && r < ate && (m.HumanReadyAt ?? m.FirstIncomingAt) is { } pronta && r >= pronta)
+            {
+                var minutos = Uteis(pronta, r).TotalMinutes;
+                respostas.Add(minutos);
+                if (minutos <= PrazoDaRespostaEmMinutos) noPrazo++;
+            }
+            if (m.Closed && m.ClosedAt >= de && m.ClosedAt < ate && m.AgentId == id && m.Resolution is { } res)
+            {
+                if (res.Outcome is "resolved" or "scheduled" or "information") resolvidas++;
+                else if (res.Outcome == "no_response") semRetorno++;
+            }
+        }
+        return (atendidas, respostas, noPrazo, resolvidas, semRetorno);
+    }
+
+    // ------------------------------------------------------------------ a evolução semana a semana
+    /// <summary>
+    /// A evolução por secretária, de segunda a domingo (horário de Brasília), a semana mais antiga primeiro e a corrente por
+    /// último (parcial). A nota da semana é a média das avaliações FINAIS da gerente sobre as conversas ENCERRADAS naquela
+    /// semana — mostra quando o atendimento aconteceu, não quando a gerente avaliou.
+    /// </summary>
+    public AppQualityTrend Evolucao(string actor, Store store, int semanas)
+    {
+        workspace.RequireManager(actor);
+        semanas = Math.Clamp(semanas, 4, 26);
+        var hoje = ReceptionSchedule.LocalDate(DateTimeOffset.UtcNow);
+        var segunda = hoje.AddDays(-(((int)hoje.DayOfWeek + 6) % 7));
+        var inicios = Enumerable.Range(0, semanas).Select(i => segunda.AddDays(-7 * (semanas - 1 - i))).ToArray();
+        var conversas = store.List();
+        var metricas = conversas.ToDictionary(c => c.Id, c => ServiceMetrics.Calculate(c, settings.Agents));
+        var finais = Ultimas(History(actor)).Where(r => r.State == "final" && r.ReviewerId != RevisorSemDor && r.Score is not null).ToList();
+        var escolhidas = Escolhidas();
+        var porId = conversas.ToDictionary(c => c.Id);
+        DateOnly Quando(QualityReview r) => ReceptionSchedule.LocalDate(
+            escolhidas.FirstOrDefault(p => p.ConversationId == r.ConversationId && p.SubjectId == r.SubjectId)?.ClosedAt
+            ?? (porId.TryGetValue(r.ConversationId, out var c) ? c.ClosedAt : null) ?? r.ReviewedAt);
+        var agentes = Secretarias().Select(s => new AppQualityTrendAgent(s.Id, s.Name, inicios.Select(ini =>
+        {
+            var de = Inicio(ini); var ate = Inicio(ini.AddDays(7));
+            var (atendidas, respostas, noPrazo, _, _) = Atendimento(s.Id, de, ate, conversas, metricas);
+            var notas = finais.Where(r => r.SubjectId == s.Id && Quando(r) >= ini && Quando(r) < ini.AddDays(7)).ToList();
+            return new AppQualityWeek(ini, atendidas, Mediana(respostas), noPrazo, respostas.Count,
+                notas.Count == 0 ? null : Math.Round(notas.Average(r => r.Score!.Value), 0), notas.Count);
+        }).ToArray())).OrderBy(a => a.Name, StringComparer.CurrentCulture).ToArray();
+        return new(inicios, agentes);
+    }
+
+    /// <summary>A meia-noite (Brasília) do dia, em UTC.</summary>
+    static DateTimeOffset Inicio(DateOnly dia) => new(dia.ToDateTime(TimeOnly.MinValue), TimeSpan.FromHours(-3));
 
     static double? Mediana(List<double> valores)
     {
