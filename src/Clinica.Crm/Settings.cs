@@ -10,6 +10,10 @@ public sealed class Settings
     public bool SemDorAi { get; init; }
     public bool Production { get; init; }
     public bool SendEnabled { get; init; }
+    /// <summary>O nome de quem escreveu sai na mensagem ao paciente (CRM_AGENT_SIGNATURE_ENABLED=true, <see cref="AssinaturaDaEquipe"/>).</summary>
+    public bool AgentSignature { get; init; }
+    /// <summary>Encerramento por inatividade (CRM_INACTIVITY_CLOSE_ENABLED=true, <see cref="EncerramentoPorInatividade"/>).</summary>
+    public bool InactivityClose { get; init; }
     public string Database { get; init; } = "";
     public string BaseUrl { get; init; } = "";
     public string ApiKey { get; init; } = "";
@@ -127,7 +131,8 @@ public sealed class Settings
         var sms = SmsOptions.Read(Get, demo);
         if (whatsAppOff && !sms.Enabled)
             throw new InvalidOperationException("Sem WhatsApp, configure o canal de SMS (CRM_SMS_PROVIDER): a central precisa de pelo menos um canal.");
-        return new Settings { SemDorAi = !demo && config["CRM_SEMDOR_AI_ENABLED"] == "true" && !string.IsNullOrWhiteSpace(config["ANTHROPIC_API_KEY"]), ClinicLogin = clinicLogin, WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
+        return new Settings { SemDorAi = !demo && config["CRM_SEMDOR_AI_ENABLED"] == "true" && !string.IsNullOrWhiteSpace(config["ANTHROPIC_API_KEY"]), ClinicLogin = clinicLogin,
+            AgentSignature = config["CRM_AGENT_SIGNATURE_ENABLED"] == "true", InactivityClose = config["CRM_INACTIVITY_CLOSE_ENABLED"] == "true", WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"), BaseUrl = baseUrl, ApiKey = Get("INFOBIP_API_KEY"),
             TestRecipient = testRecipient, Meta = meta, WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes, Sms = sms,

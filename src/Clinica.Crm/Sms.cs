@@ -180,8 +180,12 @@ public sealed class SmsSender(Settings settings, HttpClient client)
 public sealed class ChannelSender(Settings settings, InfobipSender whatsapp, MetaCloudSender meta, SmsSender sms) : IMessageSender
 {
     public Task<SendResult> Send(Conversation c, Message m) => Send(c, m, default);
-    public Task<SendResult> Send(Conversation c, Message m, CancellationToken ct) =>
-        SmsChannel.Is(c) ? sms.Send(c, m, ct) : settings.Meta.Enabled ? meta.Send(c, m, ct) : whatsapp.Send(c, m, ct);
+    public Task<SendResult> Send(Conversation c, Message m, CancellationToken ct)
+    {
+        if (SmsChannel.Is(c)) return sms.Send(c, m, ct);
+        var assinada = AssinaturaDaEquipe.Assinar(settings, c, m);
+        return settings.Meta.Enabled ? meta.Send(c, assinada, ct) : whatsapp.Send(c, assinada, ct);
+    }
 }
 
 public static class SmsWebhooks

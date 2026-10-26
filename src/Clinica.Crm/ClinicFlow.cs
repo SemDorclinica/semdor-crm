@@ -297,9 +297,11 @@ public sealed partial class Store
         if(job.Kind is "menu" or "route" && !ReceptionJobCurrent(job,c,config)
             || job.Kind=="reminder"&&!config.RemindersEnabled || job.Kind=="booked"&&!config.BookingEnabled) {job.State="skipped";job.Description="Automação pausada ou atendimento já assumido";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind=="human-ack" && (c.Closed || c.Messages.Any(m=>ServiceMetrics.HumanSent(m)&&m.At>job.At) || c.AttendanceMode=="human"&&c.HumanTakenAt<job.At&&c.AgentId is null)) {job.State="skipped";job.Description="Equipe já assumiu o atendimento";FlowPut(db,"flowjob",id,job);return null;}
+        if(job.Kind=="idle-warn" && (c.Closed || c.Messages.Any(m=>(m.Direction=="in"||ServiceMetrics.HumanSent(m))&&m.At>job.At))) {job.State="skipped";job.Description="O paciente ou a equipe escreveu antes do aviso";FlowPut(db,"flowjob",id,job);return null;}
+        if(job.Kind=="idle-close" && c.Messages.Any(m=>m.Direction=="in"&&m.At>job.At)) {job.State="skipped";job.Description="O paciente voltou a escrever antes da despedida";FlowPut(db,"flowjob",id,job);return null;}
         if(job.Kind is not ("decision" or "notice" or "recall-notice" or "consent-optout" or "contact-notice" or "offer-choice" or "ai-intent") && settings.SendRestriction(c.Contact,c.Sender) is {} restriction)
         {job.State="blocked";job.Description=restriction;FlowPut(db,"flowjob",id,job);if(job.Kind=="ai-reply"){HandoffAi(db,c,job.Description,false);Save(db,c);}return null;}
-        if(job.Kind is "menu" or "route" or "ack" or "human-ack" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
+        if(job.Kind is "menu" or "route" or "ack" or "human-ack" or "idle-warn" or "idle-close" && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))
         {job.State="blocked";job.Description="Janela de atendimento expirada";FlowPut(db,"flowjob",id,job);return null;}
         job.State="processing";FlowPut(db,"flowjob",id,job);return job;
     });
