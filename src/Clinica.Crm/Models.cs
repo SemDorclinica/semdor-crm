@@ -31,6 +31,8 @@ public sealed class Conversation
     public string Queue { get; set; } = "Recepção";
     /// <summary>Quem atendeu no ciclo anterior (gravado ao reabrir), para a regra de retorno.</summary>
     public string? ReturnAgentId { get; set; }
+    /// <summary>Quando saiu o aviso "ainda podemos ajudar?" deste ciclo (<see cref="EncerramentoPorInatividade"/>).</summary>
+    public DateTimeOffset? IdleWarnedAt { get; set; }
     public string? AgentId { get; set; }
     public bool Closed { get; set; }
     public int Version { get; set; }
@@ -88,6 +90,8 @@ public sealed class Message
     public bool ContactRecordedByApp { get; set; }
     /// <summary>Figurinha do WhatsApp (Type IMAGE): a tela a desenha pequena, sem moldura, e a lista diz "Figurinha".</summary>
     public bool Sticker { get; set; }
+    /// <summary>Uma cópia rasa: o que sai ao provedor muda sem mexer no que a conversa guarda (<see cref="AssinaturaDaEquipe"/>).</summary>
+    public Message Copia() => (Message)MemberwiseClone();
 }
 public sealed record Audit(DateTimeOffset At, string Actor, string Action);
 public sealed class CrmException(int status, string message) : Exception(message)
