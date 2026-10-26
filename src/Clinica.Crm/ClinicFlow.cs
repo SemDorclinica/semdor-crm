@@ -23,6 +23,11 @@ public sealed class ClinicFlowConfig : WorkspaceItem
     /// <summary>A partir de que hora (de Brasília) do DIA da sessão o pedido de confirmação sai (5 a 12).
     /// 0 = o modo anterior: 24 horas antes da sessão.</summary>
     public int ReminderHour { get; set; } = 6;
+    /// <summary>Os minutos da hora do pedido de confirmação (0–59): 16 + 30 = 16:30.</summary>
+    public int ReminderMinute { get; set; }
+    /// <summary>O pedido de confirmação sai na VÉSPERA da sessão (26/10/2026, pedido da clínica: véspera às 16:30), e não
+    /// no dia. Na véspera a hora vai de 12:00 a 20:00.</summary>
+    public bool ReminderDayBefore { get; set; }
     /// <summary>Mensagem ao marcar: o paciente recebe a data e a hora assim que a clínica marca o horário.</summary>
     public bool BookingEnabled { get; set; }
     public string BookingTemplateName { get; set; } = "";
@@ -100,7 +105,11 @@ public sealed partial class Store
         if (!settings.Inboxes.Any(i=>i.Sender==input.Sender) || input.TemplateName is null || input.TemplateName.Length>100 || !Regex.IsMatch(input.TemplateLanguage??"", "^[a-z]{2}(_[A-Z]{2})?$"))
             throw new CrmException(400,"Confira o número e o modelo de lembrete.");
         if(input.RemindersEnabled && !Regex.IsMatch(input.TemplateName,"^[a-z0-9_]{1,100}$")) throw new CrmException(400,"Informe o nome do modelo aprovado para os lembretes.");
-        if(input.ReminderHour is not 0 and (<5 or >12)) throw new CrmException(400,"Escolha a hora do pedido de confirmação entre 05:00 e 12:00.");
+        if(input.ReminderMinute is <0 or >59) throw new CrmException(400,"Minutos do pedido de confirmação inválidos.");
+        if(input.ReminderDayBefore ? input.ReminderHour is <12 or >20 || input.ReminderHour==20 && input.ReminderMinute>0
+            : input.ReminderHour is not 0 and (<5 or >12)) throw new CrmException(400,input.ReminderDayBefore
+                ? "Na véspera, escolha a hora do pedido de confirmação entre 12:00 e 20:00." : "Escolha a hora do pedido de confirmação entre 05:00 e 12:00.");
+        if(!input.ReminderDayBefore && input.ReminderHour==0) input.ReminderMinute=0;
         if(input.BookingTemplateName is null || input.BookingTemplateName.Length>100 || input.BookingEnabled && !Regex.IsMatch(input.BookingTemplateName,"^[a-z0-9_]{1,100}$"))
             throw new CrmException(400,"Informe o nome do modelo aprovado para a mensagem ao marcar.");
         return Write(db=> { var old=FlowConfig(db); if(old.Version!=input.Version)throw new CrmException(409,"A configuração mudou. Atualize antes de salvar.");
@@ -206,18 +215,20 @@ public sealed partial class Store
 
     /// <summary>
     /// O pedido de confirmação sai NO DIA da sessão, a partir de <see cref="ClinicFlowConfig.ReminderHour"/>
-    /// (06:00 por padrão). Puro, com teste. Sessão que começa em menos de uma hora não recebe: pedir
+    /// (06:00 por padrão) — ou, com <paramref name="vespera"/>, NA VÉSPERA a partir de hora:minuto (a clínica pediu
+    /// 16:30 em 26/10/2026: a sessão de segunda recebe no domingo). Puro, com teste. Sessão que começa em menos de uma hora não recebe: pedir
     /// confirmação de quem já está a caminho é ruído. "notified" ainda recebe — ser AVISADO (pelo
     /// balcão, ou pelo SMS da véspera que o Clinica mandava até a fase 3 de out/2026) não é resposta;
     /// quem já RESPONDEU (ou foi dispensado) não recebe. Desde a fase 3 este pedido é a ÚNICA
     /// confirmação automática: não depende de nenhum aviso anterior.
     /// </summary>
-    public static bool PedeConfirmacaoAgora(ClinicAppointment ap, DateTimeOffset now, int hora)
+    public static bool PedeConfirmacaoAgora(ClinicAppointment ap, DateTimeOffset now, int hora, int minuto = 0, bool vespera = false)
     {
         if (hora == 0) return ap.Status == "scheduled" && ap.Confirmation == "pending" && ap.StartsAt > now && ap.StartsAt <= now.AddHours(24);
         if (ap.Status != "scheduled" || ap.Confirmation is not ("pending" or "notified") || ap.StartsAt <= now.AddHours(1)) return false;
         var agora = TimeZoneInfo.ConvertTime(now, Brasilia); var sessao = TimeZoneInfo.ConvertTime(ap.StartsAt, Brasilia);
-        return sessao.Date == agora.Date && agora.Hour >= hora;
+        var naHora = agora.Hour * 60 + agora.Minute >= hora * 60 + minuto;
+        return (vespera ? sessao.Date == agora.Date.AddDays(1) : sessao.Date == agora.Date) && naHora;
     }
 
     /// <summary>
@@ -261,12 +272,12 @@ public sealed partial class Store
             // Uma mensagem ao marcar por HORÁRIO: remarcar não repete o aviso.
             if(config.BookingEnabled && AvisaMarcacaoAgora(ap,now) && !jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))
                 jobs.Add(Planejar("booked","Mensagem de agendamento aguardando envio"));
-            if(!config.RemindersEnabled || !PedeConfirmacaoAgora(ap,now,config.ReminderHour))continue;
+            if(!config.RemindersEnabled || !PedeConfirmacaoAgora(ap,now,config.ReminderHour,config.ReminderMinute,config.ReminderDayBefore))continue;
             if(jobs.Any(j=>j.Kind=="reminder" && j.Appointment?.Id==ap.Id && j.Appointment.Revision==ap.Revision))continue;
             // Marcado HOJE e já avisado: a mensagem ao marcar acabou de dizer o horário; o pedido de
             // confirmação no mesmo dia seria a segunda mensagem sobre o mesmo fato.
             if(ap.CreatedAt is {} marcado && TimeZoneInfo.ConvertTime(marcado,Brasilia).Date==TimeZoneInfo.ConvertTime(now,Brasilia).Date && jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))continue;
-            jobs.Add(Planejar("reminder","Pedido de confirmação do dia aguardando envio"));
+            jobs.Add(Planejar("reminder",config.ReminderDayBefore?"Pedido de confirmação da véspera aguardando envio":"Pedido de confirmação do dia aguardando envio"));
         }
         return true;
     });

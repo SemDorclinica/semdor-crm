@@ -27,6 +27,12 @@ public sealed class ClinicFlowTests : IDisposable
         Assert.False(Store.PedeConfirmacaoAgora(sessao with{Confirmation="responded"},Brasilia(21,6),6));
         Assert.False(Store.PedeConfirmacaoAgora(sessao,Brasilia(21,13,30),6)); // começa em menos de 1 h
         Assert.True(Store.PedeConfirmacaoAgora(sessao,Brasilia(20,15),0));    // modo 24 h antes continua valendo
+        // Na véspera às 16:30 (pedido da clínica, 26/10/2026): só no dia anterior, só a partir das 16:30.
+        Assert.False(Store.PedeConfirmacaoAgora(sessao,Brasilia(20,16,29),16,30,vespera:true));
+        Assert.True(Store.PedeConfirmacaoAgora(sessao,Brasilia(20,16,30),16,30,vespera:true));
+        Assert.True(Store.PedeConfirmacaoAgora(sessao,Brasilia(20,22),16,30,vespera:true));    // marcado à noite para amanhã ainda recebe
+        Assert.False(Store.PedeConfirmacaoAgora(sessao,Brasilia(21,6),16,30,vespera:true));    // no dia não repete
+        Assert.False(Store.PedeConfirmacaoAgora(sessao,Brasilia(19,17),16,30,vespera:true));   // dois dias antes: não
     }
     [Fact] public void PedidoDeConfirmacaoSaiMesmoParaQuemRecebeuOSmsDaVespera(){
         var agora=Brasilia(21,6);var planejado=Sessao(Brasilia(21,14));
