@@ -25,7 +25,8 @@ TABLES = {
     'workspace': ['kind', 'id', 'data'],
     'read_markers': ['actor', 'conversation_id', 'count'],
 }
-OPTIONAL_TABLES = {'quality_reviews': ['conversation_id', 'subject_id', 'version', 'data']}
+# As tabelas da auditoria nascem com o uso (a amostra, quality_picks, desde 26/10/2026).
+OPTIONAL_TABLES = {'quality_reviews': ['conversation_id', 'subject_id', 'version', 'data'], 'quality_picks': ['conversation_id', 'subject_id', 'data']}
 
 
 class BackupError(Exception):

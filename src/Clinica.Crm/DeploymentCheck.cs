@@ -42,15 +42,20 @@ public static class DeploymentCheck {
         var tables = new Dictionary<string,string[]> {
             ["conversations"] = ["id","sender","contact","data"], ["incoming"] = ["sender","message_id"],
             ["outgoing"] = ["id","conversation_id"], ["workspace"] = ["kind","id","data"],
-            ["read_markers"] = ["actor","conversation_id","count"], ["quality_reviews"] = ["conversation_id","subject_id","version","data"]
+            ["read_markers"] = ["actor","conversation_id","count"], ["quality_reviews"] = ["conversation_id","subject_id","version","data"],
+            // A amostra da auditoria do atendimento (AuditoriaDoAtendimento.cs, 26/10/2026). Nasce na primeira rodada, depois da
+            // partida: faltou nesta lista, e com ela no banco nem a versão anterior subia (CRM parado das 15:05 às 15:08).
+            ["quality_picks"] = ["conversation_id","subject_id","data"]
         };
+        // As tabelas que nascem com o uso (podem faltar num banco que ainda não as criou).
+        string[] opcionais = ["quality_reviews", "quality_picks"];
         cmd.CommandText = "SELECT type,name FROM sqlite_master WHERE type IN ('table','view','trigger')";
         var found = new List<string>();
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) {
             if (reader.GetString(0) != "table" || !tables.ContainsKey(reader.GetString(1))) throw new InvalidOperationException("Esquema não compatível.");
             found.Add(reader.GetString(1));
         }
-        if (!tables.Keys.Where(n => n != "quality_reviews").All(found.Contains)) throw new InvalidOperationException("Esquema não compatível.");
+        if (!tables.Keys.Where(n => !opcionais.Contains(n)).All(found.Contains)) throw new InvalidOperationException("Esquema não compatível.");
         foreach (var table in found) {
             cmd.CommandText = "PRAGMA table_info(" + table + ")"; var columns = new List<string>();
             using (var reader = cmd.ExecuteReader()) while (reader.Read()) columns.Add(reader.GetString(1));

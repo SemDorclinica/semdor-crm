@@ -311,6 +311,17 @@ class BackupTests(unittest.TestCase):
         with contextlib.closing(sqlite3.connect(self.restore / 'crm.db')) as db:
             self.assertEqual((self.ident, 'ana', 3, '{"review":"fictitious"}'), db.execute('SELECT * FROM quality_reviews').fetchone())
 
+    def test_audit_sample_table_is_accepted_and_preserved(self):
+        # 26/10/2026: a amostra da auditoria (quality_picks) nasce com o uso; o backup não pode recusá-la.
+        with contextlib.closing(sqlite3.connect(self.db)) as db:
+            db.execute('CREATE TABLE quality_picks(conversation_id TEXT NOT NULL,subject_id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(conversation_id,subject_id))')
+            db.execute('INSERT INTO quality_picks VALUES(?,?,?)', (self.ident, 'ana', '{"Reason":"fictitious"}'))
+            db.commit()
+        backup.create_backup(self.data, self.copy)
+        backup.restore_backup(self.copy, self.restore)
+        with contextlib.closing(sqlite3.connect(self.restore / 'crm.db')) as db:
+            self.assertEqual((self.ident, 'ana', '{"Reason":"fictitious"}'), db.execute('SELECT * FROM quality_picks').fetchone())
+
     def test_unknown_schema_and_non_object_workspace_records_are_rejected(self):
         with contextlib.closing(sqlite3.connect(self.db)) as db:
             db.execute("INSERT INTO workspace VALUES('task','invalid','null')")
