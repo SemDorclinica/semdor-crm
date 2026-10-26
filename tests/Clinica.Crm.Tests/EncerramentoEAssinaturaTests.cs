@@ -88,6 +88,31 @@ public sealed class EncerramentoEAssinaturaTests : IDisposable
         Assert.DoesNotContain(store.Jobs(), j => j.Kind is "idle-warn" or "idle-close");
     }
 
+    [Fact] public void AgradecimentoDepoisDeConfirmarTambemEncerra()
+    {
+        var antes = DateTimeOffset.UtcNow.AddMinutes(-10);
+        var agradeceu = Recebe("CONFIRMAR ABCDEF123456", antes, "5511999990004");
+        Recebe("Ok, obrigada! 🙏", antes.AddMinutes(1), "5511999990004");
+        var perguntou = Recebe("CONFIRMAR ABCDEF654321", antes, "5511999990005");
+        Recebe("ok, posso chegar mais cedo?", antes.AddMinutes(1), "5511999990005");
+        var soAgradeceu = Recebe("obrigada", antes, "5511999990006");
+        var digitouConfirmo = Recebe("Confirmo", antes, "5511999990007");
+        var digitouEDepoisTocou = Recebe("Sim, confirmado", antes, "5511999990008");
+        Recebe("CONFIRMAR ABCDEF111111", antes.AddMinutes(1), "5511999990008");
+        Assert.Equal(3, store.EncerrarInativas(DateTimeOffset.UtcNow.AddDays(1), Corrido));
+        Assert.True(store.Get(agradeceu.Id).Closed);
+        Assert.True(store.Get(soAgradeceu.Id).Closed);
+        Assert.True(store.Get(digitouEDepoisTocou.Id).Closed);
+        Assert.False(store.Get(perguntou.Id).Closed);
+        Assert.False(store.Get(digitouConfirmo.Id).Closed); // sem o toque a agenda não confirmou: a recepção confere
+    }
+
+    [Theory]
+    [InlineData("ok", true)] [InlineData("Obrigada!", true)] [InlineData("Tá bom, obrigado", true)] [InlineData("👍", true)]
+    [InlineData("Até lá", true)] [InlineData("Confirmado", false)] [InlineData("ok?", false)] [InlineData("Obrigada, vou levar os exames", false)]
+    public void Cortesia(string texto, bool esperado)
+        => Assert.Equal(esperado, EncerramentoPorInatividade.Cortesia(new Message { Direction = "in", Text = texto }));
+
     [Fact] public void DesligadoNaoMexeEmNada()
     {
         var desligado = new Store(new Settings { Demo = true, Database = Path.Combine(directory, "crm.db"), Agents = settings.Agents, Inboxes = settings.Inboxes });
