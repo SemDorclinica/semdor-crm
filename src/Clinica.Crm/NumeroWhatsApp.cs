@@ -8,6 +8,8 @@ namespace Clinica.Crm;
 /// <list type="bullet">
 /// <item><b>Telefone fixo</b> no cadastro (55 + DDD + 8 dígitos começando em 2 a 5) não tem
 /// WhatsApp de paciente: nem tenta.</item>
+/// <item><b>Número com 0 na frente</b> (prefixo de discagem que sobrou no cadastro) não é
+/// entregue por ninguém: nem tenta (<see cref="Store.ZeroNaFrente"/>).</item>
 /// <item><b>Número que a Meta já recusou</b> como "sem WhatsApp" (código 131026) não recebe
 /// o modelo de novo — até o paciente escrever por ali, o que prova que agora tem.</item>
 /// </list>
@@ -26,6 +28,7 @@ public static class NumeroWhatsApp
     /// </summary>
     public static string? Problema(string phone, Conversation? conversa)
     {
+        if (Store.ComZeroNaFrente(phone)) return Store.ZeroNaFrente;
         if (phone.StartsWith("55", StringComparison.Ordinal) && !CelularBrasileiro(phone))
             return "Telefone fixo ou incompleto no cadastro: não tem WhatsApp. Ligue para o paciente ou atualize o celular no Clinica.";
         if (conversa is not null && JaRecusado(conversa))

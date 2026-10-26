@@ -84,6 +84,7 @@ public sealed partial class Store
         // A recepção digita o celular como fala ao telefone: (22) 99942-2253. Sem o 55 o
         // provedor lê "22" como o DDI de outro país e o SMS não chega a ninguém.
         input = input with { Contact = BrazilianPhone(input.Contact) };
+        if(ComZeroNaFrente(input.Contact))throw new CrmException(400,ZeroNaFrente);
         if(!settings.KnownSender(input.Sender)||string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>120||input.Contact is null||input.Contact.Length is <10 or >15||input.Contact.Any(c=>!char.IsAsciiDigit(c)))throw new CrmException(400,"Preencha nome, telefone com DDI e número de origem válido.");
         if(!settings.AllowsRecipient(input.Contact))throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário verificado na Infobip.");
         if(SmsChannel.Is(input.Sender)&&!SmsChannel.Mobile(input.Contact))throw new CrmException(400,"SMS só chega a celular. Confira o número (DDI, DDD e 9 dígitos).");
@@ -290,11 +291,29 @@ public sealed partial class Store
         }
         return true;
     });
-    /// <summary>Só dígitos; DDD + número (10 ou 11 dígitos) ganha o 55. O resto passa como veio
-    /// e a validação de sempre decide.</summary>
+    /// <summary>Só dígitos; tira o 0 de discagem (<see cref="SemZeroDeTronco"/>); DDD + número
+    /// (10 ou 11 dígitos) ganha o 55. O resto passa como veio e a validação de sempre decide.</summary>
     public static string BrazilianPhone(string? phone)
     {
-        var d = SmsChannel.Digits(phone);
+        var d = SemZeroDeTronco(SmsChannel.Digits(phone));
         return d.Length is 10 or 11 ? "55" + d : d;
     }
+
+    /// <summary>
+    /// O 0 DE DISCAGEM (out/2026 — um celular gravado como "022998999334" foi à Meta assim e nunca
+    /// chegou; o certo era 5522998999334). Quem disca DDD no Brasil põe um 0 na frente, às vezes
+    /// com o código da operadora ("0 15 22 ..."). Tira o 0 e, com 12 ou 13 dígitos depois dele, os
+    /// 2 da operadora. "00" é ligação internacional e fica como veio (o envio recusa, ver
+    /// <see cref="ZeroNaFrente"/>). A mesma regra mora no Clinica, que grava o telefone.
+    /// </summary>
+    public static string SemZeroDeTronco(string digitos)
+    {
+        if (digitos.Length < 11 || digitos[0] != '0' || digitos[1] == '0') return digitos;
+        var semZero = digitos[1..];
+        return semZero.Length is 12 or 13 ? semZero[2..] : semZero;
+    }
+
+    /// <summary>Destino que ainda começa com 0 depois de normalizado: nenhum provedor entrega.</summary>
+    public const string ZeroNaFrente = "O telefone começa com 0 (prefixo de discagem ou de operadora) e nenhum provedor entrega assim. Corrija para DDD + celular (ou DDI + número), sem o 0.";
+    public static bool ComZeroNaFrente(string? contato) => contato is { Length: > 0 } && contato[0] == '0';
 }

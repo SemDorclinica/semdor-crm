@@ -148,12 +148,27 @@ public sealed class WorkspaceStore(Settings settings)
         if (string.IsNullOrWhiteSpace(value) || value.Trim().Length > max) throw new CrmException(400, $"{label}: preencha até {max} caracteres.");
         return value.Trim();
     }
+    /// <summary>
+    /// Contato novo digitado pela recepção passa por <see cref="Store.BrazilianPhone"/> (tira o 0
+    /// de discagem e põe o 55). O que já existe — conversa ou cadastro — fica como está: o telefone
+    /// é a chave do contato e mudá-lo criaria outro.
+    /// </summary>
+    public string ContactPhone(ContactCard item, IEnumerable<Conversation> conversations)
+    {
+        var phone = item.Phone ?? "";
+        if (conversations.Any(c => c.Contact == phone) || !string.IsNullOrEmpty(item.Id) && item.Id == ContactId(phone)
+            || List<ContactCard>("contact").Any(c => c.Phone == phone)) return phone;
+        return Store.BrazilianPhone(phone) is { Length: > 0 } normalizado ? normalizado : phone;
+    }
     public ContactCard SaveContact(ContactCard item, string actor, IEnumerable<Conversation> conversations)
     {
+        conversations = conversations.ToList();
+        item.Phone = ContactPhone(item, conversations);
         item.Name = Required(item.Name, 120, "Nome"); item.Phone = Required(item.Phone, 100, "Contato");
         var imported = conversations.Any(c => c.Contact == item.Phone);
         if (!imported && (item.Phone.Length is < 10 or > 15 || item.Phone.Any(c => !char.IsAsciiDigit(c))))
             throw new CrmException(400, "Use o telefone com DDI e DDD, somente números.");
+        if (!imported && Store.ComZeroNaFrente(item.Phone)) throw new CrmException(400, Store.ZeroNaFrente);
         var id = ContactId(item.Phone);
         if (!string.IsNullOrEmpty(item.Id) && item.Id != id) throw new CrmException(400, "O telefone identifica o contato e não pode ser alterado. Cadastre outro contato.");
         item.Id = id;
