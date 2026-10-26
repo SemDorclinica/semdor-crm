@@ -36,6 +36,30 @@ public sealed class ProfessionalTests : IDisposable
         Assert.Equal(c.Version, store.Get(c.Id).Version);
         Assert.Throws<CrmException>(() => store.MarkRead(c.Id, "ana", 2));
     }
+    [Fact] public void MarkUnreadLowersOnlyTheCallersMarkerToTheLastIncomingAndReadMovesItUpAgain()
+    {
+        var c = Owned();
+        store.Receive([new("in2", c.Sender, c.Contact, "Exemplo", "Tudo bem?", "TEXT", DateTimeOffset.UtcNow)]);
+        c = store.Get(c.Id); var auditoria = c.Audit.Count;
+        store.MarkRead(c.Id, "ana", 2); store.MarkRead(c.Id, "bia", 2);
+        store.MarkUnread(c.Id, "ana");
+        Assert.Equal(1, store.ReadMarkers("ana")[c.Id]); Assert.Equal(2, store.ReadMarkers("bia")[c.Id]);
+        store.MarkUnread(c.Id, "ana"); // repetir é inofensivo: continua só a última
+        Assert.Equal(1, store.ReadMarkers("ana")[c.Id]);
+        // Sem versão nova e sem linha no histórico: é estado da tela de quem pediu.
+        Assert.Equal((c.Version, auditoria), (store.Get(c.Id).Version, store.Get(c.Id).Audit.Count));
+        Assert.Contains(c.Id, store.ReadMarkerChanges("ana").Keys);
+        // Abrir a conversa (/read com a contagem de recebidas) sobe a marca de novo.
+        store.MarkRead(c.Id, "ana", 2);
+        Assert.Equal(2, store.ReadMarkers("ana")[c.Id]);
+    }
+    [Fact] public void MarkUnreadWithoutIncomingMessageIsRejected()
+    {
+        var c = store.Start("ana", new(settings.Inboxes[0].Sender, "5511999990001", "Exemplo"));
+        var e = Assert.Throws<CrmException>(() => store.MarkUnread(c.Id, "ana"));
+        Assert.Equal((400, "Não há mensagem recebida para marcar como não lida."), (e.Status, e.Message));
+        Assert.Empty(store.ReadMarkers("ana")); Assert.Empty(store.ReadMarkerChanges("ana"));
+    }
     [Fact] public async Task NewConversationRequiresApprovedTemplateUntilContactReplies()
     {
         var c = store.Start("ana", new(settings.Inboxes[0].Sender, "5511999990001", "Exemplo"));

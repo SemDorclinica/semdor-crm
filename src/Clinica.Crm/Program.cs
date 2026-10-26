@@ -261,7 +261,10 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     if (since is not { } d) return Results.Ok(visiveis.Select(Linha));
     // A etiqueta do @SemDor chega DEPOIS da mensagem (a leitura roda a cada 20 s) e fica fora da conversa: sem
     // olhar a hora dela, o app só a veria na próxima lista inteira (minutos depois).
-    var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d) || triagens.GetValueOrDefault(c.Id) is { } t && ListaDesde.Mudou(t, d)).ToArray();
+    // A marca de leitura de QUEM pede (ler, "marcar como não lida") também fica fora da conversa: volta pela hora dela.
+    var marcas = store.ReadMarkerChanges(actor);
+    var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d) || triagens.GetValueOrDefault(c.Id) is { } t && ListaDesde.Mudou(t, d)
+        || marcas.TryGetValue(c.Id, out var marcada) && ListaDesde.MarcaMudou(marcada, d)).ToArray();
     return Results.Ok(new { conversations = mudaram.Select(Linha).ToArray(), closed = mudaram.Where(c => c.Closed).Select(c => c.Id).ToArray(), now }); });
 // O @SemDor das secretárias: só lê e redige; quem envia e decide é a secretária (regra 3 do CRM).
 api.MapPost("/conversations/{id}/semdor/sugestao", async (string id, PedidoAoSemDor input, Store store, ISemDorSecretaria ia, HttpContext ctx) => {
@@ -287,6 +290,9 @@ api.MapGet("/semdor/estado", (ISemDorSecretaria ia, HttpContext ctx, WorkspaceSt
 });
 api.MapPost("/conversations", (NewConversation input, HttpContext ctx, Store store) => store.Start(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
 api.MapPost("/conversations/{id}/read", (string id, ReadMarker input, HttpContext ctx, Store store) => { store.MarkRead(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.IncomingCount); return Results.Ok(); });
+// "Marcar como não lida" (docs/api-para-os-apps.md §13): sem corpo (um {} é ignorado), como /semdor/resumo. O acesso e o
+// CSRF são os do filtro do grupo, iguais aos de /read; a marca é só de quem pede e não entra no histórico.
+api.MapPost("/conversations/{id}/unread", (string id, HttpContext ctx, Store store) => { store.MarkUnread(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return Results.Ok(); });
 api.MapGet("/templates/{sender}", (string sender, RichMessaging rich) => rich.Templates(sender));
 api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx, Store store, MediaStore media) =>
 {

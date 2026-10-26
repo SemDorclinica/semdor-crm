@@ -26,6 +26,7 @@ duas conveniências para um cliente que não roda no navegador.
 | `POST /api/conversations/{id}/reply` `Reply(Version, Id, Text, AttachmentId?, Template?, ReplyToId?, …, ContactRecordedByApp)` | envia; modelo via `TemplateSelection(Name, Language, Parameters)`. `ContactRecordedByApp` = o app já gravou o contato no Acompanhamento (o convite da retenção): o CRM não manda o aviso de contato à ponte, senão o mesmo envio conta duas tentativas (decisão da direção, 24/10) | `AppConversation` |
 | `POST /api/conversations/{id}/notes` `InternalNote(Version, Id, Text)` | nota interna | `AppConversation` |
 | `POST /api/conversations/{id}/read` `ReadMarker(IncomingCount)` | marca lida | 200 sem corpo |
+| `POST /api/conversations/{id}/unread` (sem corpo; `{}` é aceito) | "Marcar como não lida": só para quem pede, a ÚLTIMA recebida volta a contar (`unread = 1`); `400` sem mensagem recebida (§13) | 200 sem corpo |
 | `POST /api/conversations/{id}/claim` · `/transfer` · `/reopen` `Change(Version, AgentId?, Queue?, Note?)` | assumir, transferir, reabrir | `AppConversation` |
 | `POST /api/conversations/{id}/reassign` `Change` | devolver à fila (`AgentId = null`) | `AppConversation` |
 | `POST /api/conversations/{id}/close` `ServiceClose(Version, Outcome, Summary, NextStep?, DueAt?, AgentId?)` | encerra com resultado | `AppConversation` |
@@ -119,7 +120,7 @@ abre pelo link quando a direção pedir). O `@SemDor` (`semdor/*`) entrou no con
     assumir, transferir (pedido e aceite), encerrar, reabrir, devolver à fila, ligar ficha, nota.
   - **O que NÃO carimba** (lacunas conhecidas; a lista inteira, sem `desde`, corrige): (1) a
     marca de leitura (`read_markers`, por pessoa) — o `unread` zerado noutro aparelho só chega na
-    lista inteira; (2) a conversa que SAIU da visão de quem pede (transferida para fila que a
+    lista inteira (**corrigido em 25/10, §13**: a marca de quem pede volta no `desde` dela); (2) a conversa que SAIU da visão de quem pede (transferida para fila que a
     pessoa não vê) não volta no `desde`, nem em `closed`; (3) o que é calculado na hora sem
     gravar na conversa (`waitingBusinessSeconds`). A etiqueta do `@SemDor` saiu desta lista em 24/10:
     o `desde` a traz pela hora em que ela foi guardada (§9). **O app relê a lista
@@ -288,3 +289,63 @@ continuam só no CRM web.
 **SHA-256 depois da junção das duas rodadas de 25/10 (presença + transferência com aceite):**
 `3cf530df4a114518d438eb0cc4098be55cb7a9e0ba916c2aaf6d7a41357ffe02` — os dois arquivos idênticos e a constante igual nos dois testes. Os hashes citados em §11 e §12 são os de
 cada rodada antes da junção.
+
+## 13. "Marcar como não lida" (25/10/2026)
+
+A tela de WhatsApp da Recepção ganha, no clique direito de uma conversa, **"Marcar como não lida"**: a secretária
+abriu a conversa, não pôde responder agora e quer que ela continue chamando atenção na lista. Até aqui a marca de
+leitura de cada pessoa (`read_markers`) só SUBIA (`Store.MarkRead`, `count = MAX(count, n)`).
+
+**O contrato**
+
+```
+POST /api/conversations/{id}/unread
+Cookie de sessão + X-CSRF-TOKEN: <csrf da sessão>      (como toda escrita, §4)
+Corpo: nenhum. Um {} (Content-Type: application/json) também é aceito e ignorado.
+```
+
+| Resposta | Quando |
+|---|---|
+| `200` sem corpo | a marca de QUEM pede passou a ser `recebidas − 1`: na lista dela, `unread = 1` (só a última recebida). Repetir dá o mesmo resultado |
+| `400` `AppError` "Não há mensagem recebida para marcar como não lida." | a conversa não tem mensagem recebida (começada pela clínica e o paciente ainda não escreveu) |
+| `400` `AppError` "Sessão desatualizada. Recarregue a página." | sem o `X-CSRF-TOKEN` da sessão, ou com um antigo (o antiforgery, como em toda escrita): o app relê `GET /api/session` e repete |
+| `401` | sem sessão — volta ao passo 1 do §4 |
+| `403` `AppError` | a conversa está fora das filas de quem pede (`AccessPolicy.Require`, o MESMO filtro do grupo `/api` que vale para o `/read`) |
+| `404` `AppError` | conversa inexistente |
+
+**O efeito**
+
+- Só a marca de quem pede muda: a das outras pessoas, a `Version` e o `UpdatedAt` da conversa ficam como estavam
+  (ninguém toma `409` por causa disso) e **nada entra no histórico** (`Audit`) — como o `/read`, é estado da tela
+  de cada pessoa, não fato do atendimento.
+- **O próximo `/read` sobe a marca de novo**, como sempre: abrir a conversa (`IncomingCount` = recebidas) zera o
+  `unread`. **Por isso o app não chama `/read` para a conversa que acabou de desmarcar** enquanto ela continua aberta
+  na tela: desmarcar a conversa aberta fecha a conversa (ou tira a seleção) antes, senão o `/read` automático de
+  "conversa aberta" desfaz a ação na hora. (O `markCurrentRead` do CRM web funciona assim; o web não ganhou o menu.)
+- **A lista reflete**: `GET /api/conversations` traz `unread = 1` para quem marcou. No `?desde=`, a conversa VOLTA
+  para quem marcou: a hora em que a marca de cada pessoa mudou (ler ou desmarcar) é guardada fora da conversa
+  (`workspace`, tipo `read-marker-at`, uma linha por pessoa e conversa — `Store.ReadMarkerChanges`) e conta como
+  mudança no `desde` dela, com a mesma margem de 5 s (`ListaDesde.MarcaMudou`). Isso também fecha a lacuna (1) do §7:
+  a conversa lida ou desmarcada noutro aparelho chega na releitura seguinte. Para as outras pessoas nada volta.
+- O app pode (e deve) pôr `unread = 1` na linha local logo depois do `200`, sem esperar a releitura; a próxima
+  resposta do `desde` traz o mesmo número.
+
+Testes: `ApiParaOsAppsTests.Marcar_como_nao_lida_conta_a_ultima_so_para_quem_pediu_volta_no_desde_e_abrir_limpa`
+(400 sem recebida, `unread = 1` só para a Ana, a direção continua com o dela, `Version` igual, o `desde` da Ana traz
+a linha e o da direção não, `/read` zera, CSRF errado não muda a marca); `ProfessionalTests.MarkUnread…` (a marca
+dos outros, repetir, sem `Audit`, `/read` sobe de novo, 400 sem recebida); `AccessHttpTests.MutationsRejectKnownHiddenConversationIds("unread")`
+(403 na conversa de outra fila, sem criar marca). **`ApiParaOsApps.cs` não mudou** (mesmo SHA-256, `3cf530df…`):
+não há record novo — a rota não tem corpo nem resposta, e o `unread` já estava em `AppConversationSummary`.
+
+**Ordem de publicação:** o CRM primeiro. O app novo com o CRM antigo recebe `404` na rota (deve esconder o item do
+menu ou dizer "Atualize o CRM"); o app antigo não chama a rota.
+
+🧑‍💻 **UX** — um clique direito e a conversa volta a ter o selo de 1 não lida, só para quem marcou; abrir de novo
+limpa, como sempre. 🛠️ **DX** — uma rota, um método no `Store` e uma linha no `desde`; acesso e CSRF vêm do filtro do
+grupo, sem regra nova; nenhuma coluna nova (o `DeploymentCheck` confere as colunas de `read_markers`) e nenhum campo
+novo no contrato. 🤝 **CX** — nada a configurar e nada cobrado; nada chega ao paciente (a "lida" do WhatsApp que ele
+vê não volta atrás — a marca é só da tela da clínica).
+
+**O que NÃO foi feito:** marcar como não lida a partir de uma mensagem do meio da conversa (a marca é uma contagem de
+recebidas; "desta mensagem em diante" pediria um corpo com a contagem e não foi pedido); o menu no CRM web (a direção
+pediu na Recepção); avisar o paciente de nada — o tick azul que ele vê continua azul.
