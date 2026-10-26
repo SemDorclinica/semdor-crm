@@ -76,9 +76,48 @@ public sealed partial class Store
     public void MarkRead(string id,string actor,int count) => Write(db =>
     {
         var c=Read(db,id);if(count<0||count>c.Messages.Count(m=>m.Direction=="in"))throw new CrmException(400,"Contagem inválida.");
+        var antes=ReadMarker(db,actor,id);
         using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO read_markers VALUES($a,$c,$n) ON CONFLICT(actor,conversation_id) DO UPDATE SET count=MAX(count,$n)";
-        cmd.Parameters.AddWithValue("$a",actor);cmd.Parameters.AddWithValue("$c",id);cmd.Parameters.AddWithValue("$n",count);cmd.ExecuteNonQuery();return true;
+        cmd.Parameters.AddWithValue("$a",actor);cmd.Parameters.AddWithValue("$c",id);cmd.Parameters.AddWithValue("$n",count);cmd.ExecuteNonQuery();
+        if(count>antes)StampReadMarker(db,actor,id);return true;
     });
+    /// <summary>
+    /// "Marcar como não lida" (POST /api/conversations/{id}/unread): só para QUEM pede, a última mensagem
+    /// recebida volta a contar como não lida (marca = recebidas − 1). É a única escrita que DESCE a marca;
+    /// o próximo <see cref="MarkRead"/> (abrir a conversa) a sobe de novo. Como a marca, não muda a versão
+    /// da conversa nem entra no histórico (Audit): é estado da tela de cada pessoa, não fato do atendimento.
+    /// </summary>
+    public void MarkUnread(string id,string actor) => Write(db =>
+    {
+        var recebidas=Read(db,id).Messages.Count(m=>m.Direction=="in");
+        if(recebidas==0)throw new CrmException(400,"Não há mensagem recebida para marcar como não lida.");
+        var antes=ReadMarker(db,actor,id);
+        using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO read_markers VALUES($a,$c,$n) ON CONFLICT(actor,conversation_id) DO UPDATE SET count=$n";
+        cmd.Parameters.AddWithValue("$a",actor);cmd.Parameters.AddWithValue("$c",id);cmd.Parameters.AddWithValue("$n",recebidas-1);cmd.ExecuteNonQuery();
+        if(antes!=recebidas-1)StampReadMarker(db,actor,id);return true;
+    });
+    static int ReadMarker(SqliteConnection db,string actor,string id)
+    {
+        using var cmd=db.CreateCommand();cmd.CommandText="SELECT count FROM read_markers WHERE actor=$a AND conversation_id=$c";
+        cmd.Parameters.AddWithValue("$a",actor);cmd.Parameters.AddWithValue("$c",id);return cmd.ExecuteScalar() is long n?(int)n:0;
+    }
+    // A hora em que a marca de leitura de uma pessoa mudou, para o "?desde=" da lista (ListaDesde.cs). Fica
+    // FORA de read_markers (o DeploymentCheck confere as colunas dela) e fora da conversa (não muda UpdatedAt
+    // nem a Version de ninguém): uma linha por pessoa e conversa, regravada a cada mudança.
+    const string KindReadMarkerAt = "read-marker-at";
+    public sealed record ReadMarkerChange(string Actor, string ConversationId, DateTimeOffset At);
+    static void StampReadMarker(SqliteConnection db,string actor,string id) =>
+        FlowPut(db,KindReadMarkerAt,id+"\n"+actor,new ReadMarkerChange(actor,id,DateTimeOffset.UtcNow));
+    /// <summary>Quando a marca de leitura DESTA pessoa mudou em cada conversa (só as que já mudaram).</summary>
+    public Dictionary<string,DateTimeOffset> ReadMarkerChanges(string actor)
+    {
+        using var db=Open();using var cmd=db.CreateCommand();
+        cmd.CommandText="SELECT data FROM workspace WHERE kind=$k AND json_extract(data,'$.Actor')=$a";
+        cmd.Parameters.AddWithValue("$k",KindReadMarkerAt);cmd.Parameters.AddWithValue("$a",actor);
+        using var rows=cmd.ExecuteReader();var result=new Dictionary<string,DateTimeOffset>();
+        while(rows.Read())if(JsonSerializer.Deserialize<ReadMarkerChange>(rows.GetString(0)) is { } m)result[m.ConversationId]=m.At;
+        return result;
+    }
     public Conversation Start(string actor, NewConversation input) => Write(db =>
     {
         // A recepção digita o celular como fala ao telefone: (22) 99942-2253. Sem o 55 o

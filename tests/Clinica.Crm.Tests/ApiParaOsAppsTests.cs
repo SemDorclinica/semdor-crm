@@ -127,6 +127,45 @@ public sealed class ApiParaOsAppsTests : IDisposable
         Assert.Equal(0, Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Unread);
     }
 
+    [Fact] public async Task Marcar_como_nao_lida_conta_a_ultima_so_para_quem_pediu_volta_no_desde_e_abrir_limpa()
+    {
+        using var ana = await PeloBilhete();
+        using var direcao = await PelaSenha("direcao");
+        // Sem mensagem recebida (conversa começada pela clínica): 400 com AppError.
+        var nova = Contrato<AppConversation>(await Json(await Postar(ana, "/api/conversations", new AppNewConversation(Remetente, Paciente, "Paciente fictício"))));
+        var semRecebida = await Postar(ana, $"/api/conversations/{nova.Id}/unread", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, semRecebida.StatusCode);
+        Assert.Equal("Não há mensagem recebida para marcar como não lida.", Contrato<AppError>(await Json(semRecebida, aceitarErro: true)).Error);
+
+        var id = Receber(Paciente, "Paciente fictício", "Bom dia"); Receber(Paciente, "Paciente fictício", "Tem horário amanhã?");
+        Assert.Equal(nova.Id, id);
+        Envelhecer(id); // a conversa "não mudou": o que a traz de volta no desde é só a marca
+        var versao = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}"))).Version;
+        Assert.Equal(HttpStatusCode.OK, (await Postar(ana, $"/api/conversations/{id}/read", new AppReadMarker(2))).StatusCode);
+
+        // unread → 200 sem corpo ({} é aceito e ignorado); só a última recebida volta a contar, e só para a Ana.
+        var r = await Postar(ana, $"/api/conversations/{id}/unread", new { });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode); Assert.Equal("", await r.Content.ReadAsStringAsync());
+        Assert.Equal(1, Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Unread);
+        Assert.Equal(2, Contrato<AppConversationSummary[]>(await Json(await direcao.GetAsync("/api/conversations"))).Single(c => c.Id == id).Unread);
+        // A conversa não ganhou versão nova (ninguém toma 409 por causa disso).
+        Assert.Equal(versao, Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}"))).Version);
+
+        // O desde de quem marcou traz a linha com o unread novo; o de quem não mexeu na marca, não.
+        var desde = Url(DateTimeOffset.UtcNow);
+        var linha = Assert.Single(Contrato<AppConversationsSince>(await Json(await ana.GetAsync("/api/conversations?desde=" + desde))).Conversations);
+        Assert.Equal((id, 1), (linha.Id, linha.Unread));
+        Assert.Empty(Contrato<AppConversationsSince>(await Json(await direcao.GetAsync("/api/conversations?desde=" + desde))).Conversations);
+
+        // Abrir a conversa (o /read de sempre) zera de novo.
+        Assert.Equal(HttpStatusCode.OK, (await Postar(ana, $"/api/conversations/{id}/read", new AppReadMarker(2))).StatusCode);
+        Assert.Equal(0, Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Unread);
+
+        // Sem o X-CSRF-TOKEN da sessão: recusado como toda escrita, e a marca não muda.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Postar(ana, $"/api/conversations/{id}/unread", new { }, "csrf-errado")).StatusCode);
+        Assert.Equal(2, store.ReadMarkers("ana")[id]);
+    }
+
     [Fact] public async Task Conversa_nova_sem_mensagem_tem_previa_sem_tick()
     {
         using var ana = await PeloBilhete();

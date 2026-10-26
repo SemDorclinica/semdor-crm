@@ -7,7 +7,9 @@ namespace Clinica.Crm;
 /// da tela nativa da Recepção. Toda escrita na conversa passa por <c>Store.Save</c>, que carimba
 /// <see cref="Conversation.UpdatedAt"/> — mensagem nova, relatório de entrega (entregue, lida, falhou),
 /// assumir, transferir, encerrar, reabrir, ligar ficha, nota. A marca de leitura (read_markers) é de
-/// cada pessoa e NÃO carimba: o "unread" lido noutro aparelho só aparece na próxima lista inteira.
+/// cada pessoa e NÃO carimba a conversa (a versão dos outros não muda): a hora em que a marca DESTA
+/// pessoa mudou (ler, "marcar como não lida") é guardada à parte (<c>Store.ReadMarkerChanges</c>) e
+/// devolve a conversa no "desde" dela — o "unread" lido ou desmarcado noutro aparelho chega na releitura.
 /// </summary>
 public static class ListaDesde
 {
@@ -29,6 +31,9 @@ public static class ListaDesde
     /// conversa de novo quando a etiqueta nasceu depois dele — com a mesma margem.
     /// </summary>
     public static bool Mudou(SemDorTriagem t, DateTimeOffset desde) => t.Em > desde - Margem;
+
+    /// <summary>A marca de leitura de quem pede mudou depois do "desde" (com a mesma margem)?</summary>
+    public static bool MarcaMudou(DateTimeOffset? mudouEm, DateTimeOffset desde) => mudouEm > desde - Margem;
 
     /// <summary>
     /// Lê o "desde" (ISO-8601; sem fuso = UTC). Um "+" não codificado na URL chega como espaço

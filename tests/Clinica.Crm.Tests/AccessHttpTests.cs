@@ -62,11 +62,11 @@ public sealed class AccessHttpTests : IDisposable
     public async Task DirectReadCannotBypassQueueVisibility(string suffix)
     {using var a=await Client("attendant");Assert.Equal(HttpStatusCode.Forbidden,(await a.GetAsync("/api/conversations/"+hidden.Id+suffix)).StatusCode);}
     [Theory]
-    [InlineData("read")][InlineData("claim")][InlineData("transfer")][InlineData("close")][InlineData("reply")][InlineData("notes")][InlineData("details")][InlineData("specialty")][InlineData("human")][InlineData("ai-suggestion")][InlineData("return-to-ai")]
+    [InlineData("read")][InlineData("unread")][InlineData("claim")][InlineData("transfer")][InlineData("close")][InlineData("reply")][InlineData("notes")][InlineData("details")][InlineData("specialty")][InlineData("human")][InlineData("ai-suggestion")][InlineData("return-to-ai")]
     public async Task MutationsRejectKnownHiddenConversationIds(string action)
     {
         using var a=await Client("attendant");var response=await a.PostAsJsonAsync($"/api/conversations/{hidden.Id}/{action}",new{version=hidden.Version,id=Guid.NewGuid().ToString(),text="Teste",incomingCount=1,outcome="resolved",summary="Teste local",stage="Em conversa",priority="Normal",code=""});
-        Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);Assert.Equal(hidden.Version,store.Get(hidden.Id).Version);
+        Assert.Equal(HttpStatusCode.Forbidden,response.StatusCode);Assert.Equal(hidden.Version,store.Get(hidden.Id).Version);Assert.DoesNotContain(hidden.Id,store.ReadMarkers("attendant").Keys);
     }
     [Fact] public async Task ContactTaskAndSharedReplyWritesCheckAccess()
     {
