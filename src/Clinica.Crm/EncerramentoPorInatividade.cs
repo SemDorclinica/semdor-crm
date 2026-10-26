@@ -78,7 +78,8 @@ public sealed partial class Store
                     if (uteis(equipe, agora) < EncerramentoPorInatividade.AvisoApos) continue;
                     if (janelaAberta)
                     {
-                        FlowPut(db, "flowjob", Guid.NewGuid().ToString("N"), new ClinicFlowJob { ConversationId = c.Id, Kind = "idle-warn", Text = EncerramentoPorInatividade.Aviso, At = agora });
+                        var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "idle-warn", Text = EncerramentoPorInatividade.Aviso, At = agora };
+                        FlowPut(db, "flowjob", job.Id, job);
                         c.IdleWarnedAt = agora;
                         c.Audit.Add(new(agora, "Sistema", "Sem resposta do paciente: aviso de encerramento enviado"));
                         Save(db, c);
@@ -109,7 +110,7 @@ public sealed partial class Store
     void EncerrarSozinha(SqliteConnection db, Conversation c, DateTimeOffset agora, string resultado, string resumo, bool despedida)
     {
         // A despedida sai depois do encerramento (a fila não confere se a conversa está aberta para este tipo).
-        if (despedida) FlowPut(db, "flowjob", Guid.NewGuid().ToString("N"), new ClinicFlowJob { ConversationId = c.Id, Kind = "idle-close", Text = EncerramentoPorInatividade.Despedida, At = agora });
+        if (despedida) { var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "idle-close", Text = EncerramentoPorInatividade.Despedida, At = agora }; FlowPut(db, "flowjob", job.Id, job); }
         c.Resolutions.Add(new(resultado, resumo, "automation", agora, null));
         RecordServiceClosure(db, c, agora);
         c.Closed = true; c.ClosedAt = agora; c.Menu = null; c.IdleWarnedAt = null;
