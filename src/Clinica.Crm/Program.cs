@@ -54,6 +54,12 @@ builder.Services.AddSingleton<ISemDorIA>(sp => sp.GetRequiredService<SemDorIA>()
 builder.Services.AddSingleton<ISemDorSecretaria>(sp => sp.GetRequiredService<Settings>().Demo
     ? new SemDorSecretariaDemo() : sp.GetRequiredService<SemDorIA>());
 builder.Services.AddHostedService<SemDorTriagemWorker>();
+// A auditoria do atendimento (CRM_QUALITY_SEMDOR_ENABLED, AuditoriaDoAtendimento.cs): a amostra da semana e as notas
+// SUGERIDAS pelo @SemDor; a gerente confirma no app do Gerente.
+builder.Services.AddSingleton<ISemDorAuditoria>(sp => sp.GetRequiredService<Settings>().Demo
+    ? new SemDorAuditoriaDemo() : sp.GetRequiredService<SemDorIA>());
+builder.Services.AddSingleton<AuditoriaSemanalWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AuditoriaSemanalWorker>());
 // O @SemDor com IA nos apps do Clinica (CRM_SEMDOR_APPS_ENABLED, SemDorNosAppsWorker): a fila do chat dos apps e os avisos do sino.
 builder.Services.AddSingleton<SemDorNosAppsWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SemDorNosAppsWorker>());
@@ -391,6 +397,8 @@ api.MapPost("/availability", (Availability input, HttpContext ctx, WorkspaceStor
 api.MapPost("/reception/rules", (ReceptionRules input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveRules(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/reception/menu", (MenuSave input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveMenu(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/quality", (HttpContext ctx, QualityAudit audit, Store store) => audit.Overview(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
+api.MapGet("/quality/painel", (int? dias, HttpContext ctx, QualityAudit audit, Store store, AuditoriaSemanalWorker rodada) => audit.Painel(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store, dias ?? 7, rodada.Ligada));
+api.MapGet("/quality/fila", (HttpContext ctx, QualityAudit audit, Store store) => audit.Fila(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapGet("/quality/{id}", (string id, HttpContext ctx, QualityAudit audit, Store store) => audit.Detail(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapPost("/quality", (QualityReview input, HttpContext ctx, QualityAudit audit) => audit.Save(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/contacts", (ContactCard input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().ContactWrite(actor,input);return workspace.SaveContact(input, actor, store.List());});
