@@ -358,8 +358,9 @@ O app do Gerente lê e grava a auditoria (`docs/auditoria-do-atendimento.md`). S
 |---|---|---|
 | `GET /api/quality/painel?dias=7\|30` | — | `AppQualityPanel` (`AppQualityAgent` por secretária) |
 | `GET /api/quality/fila` | — | `AppQualityItem[]` |
+| `GET /api/quality/evolucao?semanas=8` | — | `AppQualityTrend` (semanas de segunda a domingo; `AppQualityWeek` por secretária) |
 | `GET /api/quality/{id}` | — | `AppQualityDetail` (a conversa, `Fingerprint`, critérios, achados, `Subjects`, histórico — o rascunho do @SemDor tem `ReviewerId = "semdor"`) |
 | `POST /api/quality` | `AppQualitySave` | `AppQualityReview` · `409` conversa mudou / outra versão salva · `400` validação |
 
 Teste: `ApiParaOsAppsTests.Auditoria_painel_fila_detalhe_e_avaliacao_seguem_o_contrato`. SHA-256 do contrato com estes records:
-`5bacab187b48afdc8d0e813815ecf4afc1d522100ee749b0937c756b1e16890d`.
+`f21ecf2fce1ce31fe4f6ee465f35b25fa277f68fa74b9146ddb942f237d7ffae`.
