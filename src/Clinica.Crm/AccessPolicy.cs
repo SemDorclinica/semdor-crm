@@ -36,8 +36,11 @@ public sealed class AccessPolicy(WorkspaceStore workspace, Store store)
     }
     public void ContactWrite(string actor, ContactCard input)
     {
+        // Normaliza ANTES de conferir a carteira: "022..." e "5522..." são o mesmo contato.
+        var conversations = store.List();
+        input.Phone = workspace.ContactPhone(input, conversations);
         if (workspace.Manager(actor)) return;
-        var old = workspace.Contacts(store.List()).FirstOrDefault(c => c.Phone == input.Phone);
+        var old = workspace.Contacts(conversations).FirstOrDefault(c => c.Phone == input.Phone);
         if (old is not null && !Contacts(actor).Any(c => c.Id == old.Id)) throw new CrmException(403, "Este contato está fora da sua carteira e das suas filas.");
         if (old is not null && input.OwnerId != old.OwnerId) throw new CrmException(403, "Somente a gestão pode alterar a carteira do contato.");
         if (old is null) input.OwnerId = actor;

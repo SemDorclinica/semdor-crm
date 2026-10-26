@@ -58,6 +58,8 @@ public sealed class Settings
     public string? SendRestriction(string contact, string sender) {
         if (Demo) return null;
         if (!SendEnabled) return "Envio real desabilitado nesta instalação.";
+        // Rede de segurança: nenhum provedor (Meta, Infobip, SMS) recebe destino com 0 na frente.
+        if (Store.ComZeroNaFrente(contact)) return Store.ZeroNaFrente;
         if (!AllowsRecipient(contact)) return Production ? "Telefone de destino inválido. Use DDI e apenas dígitos." : "O piloto permite responder somente ao destinatário de teste configurado.";
         if (SmsChannel.Is(sender)) return Sms.Enabled ? null : "Canal de SMS não configurado nesta instalação.";
         if (!WhatsAppEnabled) return "O WhatsApp não está ligado nesta instalação. Fale por SMS ou por telefone.";

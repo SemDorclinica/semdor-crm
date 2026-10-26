@@ -84,9 +84,8 @@ public sealed partial class Store
     static string NormalizeOrigin(string? origin) => CallbackOrigins.Contains(origin ?? "") ? origin! : "manual";
     static string PhoneOf(string? phone)
     {
-        var d = SmsChannel.Digits(phone);
-        if (d.Length is 10 or 11) d = "55" + d;
-        if (d.Length is < 10 or > 15) throw new CrmException(400, "Informe o telefone com DDD (e DDI para outros países).");
+        var d = BrazilianPhone(phone);
+        if (d.Length is < 10 or > 15 || ComZeroNaFrente(d)) throw new CrmException(400, "Informe o telefone com DDD (e DDI para outros países).");
         return d;
     }
 

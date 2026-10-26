@@ -46,9 +46,10 @@ public static class SmsChannel
         return t.Length == 0 ? 0 : t.Length <= 160 ? 1 : (int)Math.Ceiling(t.Length / 153.0);
     }
     // Landlines do not receive SMS; paying for a message that disappears is the first waste
-    // to avoid. Brazilian numbers must be mobile (55 + DDD + 9 + 8 digits).
+    // to avoid. Brazilian numbers must be mobile (55 + DDD + 9 + 8 digits). Começar com 0 nunca
+    // é celular entregável (prefixo de discagem; ver Store.SemZeroDeTronco).
     public static bool Mobile(string? phone) =>
-        phone is not null && phone.All(char.IsAsciiDigit) && (phone.StartsWith("55")
+        phone is not null && phone.All(char.IsAsciiDigit) && !Store.ComZeroNaFrente(phone) && (phone.StartsWith("55")
             ? phone.Length == 13 && phone[4] == '9' && phone[2] != '0'
             : phone.Length is >= 10 and <= 15);
     public static string Digits(string? phone) => new((phone ?? "").Where(char.IsAsciiDigit).ToArray());
@@ -120,6 +121,7 @@ public sealed class SmsSender(Settings settings, HttpClient client)
         var o = settings.Sms;
         if (!o.Enabled) return new("failed", "Canal de SMS não configurado nesta instalação.");
         if (m.AttachmentId is not null) return new("failed", "SMS não envia anexos. Use o WhatsApp ou envie um link.");
+        if (Store.ComZeroNaFrente(c.Contact)) return new("failed", Store.ZeroNaFrente);
         if (!SmsChannel.Mobile(c.Contact)) return new("failed", "O número não é de celular; SMS não chega a telefone fixo.");
         if (o.Provider == "demo") return new("simulated");
         if (settings.SendRestriction(c.Contact, c.Sender) is { } restriction) return new("failed", restriction);
