@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "3cf530df4a114518d438eb0cc4098be55cb7a9e0ba916c2aaf6d7a41357ffe02";
+    const string HashDoContrato = "6d04bb58952e6951114574059744cb3b1791b1ffff2bff06ef9cf336516bd4d9";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -524,6 +524,36 @@ public sealed class ApiParaOsAppsTests : IDisposable
         Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/reply", new AppReply(linha.Version, Guid.NewGuid().ToString("D"), "Claro! Qual dia fica melhor?"))));
         Assert.Null(Assert.Single(Contrato<AppConversationsSince>(await Json(await ana.GetAsync("/api/conversations?desde=" + Url(desde)))).Conversations).Semdor);
         Assert.Null(Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Semdor);
+    }
+
+    // ---------- A auditoria do atendimento (só a gestão) ----------
+
+    [Fact] public async Task Auditoria_painel_fila_detalhe_e_avaliacao_seguem_o_contrato()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Queria marcar uma sessão");
+        using var ana = await PeloBilhete();
+        var linha = Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations"))));
+        var c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/reply", new AppReply(linha.Version, Guid.NewGuid().ToString("D"), "Bom dia! Tenho quinta às 14h."))));
+        Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/close", new AppClose(c.Version, "resolved", "Horário combinado"))));
+        var auditoria = factory.Services.GetRequiredService<QualityAudit>();
+        Assert.Equal(1, auditoria.SelecionarAmostra(store, DateTimeOffset.UtcNow, 5, new Random(1)));
+        await auditoria.PreAvaliarAsync(store, new SemDorAuditoriaDemo(), 10, CancellationToken.None);
+
+        var r = await ana.GetAsync("/api/quality/painel?dias=7");
+        Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode);
+        Contrato<AppError>(await Json(r, aceitarErro: true));
+
+        using var direcao = await PelaSenha("direcao");
+        var painel = Contrato<AppQualityPanel>(await Json(await direcao.GetAsync("/api/quality/painel?dias=30")));
+        Assert.Equal(1, Assert.Single(painel.Agents).ToReview);
+        var item = Assert.Single(Contrato<AppQualityItem[]>(await Json(await direcao.GetAsync("/api/quality/fila"))));
+        Assert.Equal((id, "ana", "para-conferir"), (item.ConversationId, item.SubjectId, item.State));
+        var detalhe = Contrato<AppQualityDetail>(await Json(await direcao.GetAsync($"/api/quality/{id}")));
+        var rascunho = Assert.Single(detalhe.History);
+        Assert.Equal(("semdor", 5), (rascunho.ReviewerId, detalhe.Criteria.Length));
+        var salvo = Contrato<AppQualityReview>(await Json(await Postar(direcao, "/api/quality", new AppQualitySave(id, "ana", rascunho.Version, detalhe.Fingerprint, "final",
+            rascunho.Answers.Select(a => a with { Score = 2, Reason = "Conferido pela gerente." }).ToArray(), "resolved", "Muito bem.", "", null))));
+        Assert.Equal((2, "final", 100m), (salvo.Version, salvo.State, salvo.Score));
     }
 
     // ---------- A identidade do contrato ----------

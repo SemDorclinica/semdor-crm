@@ -349,3 +349,17 @@ vê não volta atrás — a marca é só da tela da clínica).
 **O que NÃO foi feito:** marcar como não lida a partir de uma mensagem do meio da conversa (a marca é uma contagem de
 recebidas; "desta mensagem em diante" pediria um corpo com a contagem e não foi pedido); o menu no CRM web (a direção
 pediu na Recepção); avisar o paciente de nada — o tick azul que ele vê continua azul.
+
+## 14. A auditoria do atendimento (26/10/2026)
+
+O app do Gerente lê e grava a auditoria (`docs/auditoria-do-atendimento.md`). Só a gestão: `403` com `AppError` para os outros.
+
+| Rota | Corpo | Resposta (record) |
+|---|---|---|
+| `GET /api/quality/painel?dias=7\|30` | — | `AppQualityPanel` (`AppQualityAgent` por secretária) |
+| `GET /api/quality/fila` | — | `AppQualityItem[]` |
+| `GET /api/quality/{id}` | — | `AppQualityDetail` (a conversa, `Fingerprint`, critérios, achados, `Subjects`, histórico — o rascunho do @SemDor tem `ReviewerId = "semdor"`) |
+| `POST /api/quality` | `AppQualitySave` | `AppQualityReview` · `409` conversa mudou / outra versão salva · `400` validação |
+
+Teste: `ApiParaOsAppsTests.Auditoria_painel_fila_detalhe_e_avaliacao_seguem_o_contrato`. SHA-256 do contrato com estes records:
+`6d04bb58952e6951114574059744cb3b1791b1ffff2bff06ef9cf336516bd4d9`.

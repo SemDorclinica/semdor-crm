@@ -28,7 +28,7 @@ public sealed class QualityReview
     public Message[] Snapshot { get; set; } = [];
 }
 
-public sealed class QualityAudit(Settings settings, WorkspaceStore workspace)
+public sealed partial class QualityAudit(Settings settings, WorkspaceStore workspace)
 {
     public static readonly QualityCriterion[] Criteria = [
         new("courtesy", "Cordialidade e respeito", "A comunicação foi respeitosa, acolhedora e adequada ao contexto? Avalie as palavras utilizadas; não presuma emoções ou intenções."),
