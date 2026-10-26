@@ -115,4 +115,8 @@ o commite.**
 - Mexeu em contrato com o Clinica (`ClinicContracts.cs`)? O arquivo é **idêntico** nos dois
   repositórios: campo novo entra no fim do record, com valor padrão. Rode também a suíte
   `tests/Clinica.Tests/PonteCrm` do Clinica.
+- Mexeu em `/api/*`? A tela nativa do WhatsApp da Recepção (repositório Clinica) consome essa
+  API pelo contrato de `docs/api-para-os-apps.md` (`ApiParaOsApps.cs`, idêntico ao
+  `ContratosDoCrm.cs` do Clinica, com o teste que trava a forma). Campo que some ou muda de
+  nome quebra a Recepção; o teste de contrato é o que acusa antes.
 - O documento da feature leva UX · DX · CX e diz o que **não** foi feito, com o motivo.

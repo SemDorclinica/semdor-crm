@@ -3,12 +3,13 @@ namespace Clinica.Crm;
 // Admin: com o login do sistema, quem gerencia usuários no Clinica nasce administrador do CRM.
 public sealed record Agent(string Id, string Name, string PasswordHash = "", bool Admin = false);
 public sealed record Inbox(string Sender, string Name);
+/// <summary>Sticker: a figurinha do WhatsApp — entra como IMAGE (o arquivo é uma imagem WEBP) e com a marca, para as telas a desenharem pequena e sem moldura.</summary>
 public sealed record Incoming(string Id, string Sender, string Contact, string Name,
-    string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null);
+    string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null, bool Sticker = false);
 /// <summary>Relatório de entrega do provedor. Reason: o motivo da falha, em português, quando o provedor diz (out/2026).</summary>
 public sealed record Receipt(string Id, string Status, string? Reason = null);
 public sealed record Change(int Version, string? AgentId, string? Queue, string? Note = null);
-public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null, bool HumanChoice = false);
+public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null, bool HumanChoice = false, bool ContactRecordedByApp = false);
 public sealed record TemplateSelection(string Name, string Language, string[] Parameters, string[]? ButtonPayloads = null);
 public sealed record NewConversation(string Sender, string Contact, string Name);
 public sealed record ReadMarker(int IncomingCount);
@@ -41,6 +42,8 @@ public sealed class Conversation
     public string Priority { get; set; } = "Normal";
     public List<Note> Notes { get; set; } = [];
     public List<ConversationTransfer> Transfers { get; set; } = [];
+    /// <summary>O pedido de transferência que espera o aceite, para os apps (AppConversation.PendingTransfer). Calculado: lido do Transfers.</summary>
+    public Clinica.Crm.Contracts.AppPendingTransfer? PendingTransfer => Store.PendingTransferOf(this);
     public string FollowupState { get; set; } = "needs-reply";
     public DateTimeOffset? ResumeAt { get; set; }
     public DateTimeOffset? FollowupChangedAt { get; set; }
@@ -81,6 +84,10 @@ public sealed class Message
     public string? ReplyToId { get; set; }
     public InteractiveMenu? Interactive { get; set; }
     public string? ActionId { get; set; }
+    /// <summary>O app já gravou o contato no Acompanhamento (AppReply.ContactRecordedByApp): sem aviso à ponte.</summary>
+    public bool ContactRecordedByApp { get; set; }
+    /// <summary>Figurinha do WhatsApp (Type IMAGE): a tela a desenha pequena, sem moldura, e a lista diz "Figurinha".</summary>
+    public bool Sticker { get; set; }
 }
 public sealed record Audit(DateTimeOffset At, string Actor, string Action);
 public sealed class CrmException(int status, string message) : Exception(message)

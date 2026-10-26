@@ -54,7 +54,12 @@ public sealed class MidiaRecebidaTests : IDisposable
     {
         var m = Recebe("{\"from\":\"5522988887777\",\"id\":\"w-stk\",\"timestamp\":\"1760000000\",\"type\":\"sticker\",\"sticker\":{\"id\":\"987654321\",\"mime_type\":\"image/webp\",\"animated\":false}}");
         Assert.Equal(("IMAGE", "meta-media:987654321"), (m.Type, m.MediaUrl));
+        Assert.True(m.Sticker); // a marca é o que faz a tela a desenhar pequena, sem moldura
     }
+
+    [Fact]
+    public void Foto_comum_nao_vem_marcada_como_figurinha()
+        => Assert.False(Recebe("{\"from\":\"5522988887777\",\"id\":\"w-img3\",\"timestamp\":\"1760000000\",\"type\":\"image\",\"image\":{\"id\":\"123456781\",\"mime_type\":\"image/jpeg\"}}").Sticker);
 
     [Fact]
     public void Reacao_mostra_o_emoji_e_nao_o_tipo_cru()

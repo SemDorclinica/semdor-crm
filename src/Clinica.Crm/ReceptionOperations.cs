@@ -54,8 +54,10 @@ public sealed partial class Store {
     // Um documento antigo de expediente é ignorado; o calendário dos relatórios fica sempre "sem expediente".
     static ReceptionHours Hours(SqliteConnection db) => new() { Id = "main" };
     public ReceptionHours Hours() => new() { Id = "main" };
+    // A MESMA regra de WorkspaceStore.Team: com o login do sistema, administrador é quem gerencia
+    // usuários no Clinica (Agent.Admin), não o primeiro da lista da ponte (out/2026, PR 0 da API).
     List<TeamProfile> TeamProfiles(SqliteConnection db) => settings.Agents.Select((a, i) =>
-        FlowRead<TeamProfile>(db, "team", a.Id) ?? new() { Id = a.Id, Role = i == 0 ? "admin" : "attendant" }).ToList();
+        FlowRead<TeamProfile>(db, "team", a.Id) ?? new() { Id = a.Id, Role = (settings.ClinicLogin ? a.Admin : i == 0) ? "admin" : "attendant" }).ToList();
     static TeamCapacity Capacity(TeamProfile p, IEnumerable<Conversation> conversations, string? excluding = null) {
         var count = conversations.Count(c => !c.Closed && c.Id != excluding && c.AgentId == p.Id);
         return new(p.Id, count, p.MaxOpenConversations, p.MaxOpenConversations > 0 ? Math.Max(0, p.MaxOpenConversations - count) : null,

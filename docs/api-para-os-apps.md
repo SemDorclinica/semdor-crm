@@ -1,0 +1,290 @@
+# A API do CRM para os apps da clínica (PR 0 do WhatsApp nativo, out/2026)
+
+> **Contexto.** A direção decidiu que o WhatsApp dentro da Recepção deixa de ser o CRM numa
+> moldura (`docs/modo-recepcao.md`) e vira uma **tela nativa Blazor que fala com a API deste
+> CRM**. A decisão, o mockup e o roteiro do lado do app estão no repositório Clinica
+> (`docs/whatsapp-nativo-na-recepcao.md`, `docs/whatsapp-nativo-implementacao.md`,
+> `docs/mockups/whatsapp-nativo/`). Este documento é a metade de cá: **o que a API precisa ser
+> para um cliente que não é o nosso front**, e o que entregar antes de o app começar.
+
+## 1. O problema
+
+Hoje `/api/*` é interno: o `app.js` e o Program.cs mudam juntos, e nada acusa quando um campo
+some. Um cliente em C# que desserializa a resposta quebra em runtime, na clínica, na segunda de
+manhã. O que falta não é rota nova: é **contrato** (records nomeados, teste que trava a forma) e
+duas conveniências para um cliente que não roda no navegador.
+
+## 2. O que a tela nativa usa (e não precisa de nada além disto na fase 1)
+
+| Rota | Hoje | Record de resposta a nomear |
+|---|---|---|
+| `GET /api/session` | anônimo devolve `csrf` e o cookie antiforgery; logado devolve `agentId`, `agents`, `inboxes`, `queues`, `sms`, `attachmentsEnabled` | `AppSession` |
+| `POST /api/login/ticket` `{ ticket }` | entra pelo bilhete (ponte `/crm/login/ticket`), cookie 2 h, rate limit `login` | sessão (cookie); depois `GET /api/session` → `AppSession` |
+| `GET /api/conversations` | o objeto anônimo da linha 246 do `Program.cs` (`Id, Name, Contact, Channel, Sender, Queue, AgentId, Closed, Version, UpdatedAt, LastIncoming, Stage, Priority, PatientId, PatientName, FollowupState, ResumeAt, ClosedAt, waitingSince, deliveryAttention, resolution, awaitingMenu, unread, preview, semdor…`) | `AppConversationSummary` (os campos que a tela usa; `previewDirection` e `previewStatus` são NOVOS) |
+| `GET /api/conversations/{id}` | o `Conversation` inteiro (`Messages`, `Notes`, `Audit`, `Transfers`, `Resolutions`…) | `AppConversation` |
+| `POST /api/conversations` `NewConversation(Sender, Contact, Name)` | cria | `AppConversation` |
+| `POST /api/conversations/{id}/reply` `Reply(Version, Id, Text, AttachmentId?, Template?, ReplyToId?, …, ContactRecordedByApp)` | envia; modelo via `TemplateSelection(Name, Language, Parameters)`. `ContactRecordedByApp` = o app já gravou o contato no Acompanhamento (o convite da retenção): o CRM não manda o aviso de contato à ponte, senão o mesmo envio conta duas tentativas (decisão da direção, 24/10) | `AppConversation` |
+| `POST /api/conversations/{id}/notes` `InternalNote(Version, Id, Text)` | nota interna | `AppConversation` |
+| `POST /api/conversations/{id}/read` `ReadMarker(IncomingCount)` | marca lida | 200 sem corpo |
+| `POST /api/conversations/{id}/claim` · `/transfer` · `/reopen` `Change(Version, AgentId?, Queue?, Note?)` | assumir, transferir, reabrir | `AppConversation` |
+| `POST /api/conversations/{id}/reassign` `Change` | devolver à fila (`AgentId = null`) | `AppConversation` |
+| `POST /api/conversations/{id}/close` `ServiceClose(Version, Outcome, Summary, NextStep?, DueAt?, AgentId?)` | encerra com resultado | `AppConversation` |
+| `POST /api/conversations/{id}/patient` `PatientLink(PatientId?, Name, Version?)` | liga a ficha conferida | `AppConversation` |
+| `POST /api/conversations/{id}/attachments` (multipart) | anexo | `AppAttachment` |
+| `GET /api/templates/{sender}` | `WhatsAppTemplate[]` (`Name, Language, Status, Text, Parameters, Supported, Reason, Buttons, Category`) | já é record: só entra no arquivo |
+| `GET /api/workspace` | respostas rápidas e os seis resultados de encerrar (`Store.Outcomes`) | `AppWorkspace` (`quickReplies` e `outcomes`, já em `GET /api/workspace`) |
+
+**Fora do contrato na fase 1** (continuam só no CRM web): `booking/*`,
+`scheduling/*`, `clinic-context`, `ai-*`, `media/{messageId}` (a tela mostra o anexo pelo nome e
+abre pelo link quando a direção pedir). O `@SemDor` (`semdor/*`) entrou no contrato em 24/10 (§9).
+
+## 3. O que entregar neste PR
+
+1. **`src/Clinica.Crm/ApiParaOsApps.cs`** (JÁ ESCRITO, 24/10 — é a fonte dos nomes): os records da coluna da direita, `sealed record`,
+   com comentário de uma linha por campo dizendo o que a tela faz com ele. `GET
+   /api/conversations` passa a devolver `AppConversationSummary` **sem perder** o que o `app.js` usa:
+   ou o front migra para os mesmos nomes no mesmo PR, ou a rota ganha `?forma=resumo` e a
+   antiga continua até o front migrar (prefira migrar: um objeto só).
+2. **`tests/ApiParaOsAppsTests.cs`**: para cada rota, sobe o app em memória (como
+   `ClinicLoginHttpTests`), chama e desserializa a resposta no record. O teste **falha quando um
+   campo que o record declara não vem no JSON** (compare as chaves do JSON com as propriedades
+   do record por reflexão). É o teste que trava a forma: campo novo no JSON não quebra (o app
+   ignora o que não conhece); campo que some ou muda de nome quebra aqui, não na clínica.
+3. **Cópia idêntica** do `ApiParaOsApps.cs` em
+   `Clinica/src/Clinica.Application/Modelos/Crm/ContratosDoCrm.cs`, pela regra do
+   `ClinicContracts.cs` (campo novo no fim, com valor padrão; namespace diferente, resto igual).
+   O PR do CRM e o PR do Clinica que a copia saem juntos.
+4. **`GET /api/conversations?desde=<ISO-8601>`** (opcional, barato): devolve só as conversas
+   com `UpdatedAt > desde` **mais** os ids das que fecharam desde então
+   (`AppConversationsSince`: `{ conversations: [...], closed: ["id", ...], now: "<ISO>" }`). Sem `desde`, a lista
+   inteira como hoje. É o que faz a releitura de 7 s da tela custar quase nada.
+5. **Documentar o fluxo de entrada para um cliente HTTP** (aqui, §4), porque o antiforgery
+   foi desenhado para o navegador.
+
+## 4. Entrar e escrever a partir de um cliente C#
+
+```
+1. GET  /api/session                    → cookie antiforgery + { csrf }
+2. POST /api/login/ticket               → cabeçalho X-CSRF-TOKEN: <csrf>, corpo { "ticket": "<43 chars base64url>" }
+                                          → cookie de sessão (2 h) · 401/409/503 com { error } em pt-BR
+3. GET  /api/session                    → { agentId, csrf (novo) , ... }   ← o csrf muda com a sessão
+4. escritas                             → cookie de sessão + X-CSRF-TOKEN: <csrf de 3>
+5. 401 em qualquer chamada              → volta ao passo 1 com um bilhete novo (o app emite); UMA vez
+```
+
+- `SameSite=Strict` dos cookies **não atrapalha** um cliente HTTP (não há navegador). A
+  `CRM_EMBED_ORIGINS` da moldura saiu na fase 3 (24/10): o CRM não abre em moldura nenhuma.
+- O rate limit `login` vale para o ticket também: a renovação a cada 2 h por usuário cabe com
+  folga; **não** entre a cada chamada.
+- Toda escrita leva a `Version` da conversa; `409` = alguém mexeu antes: o app relê e mostra.
+- Erros: sempre `{ "error": "frase em pt-BR para a tela" }`, nunca stack. Já é assim na maioria
+  das rotas (`CrmException`); o teste de contrato confere nas que a tela usa.
+
+## 5. O que NÃO muda
+
+- `AccessPolicy.Conversations(actor, …)`: o app vê o que o membro vê. Quem pode entrar continua
+  sendo `ClinicTeamBridge.PodeEntrar` (bit `EditarAgenda` do Clinica), conferido pela ponte.
+- Regra 3 (a mensagem diz o que a clínica fez; a secretária revisa e envia), regra 4
+  (idempotência pela `Version`), regra 5 (SMS: GSM-7, 3 partes), regra 6 (PARAR nos dois
+  canais) — o app chama a mesma API, então herda tudo.
+- O CRM web no celular e para a gestão.
+
+## 6. UX · DX · CX
+
+- 🧑‍💻 **UX**: nenhuma mudança visível no CRM web neste PR. Para quem atende pela Recepção, é
+  o que torna possível a tela nativa (a conversa e a ficha na mesma janela, sem "Entrar de
+  novo").
+- 🛠️ **DX**: um arquivo de records, um teste que trava a forma, um parâmetro `desde`. O
+  front do CRM passa a consumir os mesmos nomes (um objeto só). A partir daqui, mudar a forma
+  de uma resposta é mudar um record, e o teste diz onde dói.
+- 🤝 **CX**: zero custo de servidor; a releitura com `desde` **reduz** o tráfego da VPS 2
+  quando a tela nativa entrar. Risco: só o de um campo renomeado escapar — é o que o teste
+  existe para pegar antes da clínica.
+
+## 7. O que foi entregue (24/10/2026)
+
+- **`GET /api/conversations`** devolve tudo o que `AppConversationSummary` declara: ganhou
+  `previewDirection` (`"in"` | `"out"` da última mensagem; `"in"` quando não há mensagem) e
+  `previewStatus` (o `Status` dela; `""` sem mensagem). Nada saiu nem mudou de nome: o `app.js`
+  lê o mesmo objeto (um objeto só — a linha da web é um superconjunto do record).
+- **`GET /api/conversations?desde=<ISO-8601>`** devolve `AppConversationsSince`. `now` é a hora do
+  servidor lida ANTES da leitura. Codifique o valor na URL (`Uri.EscapeDataString`); um `+` sem
+  codificar, que chega como espaço, também é aceito. Valor inválido: `400` com `AppError`.
+  - **Margem de 5 s** (`ListaDesde.Margem`): a resposta inclui também o que mudou até 5 s ANTES
+    do `desde`. `Store.Save` carimba `UpdatedAt` antes de a transação confirmar; sem a margem, uma
+    escrita confirmada durante a leitura anterior ficaria para trás para sempre. O app junta por
+    `Id`, então repetir uma linha não custa nada.
+  - **O que carimba `UpdatedAt`**: toda escrita na conversa passa por `Store.Save` — mensagem
+    recebida, envio (reserva e resultado), relatório de entrega `delivered`/`seen`/`failed`,
+    assumir, transferir (pedido e aceite), encerrar, reabrir, devolver à fila, ligar ficha, nota.
+  - **O que NÃO carimba** (lacunas conhecidas; a lista inteira, sem `desde`, corrige): (1) a
+    marca de leitura (`read_markers`, por pessoa) — o `unread` zerado noutro aparelho só chega na
+    lista inteira; (2) a conversa que SAIU da visão de quem pede (transferida para fila que a
+    pessoa não vê) não volta no `desde`, nem em `closed`; (3) o que é calculado na hora sem
+    gravar na conversa (`waitingBusinessSeconds`). A etiqueta do `@SemDor` saiu desta lista em 24/10:
+    o `desde` a traz pela hora em que ela foi guardada (§9). **O app relê a lista
+    inteira ao abrir a tela e de tempos em tempos** (a cada poucos minutos), e usa o `desde` entre
+    uma e outra.
+- **`tests/Clinica.Crm.Tests/ApiParaOsAppsTests.cs`**: cada rota do §2 chamada pelo app em memória
+  (entrada por bilhete, sessão anônima e logada, lista, lista com `desde`, conversa, nova conversa,
+  reply de texto/modelo/anexo, notes, read, claim, transfer, reopen, reassign, close, patient,
+  attachments, templates, workspace e as respostas de erro). Reprova quando uma propriedade do
+  record não vem no JSON (por reflexão, em camelCase, nos aninhados também) e desserializa com
+  `JsonSerializerDefaults.Web`. Inclui o teste da identidade do arquivo (SHA-256 igual ao do
+  Clinica).
+- **Defeito achado pelo teste e corrigido**: `Store.TeamProfiles` (as checagens de gestão de
+  reorganizar e de pedir transferência pela gestão) tratava como administrador o PRIMEIRO da lista
+  da equipe, também com o login do sistema — enquanto `WorkspaceStore.Team` já usava quem gerencia
+  usuários no Clinica. Agora as duas seguem a mesma regra.
+
+**O que NÃO foi feito, e por quê**
+
+- `ApiParaOsApps.cs` não mudou (mesmo SHA-256). Dois comentários dele não batem com o servidor
+  e ficam para a próxima troca de contrato, nos dois repositórios juntos: (a) o `AppReply.Id`
+  (e o `AppNoteRequest.Id`) é Guid **"D"** (com hífens) — o servidor recusa "N" com `400`; (b) os
+  `Status` de saída que o CRM grava são `sending`, `accepted`, `simulated`, `uncertain`,
+  `delivered`, **`seen`** (lida) e `failed` — não `queued`/`sent`/`read`. O app desenha o tick por
+  esses valores.
+- `read` continua `200` sem corpo (o documento dizia `204`): trocar não traz nada e o `app.js`
+  já lê assim.
+- O `desde` não ganhou campo para "saiu da sua visão" nem para leitura noutro aparelho: seria
+  campo novo no contrato e coluna nova em `read_markers`; a releitura inteira periódica resolve
+  com zero peça nova.
+
+## 8. Depois deste PR
+
+Fase 1 no Clinica (`docs/whatsapp-nativo-implementacao.md`, PRs 1–5). **A fase 3 aconteceu em
+24/10:** saíram daqui o `modo=recepcao`, o `modo-recepcao.js`, o `CRM_EMBED_ORIGINS`, os cookies
+`SameSite=None` da moldura e os testes deles (`docs/modo-recepcao.md` ficou como registro). A
+entrada por bilhete **fica**. Na VPS 2, a linha `CRM_EMBED_ORIGINS` do `production.env` pode sair:
+o CRM novo não a lê mais.
+
+## 9. O @SemDor das secretárias na tela dos apps (24/10/2026)
+
+O mesmo @SemDor do CRM web (`docs/semdor-secretarias.md`) na tela de WhatsApp da Recepção. A IA continua
+**só aqui** (a chave da Anthropic fica na VPS 2); o app chama as mesmas rotas, com a sessão do bilhete.
+
+| Rota | Corpo | Resposta (record) | Falhas |
+|---|---|---|---|
+| `GET /api/semdor/estado` | — | `AppSemDorState(Ligada, Funcionando, UltimoSucessoEm, UltimaFalhaEm, UltimaFalha)` — `UltimaFalha` só traz o motivo para a gestão; para os outros, `"Fale com a gestão."` ou vazio | — |
+| `POST /api/conversations/{id}/semdor/sugestao` | `AppSemDorRequest(Rascunho)` — nulo: sugira; texto: revise | `AppSemDorSuggestion(Texto, Modo)` — `"sugestao"` \| `"revisao"` | `409` desligado / paciente ainda não escreveu; `400` passou de 4.096; `502` a IA não respondeu |
+| `POST /api/conversations/{id}/semdor/resumo` | `{}` (a rota não lê corpo) | `AppSemDorSummary(Quer, Feito, Falta)` | `409` desligado / sem conversa; `502` |
+| `GET /api/conversations` (e `?desde=`) | — | `AppConversationSummary.Semdor` = `AppSemDorTag(Tema, Rotulo, Atencao)` ou nulo | — |
+
+- **O `desde` traz a etiqueta nova.** Ela é guardada FORA da conversa (não muda `UpdatedAt` nem a `Version`)
+  e nasce até 20 s depois da mensagem; a conversa volta no `desde` quando a etiqueta foi guardada depois dele
+  (`ListaDesde.Mudou(SemDorTriagem, …)`, com a mesma margem de 5 s). O `SemDorTriagemWorker` carimba a hora de
+  GUARDAR (antes carimbava o começo da rodada, que podia ficar segundos para trás e cair fora da margem).
+- **Some quando a clínica responde**: a resposta carimba `UpdatedAt`, e a linha volta com `semdor` nulo.
+- **A IA leva até 30 s** (`SemDorIA`): o app espera 35 s nessas duas rotas, e não as repete no `502` (cada
+  pedido é uma chamada paga).
+- **Teste**: `ApiParaOsAppsTests` — `SemDor_estado_sugestao_revisao_e_resumo_seguem_o_contrato`,
+  `SemDor_desligado_ou_sem_resposta_responde_AppError_com_a_frase_para_a_tela` e
+  `Etiqueta_do_SemDor_vem_na_lista_e_no_desde_e_some_quando_a_clinica_responde` (este reprova sem a mudança
+  do `desde`: foi conferido tirando-a). SHA-256 do contrato nesta rodada: `84200af2…`; o atual, com o `AppSession.RecordingEnabled` (o
+  microfone dos apps só aparece com o conversor de gravações), era `7dc0717ed14a…6642`; com o `AppMessage.Sticker` (a figurinha), é `49d26d079134fede2d2fa122a545c0fed780f55d4725b51e54434c2f22651da3`.
+
+🧑‍💻 **UX** — a secretária tem o ✨, o resumo e as etiquetas também na Recepção, sem abrir o CRM; a etiqueta
+chega à lista em até 7 s depois de nascer, não na próxima lista inteira (minutos). 🛠️ **DX** — quatro
+records no fim do contrato e um campo com padrão no fim de `AppConversationSummary`; uma linha no `desde`;
+nenhuma rota nova. 🤝 **CX** — o custo é o mesmo do CRM web (uma chamada por toque); desligar continua sendo
+uma variável na VPS 2, e a tela dos apps some com os botões junto.
+
+## 10. A figurinha (25/10/2026)
+
+Pergunta da direção: *"Figurinhas e fotos de perfis estão inclusos?"*. A Meta manda a figurinha como
+`type: "sticker"` (WEBP). O CRM já a guardava como `IMAGE`; agora com a marca:
+
+- `Incoming.Sticker` (só quando a figurinha traz arquivo) → `Message.Sticker`, gravada no JSON da
+  conversa; `AppMessage.Sticker` no FIM do contrato, padrão `false`. O `Type` continua `IMAGE`: o app
+  antigo segue mostrando a figurinha como foto, então a ordem de publicação não quebra nada.
+- A prévia da lista diz **"Figurinha"** (antes, "IMAGE" cru, que o app traduzia para "Foto").
+- O CRM web a desenha solta, 128 px, sem o link de abrir (`.message-sticker`); o @SemDor lê
+  "[figurinha]".
+- **Foto de perfil: não há.** A Cloud API entrega o nome do perfil (`contacts[].profile.name`) e
+  nunca a foto. Os apps mostram o retrato da FICHA do Clinica quando a conversa está ligada a uma.
+
+Testes: `MidiaRecebidaTests` (a marca na figurinha e não na foto), `ApiParaOsAppsTests.Figurinha_chega_marcada_na_conversa_e_a_lista_diz_Figurinha`
+(gravada, relida e lida pelo contrato) e `SemDorSecretariaTests`.
+
+🧑‍💻 **UX** — a secretária vê a figurinha como no celular, e a lista não chama figurinha de foto.
+🛠️ **DX** — uma propriedade em três lugares (entrada, mensagem, contrato) e nenhum tipo novo de mídia.
+🤝 **CX** — nada a configurar; o envio de figurinha continua de fora (WEBP 512×512, e a recepção responde com texto).
+
+## 11. A presença do app e a devolução pela dona (25/10/2026)
+
+Decisão da direção: **quem usa só o app conta como conectado** no CRM. Até aqui só o CRM web mandava o
+pulso, e para o CRM toda secretária da tela nativa estava "sem sinal": a distribuição automática não lhe
+entregava conversa e o painel "responsável sem sinal" da gestão mostrava todo mundo.
+
+| Rota | Corpo | Resposta | Recusa |
+|---|---|---|---|
+| `POST /api/presence` (já existia; agora no contrato) | `{}` com o `X-CSRF-TOKEN` | `AppPresence(Connected, LeaseSeconds)` — `true`, `120` | `401` sem sessão (depois do logout) |
+| `POST /api/conversations/{id}/transfer` com `AgentId` nulo e a MESMA fila | `AppChange(Version, null, Queue, Note)` | `AppConversation` sem responsável, com a nota "Encaminhamento à fila: …" | `403` quem não é a dona nem a gestão; `409` versão velha ou envio em andamento |
+
+- **O contrato ganhou só o `AppPresence`, no FIM do arquivo** (os dois arquivos idênticos; SHA-256
+  `ea3d21f73d7e5898a6453b81afbe2f566723f32e08760ad4870f38fd6f2b3c52`). A rota e o `PresenceLease` do
+  `ReceptionSessions` não mudaram: o record só dá nome ao JSON que ela já devolvia.
+- **Quem pulsa no app** é a janela (o `VigiaDoWhatsApp` do Clinica), a cada 30 s, enquanto a pessoa está
+  logada, para quem atende o WhatsApp (perfil Recepção ou Gerente com o bit `EditarAgenda` — `AcessoAoWhatsApp`, a mesma regra que a ponte usa para deixar entrar no CRM) e com o CRM configurado. A saída do app avisa o
+  `/api/logout` (que apaga a sessão e, com ela, a presença); o vigia **para antes** e cancela o pulso em voo
+  — um pulso atrasado que tomasse `401` entraria de novo pelo bilhete.
+- **Devolver à fila é o `/transfer` sem responsável** (o "Transferir" do CRM web: "Atendimento disponível
+  para ser assumido pela equipe"). O `/reassign` é o "Reorganizar" da GESTÃO (`ReceptionHandoffs.cs`,
+  `403` para a secretária comum) — era por ele que o "Com você → Devolver" dos apps ia, e para quem não é
+  admin ou supervisora o botão respondia "Somente a gestão pode reorganizar…". O "Passar o turno" dos apps
+  usa a mesma devolução, conversa por conversa.
+- **Testes**: `ApiParaOsAppsTests.Pulso_de_presenca_do_app_segue_o_contrato_e_acaba_com_a_saida` (o
+  `AppPresence`, a conexão em `TeamConnections` e o `401` depois do logout) e
+  `Devolver_a_fila_pela_dona_e_o_transfer_sem_responsavel_e_a_nota_fica`.
+
+🧑‍💻 **UX** — a secretária do app aparece como conectada para a gestão e passa a receber conversas pela
+distribuição automática (setor, folga, expediente e limite continuam valendo); o "Devolver" funciona para
+quem não é da gestão. 🛠️ **DX** — um record no fim do contrato; nenhuma rota nova no CRM. 🤝 **CX** — um
+POST pequeno a cada 30 s por posto logado (o CRM web manda a cada 25 s); ordem de publicação indiferente
+(a rota já existia), mas **é uma mudança de operação**: com o app novo, a distribuição automática passa a
+contar com as secretárias do balcão.
+
+## 12. A transferência com aceite e o lembrete ligado, no contrato (25/10/2026)
+
+A tela de WhatsApp dos apps prometia o que não acontecia (Clinica, `docs/whatsapp-nativo-implementacao.md` §14):
+"Transferir" para uma PESSOA dizia que a conversa passava a ser dela, e o CRM — corretamente — só criava o PEDIDO
+"aguardando aceite" (`Store.RequestTransfer`), que ninguém aceitava sem abrir o CRM web. E a mensagem de remarcação
+prometia "o lembrete chega na manhã do dia" com o pedido de confirmação automático desligado. O CRM já tinha as
+regras; faltava o contrato dizer.
+
+| Campo / record (no FIM, com padrão) | O que é | De onde sai no CRM |
+|---|---|---|
+| `AppSession.RemindersEnabled` (`false`) | o pedido de confirmação automático está ligado (Automação → Agenda e lembretes). Anônimo: `false` | `/api/session` → `FlowConfig().RemindersEnabled` |
+| `AppPendingTransfer(Id, From, To, Note, At)` | o pedido para uma PESSOA que espera o aceite. `From` = quem pediu (`RequestedBy`), `To` = quem recebe, `Note` = o contexto | `Store.PendingTransferOf(c)`: o último `pending` com destino, e só enquanto a conversa está aberta, com o mesmo responsável e a mesma fila de quando ele nasceu (a regra de `ConversationAttention`) |
+| `AppConversationSummary.PendingTransfer` (`null`) | o pedido na linha da lista (e no `?desde=`: pedir e decidir carimbam `UpdatedAt`) | `pendingTransfer` na projeção de `/api/conversations` |
+| `AppConversation.PendingTransfer` (`null`) | o pedido na conversa e na resposta de toda escrita | `Conversation.PendingTransfer` (calculado; lido do `Transfers`) |
+| `AppTransferDecision(Reason)` | o corpo de `POST /api/transfers/{id}/accept · reject · cancel`. Recusar exige 3 a 500 letras | a rota de `ConversationWorkflow` que já existia |
+| `AppTransferDecided(ConversationId)` | a resposta da decisão; o app relê a conversa | idem |
+
+O `/transfer` dos apps não mudou de comportamento — só de documentação: com `AgentId` nasce o pedido; sem, a conversa
+vai à fila (o "setor") na hora, sem responsável. Repetir a decisão é inofensivo (o CRM já devolvia a mesma resposta).
+
+Testes (`ApiParaOsAppsTests`): `Transferir_para_uma_pessoa_vira_pedido_que_quem_recebe_ve_e_aceita` (o pedido no detalhe,
+na lista e no `desde` de quem recebe; recusa sem motivo com `AppError`; aceitar e repetir o aceite),
+`Quem_pediu_cancela_quem_recebe_recusa_com_motivo_e_o_setor_passa_na_hora` (403 de quem não pode cancelar) e
+`Sessao_diz_se_o_lembrete_automatico_esta_ligado`. **SHA-256 do contrato: `dbbf45cdc079cf755db7d9f39ef3d1c078ed61d28d89901a18d0a7db33cd7ad9`**
+(o MESMO arquivo e a MESMA constante no `ContratosDoCrmTests` do Clinica).
+
+**Ordem de publicação:** o CRM primeiro. O app antigo ignora os campos novos (o pedido continua pendurado, como hoje);
+o app novo com o CRM antigo lê `pendingTransfer` nulo e `remindersEnabled` falso — não mostra Aceitar nem promete
+lembrete, que é o comportamento seguro.
+
+🧑‍💻 **UX** — quem recebe o pedido aceita ou recusa na própria tela da Recepção, e quem pede vê "aguardando o aceite"
+em vez de achar que a conversa já passou. 🛠️ **DX** — três campos com padrão, três records no fim e nenhuma rota nova;
+a validade do pedido mora num método só (`PendingTransferOf`), o mesmo que a lista e a conversa usam. 🤝 **CX** — nada a
+configurar e nada cobrado; a passagem entre pessoas deixa de depender de alguém abrir o CRM no navegador.
+
+**O que NÃO foi feito:** o pedido para uma pessoa de OUTRA fila só aparece na lista de quem a vê (`AccessPolicy`): a
+recepção da clínica trabalha numa fila só, e abrir a visão de outra fila para mostrar o convite seria uma regra de acesso
+nova. O "setor" dos apps é a fila do CRM (`Settings.Queues`); os setores do menu de atendimento (`TransferRequest.Sector`)
+continuam só no CRM web.
+
+**SHA-256 depois da junção das duas rodadas de 25/10 (presença + transferência com aceite):**
+`3cf530df4a114518d438eb0cc4098be55cb7a9e0ba916c2aaf6d7a41357ffe02` — os dois arquivos idênticos e a constante igual nos dois testes. Os hashes citados em §11 e §12 são os de
+cada rodada antes da junção.

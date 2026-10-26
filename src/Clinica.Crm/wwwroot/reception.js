@@ -261,25 +261,7 @@
       const when = d.toLocaleDateString('pt-BR', { ...tz, weekday: 'short' }).replace('.', '') + ' ' + d.toLocaleTimeString('pt-BR', { ...tz, hour: '2-digit', minute: '2-digit' });
       return { tone: kinds[n.kind].tone, label: kinds[n.kind].label + ' · ' + when };
     }
-    /**
-     * O pedido da Recepção (modo Recepção, fase 2): abre — ou começa — a conversa do paciente pelo
-     * WhatsApp da clínica (SMS quando o WhatsApp está desligado), liga a ficha que a recepção
-     * escolheu no Clinica SE a conversa ainda não tem ficha (nunca troca a de outra pessoa do mesmo
-     * telefone) e deixa o texto como rascunho. Quem envia é ela.
-     */
-    async function escrever(p) {
-      const s = ctx.session?.(), sender = !s?.whatsappOff && s?.inboxes?.[0]?.sender || 'sms';
-      showPage('inbox');
-      const c = await api('conversations', { sender, contact: p.telefone, name: p.nome });
-      await open(c.id);
-      if (p.paciente && !c.patientId) {
-        try { await api('conversations/' + c.id + '/patient', { patientId: p.paciente, name: p.nome }); cardCache.clear(); await ctx.reload(); }
-        catch { toast('Conversa aberta. Confira o paciente na faixa do topo antes de enviar.'); }
-      }
-      const box = $('replyText');
-      if (p.texto && box && !box.value.trim()) { box.value = p.texto; box.dispatchEvent(new Event('input', { bubbles: true })); box.focus(); }
-    }
-    return { refreshNotices, renderPatient, go, escrever, counts, renderToday, noticeFor, notices: () => notices };
+    return { refreshNotices, renderPatient, go, counts, renderToday, noticeFor, notices: () => notices };
   }
   return { kinds, pending, fresh, unseen, tabs, answerLabel, rowAnswer, rowLabel, daySummary, draft, mount };
 });

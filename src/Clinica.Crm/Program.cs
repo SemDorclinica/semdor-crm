@@ -99,24 +99,18 @@ builder.Services.AddOptions<CookieAuthenticationOptions>(CookieAuthenticationDef
     {
         o.Cookie.Name = s.Demo ? "clinica.crm.demo" : s.Production ? "clinica.crm.production" : "clinica.crm.piloto";
         o.TicketDataFormat = new TicketDataFormat(protection.CreateProtector("Clinica.Crm", s.Demo ? "demo" : s.Production ? "production" : "piloto", "ReceptionSessions.v1"));
-        // Modo Recepção: dentro da moldura do app o CRM é "outro site", e um cookie Strict não iria.
-        // O CSRF continua barrado pelo cabeçalho X-CSRF-TOKEN que toda escrita exige.
-        if (s.EmbedOrigins.Length > 0) o.Cookie.SameSite = SameSiteMode.None;
     });
 builder.Services.AddAntiforgery(o => {
     o.HeaderName = "X-CSRF-TOKEN"; o.Cookie.SameSite = SameSiteMode.Strict;
     o.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
-builder.Services.AddOptions<AntiforgeryOptions>()
-    .Configure<Settings>((o, s) => { if (s.EmbedOrigins.Length > 0) o.Cookie.SameSite = SameSiteMode.None; });
 builder.Services.AddRateLimiter(o => { o.RejectionStatusCode = 429;
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "local",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) })); });
 var app = builder.Build();
 settings = app.Services.GetRequiredService<Settings>();
-// Só as origens do modo Recepção podem pôr o CRM numa moldura; sem elas, nenhuma (como sempre).
-var csp = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors "
-    + (settings.EmbedOrigins.Length > 0 ? string.Join(' ', settings.EmbedOrigins) : "'none'") + "; base-uri 'none'; form-action 'self'";
+// O CRM não abre em moldura nenhuma (fase 3, 24/10: a Recepção usa a tela nativa, que fala com /api/*).
+var csp = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 RecoveryGuard.ValidateStartup(settings, app.Configuration);
 // This pilot has one app instance per SQLite database. Prevent a second instance
 // from resetting an active submission while the first is still using the database.
@@ -168,7 +162,7 @@ app.MapGet("/health/ready", (OperationalHealth health) => health.Ready()
 // Static-file updates appear locally without compiling or deploying the app.
 if (app.Environment.IsDevelopment()) app.MapGet("/api/ui-version", () =>
     new { version = string.Join('-', new[] { "index.html", "style.css", "clinic-ui.css", "workspace-ui.css", "flow-editor.css", "reception-settings.js", "reception-settings.css", "app.js", "reception-presence.js", "conversation-workflow.js", "conversation-workflow.css" }.Select(n => File.GetLastWriteTimeUtc(Path.Combine(app.Environment.WebRootPath, n)).Ticks)) });
-app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media) => Results.Ok(new
+app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media, Store store) => Results.Ok(new
 {
     demo = settings.Demo, profile = settings.Profile, semdor = app.Services.GetRequiredService<ISemDorSecretaria>().Ligada, sendEnabled = settings.SendEnabled, whatsappOff = settings.WhatsAppOff,
     agentId = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), csrf = csrf.GetAndStoreTokens(ctx).RequestToken,
@@ -177,6 +171,8 @@ app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media
     clinicLogin = settings.ClinicLogin,
     stages = Store.Stages, priorities = Store.Priorities, development = app.Environment.IsDevelopment(),
     attachmentsEnabled = media.Available, recordingEnabled = media.RecordingAvailable,
+    // O pedido de confirmação automático da agenda (Automação → Agenda e lembretes): sem ele, os apps não prometem lembrete ao paciente.
+    remindersEnabled = ctx.User.Identity?.IsAuthenticated == true && store.FlowConfig().RemindersEnabled,
     sms = ctx.User.Identity?.IsAuthenticated == true ? new { enabled = settings.Sms.Enabled, provider = settings.Sms.Label } : null,
     leads = ctx.User.Identity?.IsAuthenticated == true && settings.LeadToken.Length > 0
 }));
@@ -204,7 +200,7 @@ app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf
         new Claim(ReceptionSessions.ClaimType, sessions.Start(agent.Id))], CookieAuthenticationDefaults.AuthenticationScheme);
     await ctx.SignInAsync(new ClaimsPrincipal(identity)); return Results.Ok();
 }).RequireRateLimiting("login");
-// Modo Recepção (out/2026, docs/modo-recepcao.md): o bilhete de uso único do app da Recepção.
+// O bilhete de uso único dos apps da clínica (out/2026): é por ele que a tela nativa do WhatsApp entra.
 // Mesmo CSRF e mesmo limite do login; a ponte diz se o bilhete vale e QUEM é a pessoa — o CRM
 // nunca vê senha. Bilhete recusado não é erro: a tela mostra a frase e o login de sempre.
 app.MapPost("/api/login/ticket", async (Clinica.Crm.Contracts.ClinicTicketLogin input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions, IClinicConnector clinic) =>
@@ -243,14 +239,30 @@ api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
 });
 api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
     sessions.Touch(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
-api.MapGet("/conversations", (Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); var triagens = store.Triagens(); return access.Conversations(actor,snapshot.Conversations).Select(c => { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
+// A lista da caixa de entrada. Sem "desde": a lista inteira, como o app.js sempre leu. Com "desde" (ISO-8601):
+// AppConversationsSince (docs/api-para-os-apps.md) — só o que mudou, os ids encerrados entre elas e o "now"
+// da próxima releitura. Toda escrita na conversa passa por Store.Save, que carimba UpdatedAt (ListaDesde.cs).
+// previewDirection/previewStatus: a direção e o Status da última mensagem, para o tick da lista nos apps.
+api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+    DateTimeOffset? since = desde is null ? null : ListaDesde.Ler(desde) ?? throw new CrmException(400, "Parâmetro \"desde\" inválido. Use data e hora ISO-8601, como 2026-10-24T12:00:00Z.");
+    var now = DateTimeOffset.UtcNow; // ANTES de ler: o que mudar durante a leitura volta na próxima releitura.
+    var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); var triagens = store.Triagens(); var visiveis = access.Conversations(actor,snapshot.Conversations);
+    object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
     incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
-    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.FileName ?? last.Type) : "Nova conversa",
+    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.Sticker ? "Figurinha" : last.FileName ?? last.Type) : "Nova conversa",
     // A etiqueta do @SemDor só vale enquanto o paciente espera a clínica (a última fala é dele).
     semdor = !c.Closed && c.Messages.LastOrDefault()?.Direction == "in" && triagens.GetValueOrDefault(c.Id) is { } t
-        ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null }; }); });
+        ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null,
+    previewDirection = c.Messages.LastOrDefault()?.Direction ?? "in", previewStatus = c.Messages.LastOrDefault()?.Status ?? "",
+    // O pedido para uma pessoa que espera o aceite (a tela dos apps mostra Aceitar/Recusar a quem recebe e Cancelar a quem pediu).
+    pendingTransfer = Store.PendingTransferOf(c) }; }
+    if (since is not { } d) return Results.Ok(visiveis.Select(Linha));
+    // A etiqueta do @SemDor chega DEPOIS da mensagem (a leitura roda a cada 20 s) e fica fora da conversa: sem
+    // olhar a hora dela, o app só a veria na próxima lista inteira (minutos depois).
+    var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d) || triagens.GetValueOrDefault(c.Id) is { } t && ListaDesde.Mudou(t, d)).ToArray();
+    return Results.Ok(new { conversations = mudaram.Select(Linha).ToArray(), closed = mudaram.Where(c => c.Closed).Select(c => c.Id).ToArray(), now }); });
 // O @SemDor das secretárias: só lê e redige; quem envia e decide é a secretária (regra 3 do CRM).
 api.MapPost("/conversations/{id}/semdor/sugestao", async (string id, PedidoAoSemDor input, Store store, ISemDorSecretaria ia, HttpContext ctx) => {
     if (!ia.Ligada) throw new CrmException(409, "O @SemDor está desligado neste CRM.");

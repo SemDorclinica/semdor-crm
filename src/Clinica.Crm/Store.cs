@@ -148,7 +148,7 @@ public sealed partial class Store
                 c.FollowupState = "needs-reply"; c.ResumeAt = null;
                 c.Audit.Add(new(presenceClock.GetUtcNow(), "Sistema", "Nova mensagem do paciente: acompanhamento retomado"));
             }
-            c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName });
+            c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName, Sticker = item.Sticker });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
             if (c.Closed) { c.ReturnAgentId = c.AgentId; c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
@@ -241,7 +241,7 @@ public sealed partial class Store
         cmd.Parameters.AddWithValue("$id", input.Id); cmd.Parameters.AddWithValue("$c", c.Id);
         if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador já utilizado em outra conversa.");
         var message = prepared ?? new Message { Text = text };
-        message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";
+        message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";message.ContactRecordedByApp=input.ContactRecordedByApp;
         MarkHumanTaken(db, c);
         c.Messages.Add(message); Save(db, c); return (c, message, true);
     });

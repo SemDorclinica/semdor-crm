@@ -56,11 +56,13 @@ public sealed class SemDorSecretariaTests : IDisposable
     public void A_conversa_vai_sem_conteudo_de_anexo_e_sem_as_notas_internas()
     {
         var c = new Conversation { Id = "c1", Name = "Maria Oliveira", Notes = [new("n1", "nota interna: paciente difícil", "ana", DateTimeOffset.UtcNow)] };
-        c.Messages.AddRange([Fala("in", "Oi, preciso remarcar"), Fala("in", "", "AUDIO", 1), Fala("out", "Claro, Maria!", minutos: 2)]);
+        var figurinha = Fala("in", "", "IMAGE", 1); figurinha.Sticker = true;
+        c.Messages.AddRange([Fala("in", "Oi, preciso remarcar"), Fala("in", "", "AUDIO", 1), figurinha, Fala("out", "Claro, Maria!", minutos: 2)]);
         var conversa = ConversaParaIA.De(c);
         var texto = conversa.Transcrever();
         Assert.Contains("Primeiro nome do paciente: Maria.", texto);
         Assert.Contains("Paciente: [áudio]", texto);
+        Assert.Contains("Paciente: [figurinha]", texto);
         Assert.Contains("Clínica: Claro, Maria!", texto);
         Assert.DoesNotContain("nota interna", texto);
         Assert.DoesNotContain("Oliveira", texto);

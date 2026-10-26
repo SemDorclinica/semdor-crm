@@ -56,6 +56,7 @@ public sealed record ConversaParaIA(string PrimeiroNome, IReadOnlyList<FalaParaI
         "TEXT" => m.Text.Trim(),
         "TEMPLATE" => m.Text.Length > 0 ? m.Text.Trim() : "[mensagem modelo da clínica]",
         "AUDIO" or "VOICE" => "[áudio]",
+        "IMAGE" when m.Sticker => "[figurinha]",
         "IMAGE" => m.Text.Length > 0 ? $"[imagem] {m.Text.Trim()}" : "[imagem]",
         "DOCUMENT" or "FILE" => "[arquivo]",
         "VIDEO" => "[vídeo]",
@@ -233,7 +234,9 @@ public sealed class SemDorTriagemWorker(Store store, ISemDorSecretaria ia, ILogg
         foreach (var (c, ultima, texto) in Pendentes(store.List(), store.Triagens(), agora).Take(PorRodada).ToList())
         {
             if (await ia.TriarAsync(texto, ct) is not { } t) continue;
-            store.GuardarTriagem(c.Id, new(ultima.Id, t.Tema, TemasDoSemDor.PedeAtencao(t), agora));
+            // A hora é a de GUARDAR, não a do começo da rodada: a resposta de cada leitura leva segundos, e o
+            // "desde" dos apps compara com esta hora (ListaDesde.Mudou) — carimbada antes, cairia fora da margem.
+            store.GuardarTriagem(c.Id, new(ultima.Id, t.Tema, TemasDoSemDor.PedeAtencao(t), DateTimeOffset.UtcNow));
             lidas++;
         }
         return lidas;

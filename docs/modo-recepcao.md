@@ -1,5 +1,13 @@
 # Modo Recepção: o CRM dentro do app da Recepção (out/2026)
 
+> ⛔ **Encerrado na fase 3 do WhatsApp nativo (24/10/2026, decisão da direção).** A aba WhatsApp
+> da Recepção passou a ser uma tela nativa do app que fala com `/api/*`
+> (`docs/api-para-os-apps.md`). Saíram daqui o `?modo=recepcao`, o `modo-recepcao.js`, o
+> `CRM_EMBED_ORIGINS` (o CRM não abre em moldura nenhuma: `frame-ancestors 'none'`), os cookies
+> `SameSite=None` da moldura, o `ModoRecepcaoHttpTests` e o `modo-recepcao.test.cjs`. **Fica a
+> entrada por bilhete** (`POST /api/login/ticket`): é por ela que a tela nativa entra. O texto
+> abaixo é o registro de como a moldura funcionava.
+
 > Fase 1 da unificação Recepção × CRM, pedida pela direção para **reduzir ao máximo as
 > redundâncias** entre os dois sistemas. A metade do Clinica (a aba "WhatsApp", o bilhete e a
 > ponte) está em `Clinica/docs/crm-na-recepcao.md`.
