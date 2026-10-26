@@ -362,4 +362,4 @@ O app do Gerente lê e grava a auditoria (`docs/auditoria-do-atendimento.md`). S
 | `POST /api/quality` | `AppQualitySave` | `AppQualityReview` · `409` conversa mudou / outra versão salva · `400` validação |
 
 Teste: `ApiParaOsAppsTests.Auditoria_painel_fila_detalhe_e_avaliacao_seguem_o_contrato`. SHA-256 do contrato com estes records:
-`6d04bb58952e6951114574059744cb3b1791b1ffff2bff06ef9cf336516bd4d9`.
+`5bacab187b48afdc8d0e813815ecf4afc1d522100ee749b0937c756b1e16890d`.

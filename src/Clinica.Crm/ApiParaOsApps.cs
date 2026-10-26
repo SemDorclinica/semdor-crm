@@ -145,9 +145,9 @@ public sealed record AppQualityItem(string ConversationId, string SubjectId, str
 /// que provam a nota (ids de AppMessage).</summary>
 public sealed record AppQualityAnswer(string Criterion, int? Score, string Reason, string[] MessageIds);
 /// <summary>Uma avaliação guardada (cada versão fica: o rascunho do @SemDor e a da gerente). Score 0–100 só na final.
-/// Outcome: "resolved" | "followup" | "inconclusive".</summary>
+/// Outcome: "resolved" | "followup" | "inconclusive". ActionDone: o plano de ação foi cumprido.</summary>
 public sealed record AppQualityReview(string SubjectId, int Version, string State, string ReviewerId, DateTimeOffset ReviewedAt,
-    AppQualityAnswer[] Answers, string Outcome, string Feedback, string Action, DateTimeOffset? DueAt, decimal? Score);
+    AppQualityAnswer[] Answers, string Outcome, string Feedback, string Action, DateTimeOffset? DueAt, decimal? Score, bool ActionDone = false);
 /// <summary>O que o sistema achou na conversa sem IA (espera, reclamação, anexo, falha de envio). Level "attention" | "info".</summary>
 public sealed record AppQualityFinding(string Code, string Level, string Title, string Description, string[] MessageIds);
 /// <summary>GET /api/quality/{conversationId}: a conversa inteira, o Fingerprint que o POST devolve, os critérios, os achados,
