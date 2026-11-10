@@ -32,8 +32,15 @@ public static class StaffPhone
 /// Liga com CRM_STAFF_WHATSAPP_ENABLED=true (precisa da Meta e da ponte configuradas).
 /// </summary>
 public sealed class StaffWhatsApp(Settings settings, IClinicConnector clinic, IMessageSender sender, Store store,
-    IConfiguration config, ILogger<StaffWhatsApp> logger, ISemDorIA? ia = null) : BackgroundService
+    IConfiguration config, ILogger<StaffWhatsApp> logger, ISemDorIA? ia = null, IServiceProvider? servicos = null) : BackgroundService
 {
+    /// <summary>
+    /// De onde vêm os modelos aprovados da conta (por remetente). Em produção é o
+    /// <see cref="RichMessaging"/> — resolvido a cada uso, porque ele é um cliente HTTP tipado e
+    /// este serviço vive o processo inteiro. Os testes trocam por uma lista.
+    /// </summary>
+    public Func<string, Task<WhatsAppTemplate[]>>? Modelos { get; set; }
+
     public static readonly TimeSpan IntervaloDaLista = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan IntervaloDosAvisos = TimeSpan.FromMinutes(1);
 
@@ -131,6 +138,47 @@ public sealed class StaffWhatsApp(Settings settings, IClinicConnector clinic, IM
         => await sender.Send(new Conversation { Sender = settings.Meta.Sender, Contact = contato, Name = "Equipe" },
             new Message { Id = "staff-" + Guid.NewGuid().ToString("N"), Direction = "out", Text = texto, Type = "TEXT", At = DateTimeOffset.UtcNow }, ct);
 
+    /// <summary>
+    /// O aviso como modelo da Meta — ou nulo, e quem chamou manda o texto livre. Nulo quando o aviso
+    /// não pede modelo, quando o modelo não está APROVADO na conta com o mesmo número de campos (e
+    /// de botões), quando um campo tem quebra de linha (a Meta recusa) ou quando o catálogo não
+    /// respondeu. Quem decide o CONTEÚDO é o Clinica; aqui só se confere que ele cabe no modelo.
+    /// </summary>
+    async Task<SendResult?> EnviarModelo(StaffNotice n, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(n.Template)) return null;
+        var campos = n.Parameters ?? [];
+        var botoes = n.ButtonPayloads ?? [];
+        if (campos.Any(v => string.IsNullOrWhiteSpace(v) || v.Length > 500 || v.Contains('\n') || v.Contains('\r') || v.Contains('\t'))) return null;
+        WhatsAppTemplate? modelo;
+        try
+        {
+            var fonte = Modelos ?? (servicos?.GetService(typeof(RichMessaging)) is RichMessaging rich ? rich.Templates : null);
+            if (fonte is null) return null;
+            modelo = (await fonte(settings.Meta.Sender))
+                .Where(t => t.Name == n.Template && t.Supported && t.Parameters == campos.Length
+                            && (t.Buttons.Length == 0 || t.Buttons.Length == botoes.Length))
+                .OrderByDescending(t => t.Language == "pt_BR").FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+        {
+            logger.LogWarning("WhatsApp da equipe: os modelos da conta não puderam ser lidos ({Erro}); o aviso vai como texto.", ex.GetType().Name);
+            return null;
+        }
+        if (modelo is null)
+        {
+            logger.LogInformation("WhatsApp da equipe: o modelo {Modelo} não está aprovado na conta com {Campos} campo(s); o aviso vai como texto (só chega dentro da janela de 24 h).", n.Template, campos.Length);
+            return null;
+        }
+        var texto = System.Text.RegularExpressions.Regex.Replace(modelo.Text, @"\{\{(\d+)\}\}", m => campos[int.Parse(m.Groups[1].Value) - 1]);
+        return await sender.Send(new Conversation { Sender = settings.Meta.Sender, Contact = n.Phone, Name = "Equipe" },
+            new Message
+            {
+                Id = "staff-" + Guid.NewGuid().ToString("N"), Direction = "out", Type = "TEMPLATE", At = DateTimeOffset.UtcNow, Text = texto,
+                Template = new(modelo.Name, modelo.Language, campos, modelo.Buttons.Length == 0 ? null : botoes),
+            }, ct);
+    }
+
     async Task Periodico(CancellationToken ct)
     {
         var ultimaLista = DateTimeOffset.MinValue;
@@ -171,7 +219,9 @@ public sealed class StaffWhatsApp(Settings settings, IClinicConnector clinic, IM
     {
         foreach (var n in await clinic.StaffNotices(ct))
         {
-            var res = await Enviar(n.Phone, n.Text, ct);
+            // Aviso com MODELO (o pedido de liberação da trava de consulta, nov/2026): modelo aprovado
+            // é o que chega fora da janela de 24 h. Sem o modelo na conta, vai o texto, como sempre.
+            var res = await EnviarModelo(n, ct) ?? await Enviar(n.Phone, n.Text, ct);
             var ok = res.Status is "accepted" or "simulated";
             await clinic.StaffNoticeAck(new StaffNoticeAck(n.RequestId, ok, ok ? null : $"{res.Status}: {res.Error}"), ct);
         }
