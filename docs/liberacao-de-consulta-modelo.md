@@ -36,6 +36,23 @@ Toque em Liberar ou Negar. Sem resposta, o pedido expira e nada é marcado.
   `Sul América (uma consulta a cada 15 dias)` · `10/11/2026, atendimento 2026-000123` ·
   `15/11/2026 às 14:00, com Dra. Patrícia` · `Retorno com exames, pedido da médica` · `Rayssa`
 
+### Enviar para aprovação pela VPS 2
+
+Em vez de cadastrar à mão no WhatsApp Manager, o modelo pode ser enviado à Meta pela API, da
+VPS 2 — é lá que estão o token e a conta (`/etc/semdor-crm/production.env`). O script não
+guarda nem imprime segredo, e não envia nada sem `--enviar`:
+
+```text
+sudo python3 tools/enviar-modelo-liberacao.py              # só mostra o que seria enviado
+sudo python3 tools/enviar-modelo-liberacao.py --situacao   # como o modelo está na Meta hoje
+sudo python3 tools/enviar-modelo-liberacao.py --enviar     # envia para aprovação
+```
+
+É um arquivo só, sem dependências (Python 3 da própria VPS): se o repositório não estiver lá,
+basta copiar `tools/enviar-modelo-liberacao.py`. Se o modelo já existir na conta, ele não envia
+de novo. O token precisa da permissão `whatsapp_business_management` — a mesma que o CRM já usa
+para listar os modelos.
+
 O corpo é o mesmo texto de `LiberacaoDeTravaRegras.CorpoDoModelo`, no Clinica, onde um teste
 confere que os campos casam com o que o código manda. **Mudar o número de campos no modelo sem
 mudar o código faz o pedido voltar a sair como texto livre.**
@@ -82,8 +99,9 @@ desfecho no app da Recepção.
 
 ## O que não foi feito
 
-- **O cadastro do modelo na Meta**: é feito pela clínica, na conta dela, e depende da aprovação
-  da Meta (em geral minutos, às vezes horas). Sem acesso à conta, não dá para criá-lo daqui.
+- **O envio do modelo à Meta**: o script está pronto (`tools/enviar-modelo-liberacao.py`), mas
+  **não foi rodado** — ele precisa ser executado na VPS 2, e a sessão que o escreveu não tinha
+  acesso a ela. A aprovação da Meta costuma levar minutos, às vezes horas.
 - **Modelo para o desfecho à secretária**: continua mensagem livre (ela recebe sempre no app).
 - **Paciente remarcado por liberação**: a mensagem ao marcar não se repete em remarcação — a
   regra de sempre ("uma mensagem ao marcar por horário"). A secretária avisa pela conversa.
