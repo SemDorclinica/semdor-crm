@@ -192,7 +192,10 @@ public sealed partial class Store
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
             if (c.Closed) { c.ReturnAgentId = c.AgentId; c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
-            if (!ApplyCallbackRequest(db, c, item) && !ApplyHumanRequest(db, c, item) && !ApplyPatientFlow(db, c, item, route) && route) Route(db, c, item.Text);
+            // A resposta a quem cuida da retenção volta para ela antes do menu (RetentionRouting); os botões
+            // do lembrete continuam valendo, e as regras de palavra-chave não a tiram de lá.
+            var retention = route && ReturnToRetention(db, c, item);
+            if (!ApplyCallbackRequest(db, c, item) && !ApplyHumanRequest(db, c, item) && !ApplyPatientFlow(db, c, item, route) && route && !retention) Route(db, c, item.Text);
             if (firstIncomingInCycle && c.Menu is null && c.AttendanceMode != "ai") StartHumanWait(db, c, item.At);
             Save(db, c); added++;
         }
@@ -282,7 +285,7 @@ public sealed partial class Store
         if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador já utilizado em outra conversa.");
         var message = prepared ?? new Message { Text = text };
         message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";message.ContactRecordedByApp=input.ContactRecordedByApp;
-        MarkHumanTaken(db, c);
+        MarkHumanTaken(db, c); MarkRetention(c, actor, input.ContactRecordedByApp, message.At);
         c.Messages.Add(message); Save(db, c); return (c, message, true);
     });
     /// <summary>Escrever é assumir (out/2026, pedido da direção): sem o botão "Reabrir". Conversa concluída

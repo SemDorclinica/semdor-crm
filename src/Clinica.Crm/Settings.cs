@@ -54,7 +54,9 @@ public sealed class Settings
     public MetaCloudOptions Meta { get; init; } = MetaCloudOptions.Off;
     public bool WhatsAppEnabled => !WhatsAppOff;
     public bool KnownSender(string sender) => Inboxes.Any(i => i.Sender == sender) || SmsChannel.Is(sender) && Sms.Enabled;
-    public static readonly string[] Queues = ["Recepção", "Agendamento", "Financeiro"];
+    /// <summary>A fila das conversas da retenção (nov/2026): fica com quem cuida dela, fora das filas da recepção.</summary>
+    public const string RetentionQueue = "Retenção";
+    public static readonly string[] Queues = ["Recepção", "Agendamento", "Financeiro", RetentionQueue];
     public string Profile => Demo ? "demo" : Production ? "production" : "pilot";
     public bool AllowsRecipient(string? contact) => Demo || contact is not null && (Production
         ? contact.Length is >= 10 and <= 15 && contact.All(char.IsAsciiDigit)
