@@ -58,6 +58,10 @@ public sealed class Conversation
     public int? PatientId { get; set; }
     public string PatientName { get; set; } = "";
     public List<ServiceResolution> Resolutions { get; set; } = [];
+    /// <summary>Quem cuida da retenção deste paciente (o convite saiu pelo modo Retenção do app, nov/2026). Nulo = sem caso.</summary>
+    public string? RetentionAgentId { get; set; }
+    /// <summary>Até quando o caso de retenção vale para a distribuição; cada mensagem de quem cuida renova (<see cref="Store.RetentionCaseDays"/>).</summary>
+    public DateTimeOffset? RetentionUntil { get; set; }
     public PendingMenu? Menu { get; set; }
     public string AttendanceMode { get; set; } = "assisted";
     public DateTimeOffset? HumanRequestedAt { get; set; }

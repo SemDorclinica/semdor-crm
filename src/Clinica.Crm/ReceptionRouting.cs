@@ -62,6 +62,7 @@ public sealed partial class Store {
         var page = config.Submenus.FirstOrDefault(p => p.Id == pageId);
         var options = page?.Options ?? config.Options;
         if (page is not null) options = options.Concat([new MenuOption("0", "Voltar ao início", "Recepção", null, "")]).ToArray();
+        else if (RetentionOption(c) is { } retention) options = options.Prepend(retention).ToArray();
         var greeting = (page?.Greeting ?? config.Greeting).Trim();
         var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "menu" };
         // A lista vai no próprio texto, como no CRM antigo: quem não toca no botão responde com o número.
@@ -103,6 +104,7 @@ public sealed partial class Store {
                 ShowReceptionMenu(db, c, config, pending.PageId, "Escolha uma opção da lista abaixo.");
                 c.Menu = c.Menu! with { InvalidAttempts = pending.InvalidAttempts + 1 }; return true;
             }
+            if (IsRetentionOption(option)) { ChooseRetention(db, c, option); return true; }
             if (choice == "0" || option.Key == "0") {
                 c.ServiceGroup = ""; c.ReceptionTopic = ""; c.SpecialtyCode = ""; ShowReceptionMenu(db, c, config, "root"); return true;
             }

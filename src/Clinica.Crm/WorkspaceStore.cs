@@ -54,7 +54,9 @@ public sealed class TeamProfile : WorkspaceItem
 {
     public string Role { get; set; } = "attendant";
     public bool Available { get; set; } = true;
-    public string[] Queues { get; set; } = Settings.Queues.ToArray();
+    // A Retenção fica fora do padrão: a recepção não vê as conversas dela. A gestão marca a fila na tela
+    // Equipe para quem cuida da retenção (admin e supervisor já veem tudo).
+    public string[] Queues { get; set; } = Settings.Queues.Where(q => q != Settings.RetentionQueue).ToArray();
     public int MaxOpenConversations { get; set; }
     public DateOnly[] DaysOff { get; set; } = [];
 }
