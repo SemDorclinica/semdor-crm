@@ -123,6 +123,14 @@ RecoveryGuard.ValidateStartup(settings, app.Configuration);
 using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 DeploymentCheck.RequireExisting(settings, app.Configuration);
 app.Services.GetRequiredService<Store>();
+// TROCA PARA O NÚMERO OFICIAL (nov/2026): com META_WA_REMETENTE_ANTERIOR (o número aposentado, só dígitos), as
+// conversas dele passam para o META_WA_SENDER atual, juntando as que já existirem lá. Idempotente: depois da
+// primeira partida não há mais nada no número anterior. Sem a variável, nada acontece.
+if (settings.Meta.Enabled && app.Configuration["META_WA_REMETENTE_ANTERIOR"] is { Length: > 0 } remetenteAnterior)
+{
+    var migradas = app.Services.GetRequiredService<Store>().MigrarRemetente(remetenteAnterior.Trim(), settings.Meta.Sender);
+    app.Logger.LogInformation("Troca de número: {Migradas} conversa(s) passaram para o número oficial", migradas);
+}
 app.Services.GetRequiredService<ReceptionSessions>().ResetPresence();
 if (settings.Production) app.UseForwardedHeaders(ProductionSetup.ProxyOptions(app.Configuration));
 app.Use(async (ctx, next) =>
@@ -589,9 +597,17 @@ app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
         using var json = JsonDocument.Parse(corpo);
         var (mensagens, relatorios) = MetaWebhooks.Parse(json.RootElement, settings.Meta);
         // Quem é da equipe pergunta ao sistema (StaffWhatsApp): não abre conversa de paciente.
-        var pacientes = ctx.RequestServices.GetRequiredService<StaffWhatsApp>().Separar(mensagens);
+        var equipe = ctx.RequestServices.GetRequiredService<StaffWhatsApp>();
+        var pacientes = equipe.Separar(mensagens);
         var recebidas = pacientes.Count > 0 ? store.Receive(pacientes) : 0;
         if (relatorios.Count > 0) store.Receipts(relatorios);
+        // Coexistência (nov/2026): o que a recepção mandou pelo app do celular (eco) e a edição/apagar. O eco a
+        // um número da equipe não vira conversa de paciente. Sem coexistência a Meta não manda nada disso.
+        var (ecos, alteracoes) = MetaWebhooks.ParseCoexistencia(json.RootElement, settings.Meta);
+        var ecosDePacientes = equipe.SemEcosDaEquipe(ecos);
+        if (ecosDePacientes.Count > 0) store.ReceberEcos(ecosDePacientes);
+        if (alteracoes.Count > 0) store.AplicarAlteracoes(alteracoes);
+        if (ecos.Count + alteracoes.Count > 0) log.LogInformation("Meta: {Ecos} eco(s) do celular, {Alteracoes} edição(ões)/apagar", ecos.Count, alteracoes.Count);
         if (mensagens.Count > 0) log.LogInformation("Meta: {Recebidas} nova(s) de {Total} mensagem(ns) — tipos {Tipos}", recebidas, mensagens.Count, string.Join(",", mensagens.Select(m => m.MediaUrl is null ? m.Type : m.Type + "+midia")));
         return Results.Ok(new { received = recebidas });
     }

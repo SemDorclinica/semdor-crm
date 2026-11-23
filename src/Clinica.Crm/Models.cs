@@ -5,7 +5,13 @@ public sealed record Agent(string Id, string Name, string PasswordHash = "", boo
 public sealed record Inbox(string Sender, string Name);
 /// <summary>Sticker: a figurinha do WhatsApp — entra como IMAGE (o arquivo é uma imagem WEBP) e com a marca, para as telas a desenharem pequena e sem moldura.</summary>
 public sealed record Incoming(string Id, string Sender, string Contact, string Name,
-    string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null, bool Sticker = false);
+    string Text, string Type, DateTimeOffset At, string? MediaUrl = null, string? FileName = null, string? DisplayText = null, bool Sticker = false)
+{
+    /// <summary>O BSUID do paciente, quando a Meta manda (nov/2026). Junta a conversa do BSUID com a do telefone.</summary>
+    public string? UserId { get; init; }
+}
+/// <summary>Edição ou apagar de uma mensagem no WhatsApp (coexistência, nov/2026). <paramref name="PeloCelular"/>: veio do eco (a clínica editou/apagou no app).</summary>
+public sealed record AlteracaoNoWhatsApp(string Sender, string Contact, string MensagemId, string? NovoTexto, bool Apagada, DateTimeOffset At, bool PeloCelular);
 /// <summary>Relatório de entrega do provedor. Reason: o motivo da falha, em português, quando o provedor diz (out/2026).</summary>
 public sealed record Receipt(string Id, string Status, string? Reason = null);
 public sealed record Change(int Version, string? AgentId, string? Queue, string? Note = null);
@@ -25,6 +31,8 @@ public sealed class Conversation
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Sender { get; set; } = "";
     public string Contact { get; set; } = "";
+    /// <summary>O BSUID do paciente (Meta, nov/2026), quando já veio. A conversa sem telefone tem o BSUID no <see cref="Contact"/>.</summary>
+    public string? UserId { get; set; }
     // Derived from the sender, never stored apart: "sms" for the SMS channel, "whatsapp" otherwise.
     public string Channel => SmsChannel.Is(this) ? "sms" : "whatsapp";
     public string Name { get; set; } = "";
@@ -94,6 +102,11 @@ public sealed class Message
     public bool ContactRecordedByApp { get; set; }
     /// <summary>Figurinha do WhatsApp (Type IMAGE): a tela a desenha pequena, sem moldura, e a lista diz "Figurinha".</summary>
     public bool Sticker { get; set; }
+    /// <summary>Coexistência (nov/2026): a mensagem foi editada no WhatsApp; o texto anterior fica em <see cref="TextoAntesDaEdicao"/>.</summary>
+    public DateTimeOffset? EditadaEm { get; set; }
+    public string? TextoAntesDaEdicao { get; set; }
+    /// <summary>Coexistência: apagada no WhatsApp. O texto continua no registro do CRM; a tela mostra o selo.</summary>
+    public DateTimeOffset? ApagadaEm { get; set; }
     /// <summary>Uma cópia rasa: o que sai ao provedor muda sem mexer no que a conversa guarda (<see cref="AssinaturaDaEquipe"/>).</summary>
     public Message Copia() => (Message)MemberwiseClone();
 }

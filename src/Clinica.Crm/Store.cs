@@ -176,11 +176,11 @@ public sealed partial class Store
             using var dedup = db.CreateCommand(); dedup.CommandText = "INSERT OR IGNORE INTO incoming VALUES($s,$m)";
             dedup.Parameters.AddWithValue("$s", item.Sender); dedup.Parameters.AddWithValue("$m", item.Id);
             if (dedup.ExecuteNonQuery() == 0) continue;
-            using var lookup = db.CreateCommand(); lookup.CommandText = "SELECT id FROM conversations WHERE sender=$s AND contact=$c";
-            lookup.Parameters.AddWithValue("$s", item.Sender); lookup.Parameters.AddWithValue("$c", item.Contact);
-            var existingId = lookup.ExecuteScalar() as string;
+            // BSUID (nov/2026): com o id do usuário e o telefone juntos, a conversa que só tinha o id vira a do telefone.
+            var existingId = ConversaDoContato(db, item.Sender, item.Contact, item.UserId);
             var c = existingId is string id ? Read(db, id) : new Conversation { Sender = item.Sender, Contact = item.Contact,
                 Name = SmsChannel.Is(item.Sender) && item.Name == item.Contact ? KnownName(db, item.Contact) ?? item.Name : item.Name };
+            if (item.UserId is not null) c.UserId = item.UserId;
             var route = existingId is null || c.Closed;
             var boundary = ServiceMetrics.LastClosure(c);
             var firstIncomingInCycle = c.Closed || !c.Messages.Any(m => m.Direction == "in" && (boundary is null || m.At > boundary));
