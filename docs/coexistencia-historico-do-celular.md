@@ -46,6 +46,30 @@ https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/smb_a
    `m.Status == HistoryImport.StatusImportada` — senão a conversa importada aparece com "não lidas".
 4. Selo na tela "importada do celular" para `Status == "importada"`.
 
+## Progresso para a gestão (item 6)
+
+**Configurações → Canais** (onde já ficam o WhatsApp, a conexão com a clínica e as tarifas — uma porta por
+pergunta) mostra, só para supervisor e administrador, o quadro **Histórico do celular**:
+
+- a **fase da Meta** (1 de 3: o último dia; 2 de 3: até 90 dias; 3 de 3: de 90 a 180 dias) e o **percentual** dela;
+- os **blocos** importados e os que esperam na fila;
+- as **mensagens importadas de um total recebido** (total = importadas + puladas);
+- as **puladas**: repetidas, da equipe e **só com BSUID** (sem telefone);
+- os **erros** (bloco ilegível ou recusado pela fila) e a última frase de erro;
+- o **prazo das 24 h**, contado do fim do Cadastro incorporado (`NumeroOficial.ConcluidoEm`), e quando o histórico foi pedido.
+
+Rota: `GET /api/historico-celular` (`HistoryImport.Mapear`, uma linha no `Program.cs`), só gestão
+(`WorkspaceStore.RequireManager`); a resposta tem só contagens e datas. A tela (`wwwroot/historico-celular.js`)
+relê a cada 20 s enquanto a aba está aberta, usa a grade comum `.metrics` (responsiva em 1366 px e no celular) e
+some inteira com a importação desligada ou para quem não é da gestão.
+
+## Fora do resumo do dia e das métricas (item 10)
+
+A mensagem marcada "importada" (`ServiceMetrics.Importada`) não entra nos ciclos de atendimento (tempo de
+resposta, conversas iniciadas e encerradas, fila de espera) nem no resumo do dia (mensagens recebidas e
+enviadas). A conversa que só tem histórico importado não gera ciclo nenhum. O consumo do mês já não a
+contava (só status aceito/entregue/lido).
+
 ## UX · DX · CX
 
 - 🧑‍💻 **UX** — a secretária abre a conversa de um paciente e vê o que já foi falado no celular, com a data
@@ -60,5 +84,5 @@ https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/smb_a
 
 - **BSUID sem telefone**: as mensagens do histórico sem telefone são contadas e ficam de fora. A frente A
   já abre conversa pelo BSUID no tempo real; levar isso à importação fica para depois.
-- **Estatísticas por dia** (resumo diário, métricas) contam as mensagens antigas no dia original delas.
-- **Fases e `progress`** não são mostrados na tela; o resumo (`ResumoDaImportacao`) é só para conferir.
+- **Teste HTTP da rota da gestão**: a guarda é a mesma do Cadastro incorporado (`RequireManager`); o teste por HTTP
+  ficou de fora porque o fixture de produção dos testes usa variáveis da Infobip, que este mesmo PR remove.

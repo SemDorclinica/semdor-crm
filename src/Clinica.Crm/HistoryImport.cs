@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using System.Globalization;
 using System.Text.Json;
 
@@ -15,10 +16,16 @@ public sealed record ContatoDoCelular(string Telefone, string Nome, bool Removid
 
 /// <summary>O que um webhook de histórico ou de contatos trouxe para o número oficial (pacientes).</summary>
 public sealed record LoteDoHistorico(string Sender, IReadOnlyList<MensagemDoHistorico> Mensagens, IReadOnlyList<MidiaDoHistorico> Midias,
-    IReadOnlyList<ContatoDoCelular> Contatos, bool Recusado = false, int SemTelefone = 0)
+    IReadOnlyList<ContatoDoCelular> Contatos, bool Recusado = false, int SemTelefone = 0, int Blocos = 0, int? Fase = null, int? Progresso = null)
 {
     public static readonly LoteDoHistorico Vazio = new("", [], [], []);
 }
+
+/// <summary>O que a tela da gestão mostra da importação (só contagens e datas).</summary>
+public sealed record ProgressoDoHistorico(bool Ligado, string Situacao, DateTimeOffset? CadastroConcluidoEm, DateTimeOffset? PrazoAte, bool PrazoVencido,
+    int HorasRestantes, DateTimeOffset? ContatosPedidosEm, DateTimeOffset? HistoricoPedidoEm, int? Fase, string NomeDaFase, int? Progresso,
+    int Blocos, int BlocosNaFila, int Recebidas, int Importadas, int Puladas, int Repetidas, int DaEquipe, int SemTelefone, int Erros,
+    bool CelularRecusou, string? UltimaFalha, int NomesAtualizados, int MidiasGuardadas, int ConversasNovas, DateTimeOffset? AtualizadoEm, bool Completo);
 
 /// <summary>O resultado de uma importação: só contagens (nunca o conteúdo das mensagens).</summary>
 public sealed record ResultadoDaImportacao(int Importadas, int Repetidas, int ConversasNovas, int DaEquipe, int MidiasGuardadas, int NomesAtualizados);
@@ -100,7 +107,7 @@ public static class HistoryImport
     {
         if (!o.Enabled || raiz.ValueKind != JsonValueKind.Object) return LoteDoHistorico.Vazio;
         var mensagens = new List<MensagemDoHistorico>(); var midias = new List<MidiaDoHistorico>(); var contatos = new List<ContatoDoCelular>();
-        var recusado = false; var semTelefone = 0;
+        var recusado = false; var semTelefone = 0; var blocosLidos = 0; int? fase = null, progresso = null;
 
         void LerValor(JsonElement valor, string campo)
         {
@@ -123,6 +130,14 @@ public static class HistoryImport
             if (valor.TryGetProperty("history", out var blocos) && blocos.ValueKind == JsonValueKind.Array)
                 foreach (var bloco in blocos.EnumerateArray())
                 {
+                    // phase 0 = dia 0–1, 1 = dias 1–90, 2 = dias 90–180; progress 0–100 (100 = sincronização completa).
+                    if (bloco.TryGetProperty("metadata", out var mb))
+                    {
+                        blocosLidos++;
+                        var f = mb.TryGetProperty("phase", out var pf) && pf.TryGetInt32(out var nf) ? nf : (int?)null;
+                        var p = mb.TryGetProperty("progress", out var pp) && pp.TryGetInt32(out var np) ? Math.Clamp(np, 0, 100) : (int?)null;
+                        if (f is not null && (fase is null || f > fase || f == fase && p > progresso)) { fase = f; progresso = p; }
+                    }
                     if (bloco.TryGetProperty("errors", out var erros) && erros.ValueKind == JsonValueKind.Array
                         && erros.EnumerateArray().Any(e => e.TryGetProperty("code", out var cod) && cod.TryGetInt32(out var n) && n == CodigoRecusa))
                         recusado = true;
@@ -154,7 +169,52 @@ public static class HistoryImport
         else if (raiz.TryGetProperty("history", out _)) LerValor(raiz, "history"); // a recusa vem sem entry/changes
 
         if (mensagens.Count > TetoDeMensagens) throw new CrmException(413, "Bloco de histórico grande demais.");
-        return new(o.Sender, mensagens, midias, contatos, recusado, semTelefone);
+        return new(o.Sender, mensagens, midias, contatos, recusado, semTelefone, blocosLidos, fase, progresso);
+    }
+
+    /// <summary>O nome da fase da Meta, como a gestão lê.</summary>
+    public static string NomeDaFase(int? fase) => fase switch { 0 => "Fase 1 de 3: o último dia", 1 => "Fase 2 de 3: até 90 dias", 2 => "Fase 3 de 3: de 90 a 180 dias", _ => "Ainda sem bloco" };
+
+    /// <summary>
+    /// O progresso para a tela da gestão: a fase e o percentual da Meta, os blocos (importados e na fila), as mensagens
+    /// importadas de um total recebido, as puladas (repetidas, da equipe, só-BSUID), os erros e o prazo das 24 h a contar
+    /// do onboarding (<see cref="NumeroOficial.ConcluidoEm"/>). Puro: as contagens vêm do <see cref="Store.ResumoDaImportacao"/>.
+    /// </summary>
+    public static ProgressoDoHistorico Progresso(Store.ResumoDoHistorico r, int naFila, NumeroOficial? numero, DateTimeOffset agora, bool ligado)
+    {
+        DateTimeOffset? prazo = numero is { ConcluidoEm: var c } && c != default ? c + CadastroIncorporado.PrazoDaSincronizacao : null;
+        var puladas = r.Repetidas + r.DaEquipe + r.SemTelefone;
+        var completo = r.Fase == 2 && r.Progresso == 100 && naFila == 0;
+        var situacao = !ligado ? "Importação desligada nesta instalação."
+            : r.CelularRecusou ? "O celular recusou compartilhar o histórico (código 2593109)."
+            : completo ? "Histórico importado por completo."
+            : r.Blocos > 0 || naFila > 0 ? "Importando o histórico do celular."
+            : numero?.HistoricoPedidoEm is not null ? "Histórico pedido à Meta; aguardando o primeiro bloco."
+            : prazo is { } p && agora > p ? "O prazo de 24 h para pedir o histórico passou."
+            : "Aguardando o pedido do histórico (até 24 h depois do cadastro).";
+        return new(ligado, situacao, numero?.ConcluidoEm == default ? null : numero?.ConcluidoEm, prazo, prazo is { } v && agora > v,
+            prazo is { } h && agora < h ? (int)Math.Ceiling((h - agora).TotalHours) : 0, numero?.ContatosPedidosEm, numero?.HistoricoPedidoEm,
+            r.Fase, NomeDaFase(r.Fase), r.Progresso, r.Blocos, naFila, r.Importadas + puladas, r.Importadas, puladas, r.Repetidas, r.DaEquipe,
+            r.SemTelefone, r.Falhas + r.Recusados, r.CelularRecusou, r.UltimaFalha, r.NomesAtualizados, r.MidiasGuardadas, r.ConversasNovas, r.AtualizadoEm, completo);
+    }
+
+    /// <summary>
+    /// A ÚNICA linha no Program.cs: <c>HistoryImport.Mapear(api);</c>. Só a gestão (supervisor e administrador) lê;
+    /// a resposta tem só contagens e datas — nenhum telefone, nome ou texto, e nunca o token.
+    /// </summary>
+    public static void Mapear(RouteGroupBuilder api) =>
+        api.MapGet("/historico-celular", (HttpContext ctx, Store store, Settings settings, IConfiguration config, WorkspaceStore workspace, TimeProvider relogio) =>
+        {
+            workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            return Results.Ok(Progresso(store.ResumoDaImportacao(), store.LotesNaFilaDoHistorico(), LerNumeroOficial(settings), relogio.GetUtcNow(), Ligado(config)));
+        });
+
+    /// <summary>A data do cadastro e dos pedidos (o arquivo do <see cref="CadastroIncorporado"/>); só datas saem daqui.</summary>
+    public static NumeroOficial? LerNumeroOficial(Settings settings)
+    {
+        var arquivo = CadastroIncorporado.ArquivoAoLadoDoBanco(settings);
+        try { return File.Exists(arquivo) ? JsonSerializer.Deserialize<NumeroOficial>(File.ReadAllText(arquivo), new JsonSerializerOptions(JsonSerializerDefaults.Web)) : null; }
+        catch (Exception e) when (e is IOException or JsonException) { return null; }
     }
 
     static MensagemDoHistorico? Mensagem(JsonElement m, string contato, string numeroDaClinica, string sender)

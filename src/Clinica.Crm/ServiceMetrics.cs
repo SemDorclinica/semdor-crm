@@ -28,12 +28,19 @@ public static class ServiceMetrics {
         return times.Distinct().Order().ToArray();
     }
     public static DateTimeOffset? LastClosure(Conversation c) => ClosureTimes(c).Select(at => (DateTimeOffset?)at).LastOrDefault();
+    /// <summary>
+    /// A mensagem veio do histórico do celular (coexistência, <see cref="HistoryImport"/>): fica FORA das métricas de
+    /// atendimento e do resumo do dia — não é atendimento do CRM, e a data dela é a de meses atrás.
+    /// </summary>
+    public static bool Importada(Message m) => m.Status == HistoryImport.StatusImportada;
     public static ServiceMetric[] Calculate(Conversation c, IEnumerable<Agent> agents, IEnumerable<ReceptionCalendarRevision>? calendar = null) {
+        // Conversa que só tem o histórico do celular (criada pela importação, já encerrada): nenhum ciclo de atendimento.
+        if (c.Messages.Count > 0 && c.Messages.All(Importada) && c.Resolutions.Count == 0) return [];
         var result = new List<ServiceMetric>(); DateTimeOffset? previous = null;
         var boundaries = ClosureTimes(c).Select(at => (DateTimeOffset?)at).ToList();
         if (!c.Closed || boundaries.Count == 0) boundaries.Add(null);
         foreach (var end in boundaries) {
-            var messages = c.Messages.Where(m => (previous is null || m.At > previous) && (end is null || m.At <= end)).OrderBy(m => m.At).ToArray();
+            var messages = c.Messages.Where(m => !Importada(m) && (previous is null || m.At > previous) && (end is null || m.At <= end)).OrderBy(m => m.At).ToArray();
             var audits = c.Audit.Where(a => (previous is null || a.At > previous) && (end is null || a.At <= end)).OrderBy(a => a.At).ToArray();
             var incoming = messages.FirstOrDefault(m => m.Direction == "in");
             var reply = incoming is null ? null : messages.FirstOrDefault(m => HumanSent(m) && m.At >= incoming.At);

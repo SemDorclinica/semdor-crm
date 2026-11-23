@@ -250,6 +250,7 @@ api.AddEndpointFilter(async (context, next) =>
     return await next(context);
 });
 CadastroIncorporado.Mapear(app, api); // Cadastro incorporado em coexistência (EmbeddedSignup.cs); desligado sem META_ES_APP_ID/META_ES_CONFIG_ID.
+HistoryImport.Mapear(api); // Progresso da importação do histórico do celular, só para a gestão (HistoryImport.cs).
 api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
     sessions.End(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     await ctx.SignOutAsync(); return Results.Ok();

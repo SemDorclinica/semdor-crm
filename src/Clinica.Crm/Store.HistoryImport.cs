@@ -64,7 +64,14 @@ public sealed partial class Store
     /// <summary>O resumo da importação até agora (só contagens), para conferir no dia da troca.</summary>
     public sealed record ResumoDoHistorico(int Importadas = 0, int Repetidas = 0, int ConversasNovas = 0, int DaEquipe = 0, int MidiasGuardadas = 0,
         int NomesAtualizados = 0, int SemTelefone = 0, int Recusados = 0, int Falhas = 0, bool CelularRecusou = false, string? UltimaFalha = null,
-        DateTimeOffset? AtualizadoEm = null);
+        DateTimeOffset? AtualizadoEm = null, int Blocos = 0, int? Fase = null, int? Progresso = null);
+
+    /// <summary>Quantos blocos do histórico esperam na fila.</summary>
+    public int LotesNaFilaDoHistorico() => Write(db =>
+    {
+        GarantirTabelasDoHistorico(db);
+        using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT count(*) FROM history_inbox"; return (int)(long)cmd.ExecuteScalar()!;
+    });
 
     public ResumoDoHistorico ResumoDaImportacao() { using var db = Open(); return FlowRead<ResumoDoHistorico>(db, KindResumoDoHistorico, "resumo") ?? new(); }
 
@@ -163,7 +170,10 @@ public sealed partial class Store
         {
             Importadas = r.Importadas + importadas, Repetidas = r.Repetidas + repetidas, ConversasNovas = r.ConversasNovas + novas,
             DaEquipe = r.DaEquipe + equipe, MidiasGuardadas = r.MidiasGuardadas + midias, NomesAtualizados = r.NomesAtualizados + nomes,
-            SemTelefone = r.SemTelefone + lote.SemTelefone, CelularRecusou = r.CelularRecusou || lote.Recusado
+            SemTelefone = r.SemTelefone + lote.SemTelefone, CelularRecusou = r.CelularRecusou || lote.Recusado,
+            Blocos = r.Blocos + lote.Blocos,
+            Fase = lote.Fase is { } f && (r.Fase is null || f > r.Fase || f == r.Fase && lote.Progresso > r.Progresso) ? f : r.Fase,
+            Progresso = lote.Fase is { } g && (r.Fase is null || g > r.Fase || g == r.Fase && lote.Progresso > r.Progresso) ? lote.Progresso : r.Progresso
         });
         return new ResultadoDaImportacao(importadas, repetidas, novas, equipe, midias, nomes);
     });

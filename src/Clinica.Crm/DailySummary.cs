@@ -30,7 +30,8 @@ public static class DailySummary
         var respostas = ciclos.Where(m => m.FirstReplyAt is { } r && NoDia(r) && m.ReceptionResponseSeconds is not null)
             .Select(m => m.ReceptionResponseSeconds!.Value).Order().ToList();
 
-        var mensagens = conversations.SelectMany(c => c.Messages.Select(m => (c, m))).Where(x => NoDia(x.m.At)).ToList();
+        // O histórico importado do celular não é movimento do dia (ServiceMetrics.Importada).
+        var mensagens = conversations.SelectMany(c => c.Messages.Select(m => (c, m))).Where(x => NoDia(x.m.At) && !ServiceMetrics.Importada(x.m)).ToList();
         var sms = mensagens.Where(x => x.m.Direction == "out" && SmsChannel.Is(x.c)).Select(x => x.m).ToList();
         var smsAceitos = sms.Where(m => Aceitos.Contains(m.Status)).ToList();
 
