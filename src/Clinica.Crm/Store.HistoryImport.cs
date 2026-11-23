@@ -185,14 +185,24 @@ public sealed partial class Store
     }
 
     /// <summary>
-    /// Grava sem mexer na ordem da caixa de entrada: a conversa que já existia mantém o UpdatedAt (mensagem
-    /// antiga não a joga para o topo); a nova nasce com a data da última mensagem importada.
+    /// Grava SEM mexer na ordem da caixa de entrada: a conversa que já existia mantém o UpdatedAt (a caixa do CRM e a aba
+    /// WhatsApp da Recepção ordenam por ele); a nova nasce com a data da última mensagem dela.
     /// </summary>
-    static void SalvarSemMexerNaOrdem(SqliteConnection db, Conversation c, bool nova)
+    static void SalvarSemMexerNaOrdem(SqliteConnection db, Conversation c, bool nova) =>
+        SalvarPreservandoOrdem(db, c, nova ? (c.Messages.Count > 0 ? c.Messages.Max(m => m.At) : DateTimeOffset.UtcNow) : null);
+
+    /// <summary>
+    /// A gravação de quem NÃO traz mensagem nova (importação do histórico, troca de número, junção de conversas,
+    /// edição/apagar, telefone que chegou depois do BSUID): o <see cref="Save"/> põe UpdatedAt = agora e jogaria a
+    /// conversa para o topo da lista (23/11/2026: a troca para o número oficial regravou 319 conversas assim).
+    /// <paramref name="updatedAt"/> nulo = mantém o que a conversa já tinha.
+    /// </summary>
+    internal static void SalvarPreservandoOrdem(SqliteConnection db, Conversation c, DateTimeOffset? updatedAt = null)
     {
         NormalizeConversationWorkflow(c);
         c.Version++;
-        if (nova) c.UpdatedAt = c.Messages.Count > 0 ? c.Messages.Max(m => m.At) : DateTimeOffset.UtcNow;
+        if (updatedAt is { } u) c.UpdatedAt = u;
+        else if (c.UpdatedAt == default) c.UpdatedAt = c.Messages.Count > 0 ? c.Messages.Max(m => m.At) : DateTimeOffset.UtcNow;
         using var cmd = db.CreateCommand();
         cmd.CommandText = "INSERT INTO conversations VALUES($id,$sender,$contact,$data) ON CONFLICT(id) DO UPDATE SET data=$data";
         cmd.Parameters.AddWithValue("$id", c.Id); cmd.Parameters.AddWithValue("$sender", c.Sender);

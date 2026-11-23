@@ -125,7 +125,8 @@ public static class MetaWebhooks
                 if (value.TryGetProperty("messages", out var msgs) && msgs.ValueKind == JsonValueKind.Array)
                     foreach (var m in msgs.EnumerateArray())
                         // Edição e apagar (coexistência, nov/2026) não são mensagem nova: ParseCoexistencia os lê.
-                        if (Str(m, "type") is not ("edit" or "revoke")) mensagens.Add(Mensagem(m, o, nomes));
+                        // Aviso de sistema da Meta não é conversa (NaoEConteudo): sai do lote, só o TIPO vai ao log.
+                        if (Str(m, "type") is not ("edit" or "revoke") && !Descartar(m)) mensagens.Add(Mensagem(m, o, nomes));
                 if (value.TryGetProperty("statuses", out var sts) && sts.ValueKind == JsonValueKind.Array)
                     foreach (var s in sts.EnumerateArray())
                     {
@@ -176,7 +177,7 @@ public static class MetaWebhooks
                     {
                         if (Alteracao(m, o, eco) is { } a) alteracoes.Add(a);
                     }
-                    else if (eco) ecos.Add(Mensagem(m, o, [], Str(m, "to")));
+                    else if (eco && !Descartar(m)) ecos.Add(Mensagem(m, o, [], Str(m, "to")));
                 }
             }
         }
@@ -204,6 +205,37 @@ public static class MetaWebhooks
         return new(o.Sender, contato, original, texto, tipo == "revoke", em, eco);
     }
 
+    /// <summary>
+    /// Os avisos da Meta que NÃO são conteúdo de conversa: o paciente abriu a conversa pela primeira vez
+    /// (<c>request_welcome</c>), aviso de sistema (<c>system</c>: trocou de número etc.) e o liga/desliga das mensagens
+    /// temporárias (<c>ephemeral</c>). Não viram mensagem (nem acendem "precisa responder"); só o tipo vai ao log.
+    /// </summary>
+    public static readonly IReadOnlySet<string> NaoEConteudo = new HashSet<string> { "request_welcome", "system", "ephemeral" };
+
+    /// <summary>Quem quer saber dos tipos que o CRM não mostra (o Program liga ao log). Recebe SÓ o nome do tipo.</summary>
+    public static Action<string>? AoTipoNaoMostrado { get; set; }
+
+    static void TipoNaoMostrado(string tipo) { try { AoTipoNaoMostrado?.Invoke(tipo); } catch { /* o log não derruba o webhook */ } }
+
+    static bool Descartar(JsonElement m)
+    {
+        var tipo = Str(m, "type");
+        if (!NaoEConteudo.Contains(tipo)) return false;
+        TipoNaoMostrado(tipo + " (descartado)");
+        return true;
+    }
+
+    /// <summary>O nome do tipo como a Meta mandou, só letras, números e _ (até 30): nunca conteúdo.</summary>
+    public static string NomeDoTipo(string tipo)
+    {
+        var limpo = new string((tipo ?? "").Where(c => char.IsAsciiLetterOrDigit(c) || c == '_').Take(30).ToArray());
+        return limpo.Length > 0 ? limpo : "sem tipo";
+    }
+
+    static string CodigoDoErro(JsonElement m) =>
+        m.TryGetProperty("errors", out var e) && e.ValueKind == JsonValueKind.Array && e.GetArrayLength() > 0
+        && e[0].TryGetProperty("code", out var c) && c.TryGetInt32(out var n) ? $" (código {n})" : "";
+
     static Incoming Mensagem(JsonElement m, MetaCloudOptions o, Dictionary<string, string> nomes, string? contatoDoEco = null)
     {
         var id = Str(m, "id"); var tipo = Str(m, "type");
@@ -228,6 +260,14 @@ public static class MetaWebhooks
                 var i = m.GetProperty("interactive");
                 var r = i.TryGetProperty("button_reply", out var br) ? br : i.TryGetProperty("list_reply", out var lr) ? lr : default;
                 if (r.ValueKind == JsonValueKind.Object) { texto = Str(r, "id"); exibicao = Str(r, "title"); }
+                // Resposta a um formulário (WhatsApp Flows, nfm_reply): o CRM não guarda o conteúdo do formulário.
+                else if (i.TryGetProperty("nfm_reply", out _)) texto = "📝 Formulário do WhatsApp respondido — veja as respostas no celular da clínica.";
+                tipoCrm = "TEXT"; break;
+            case "unsupported":
+                // A Meta não entrega este conteúdo pela API (enquete, visualização única, mensagem só do app…): o
+                // paciente mandou ALGO, então fica na conversa — com a frase certa, e o código da Meta no log.
+                texto = "Mensagem que a API do WhatsApp não entrega ao CRM (por exemplo: enquete ou visualização única) — veja no celular da clínica.";
+                TipoNaoMostrado("unsupported" + CodigoDoErro(m));
                 tipoCrm = "TEXT"; break;
             case "image" or "document" or "video" or "audio" or "sticker":
                 var md = m.GetProperty(tipo);
@@ -251,7 +291,13 @@ public static class MetaWebhooks
         }
         // O que o CRM ainda não mostra (enquete, mensagem apagada, tipo novo da Meta) não vira um
         // "[TIPO: …]" cru: a frase diz onde ver.
-        if (texto.Length == 0 && tipoCrm is not ("IMAGE" or "DOCUMENT" or "VIDEO" or "AUDIO")) { texto = "Mensagem de um tipo que o CRM ainda não mostra — veja no celular da clínica."; tipoCrm = "TEXT"; }
+        if (texto.Length == 0 && tipoCrm is not ("IMAGE" or "DOCUMENT" or "VIDEO" or "AUDIO"))
+        {
+            // O TIPO (nunca o conteúdo) vai ao log e à frase, para dar nome ao caso na próxima vez.
+            var nomeDoTipo = NomeDoTipo(tipo);
+            TipoNaoMostrado(nomeDoTipo);
+            texto = $"Mensagem de um tipo que o CRM ainda não mostra ({nomeDoTipo}) — veja no celular da clínica."; tipoCrm = "TEXT";
+        }
         if (texto.Length > 16000) throw new CrmException(400, "Conteúdo recebido inválido.");
         if (exibicao.Length > 100) exibicao = "";
         var nome = nomes.GetValueOrDefault(contato, "");

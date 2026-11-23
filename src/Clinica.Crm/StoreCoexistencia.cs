@@ -75,7 +75,7 @@ public sealed partial class Store
                 c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Mensagem editada no WhatsApp " + quem));
             }
             else continue;
-            Save(db, c); aplicadas++;
+            SalvarPreservandoOrdem(db, c); aplicadas++; // editar/apagar não é mensagem nova: a conversa não sobe na lista
         }
         return aplicadas;
     });
@@ -97,7 +97,7 @@ public sealed partial class Store
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Telefone do paciente recebido: a conversa do id do WhatsApp passou a ser deste número"));
             using var cmd = db.CreateCommand(); cmd.CommandText = "UPDATE conversations SET contact=$c WHERE id=$id";
             cmd.Parameters.AddWithValue("$c", contato); cmd.Parameters.AddWithValue("$id", peloBsuid); cmd.ExecuteNonQuery();
-            Save(db, c);
+            SalvarPreservandoOrdem(db, c); // quem chamou grava a mensagem nova depois — e aí, sim, ela sobe
             return peloBsuid;
         }
         Juntar(db, pelo, peloBsuid, "a conversa do id do WhatsApp (sem telefone) foi juntada a esta");
@@ -125,7 +125,8 @@ public sealed partial class Store
         destino.UserId ??= origem.UserId;
         if (destino.PatientId is null && origem.PatientId is not null) { destino.PatientId = origem.PatientId; destino.PatientName = origem.PatientName; }
         destino.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Conversas juntadas: " + motivo));
-        Save(db, destino);
+        // A conversa juntada fica onde a mais recente das duas estava na lista (juntar não é mensagem nova).
+        SalvarPreservandoOrdem(db, destino, origem.UpdatedAt > destino.UpdatedAt ? origem.UpdatedAt : destino.UpdatedAt);
         using var del = db.CreateCommand(); del.CommandText = "DELETE FROM conversations WHERE id=$id";
         del.Parameters.AddWithValue("$id", origemId); del.ExecuteNonQuery();
     }
@@ -157,7 +158,7 @@ public sealed partial class Store
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Conversa passou do número anterior (" + antigo + ") para o número oficial"));
             using var upd = db.CreateCommand(); upd.CommandText = "UPDATE conversations SET sender=$n WHERE id=$id";
             upd.Parameters.AddWithValue("$n", novo); upd.Parameters.AddWithValue("$id", id); upd.ExecuteNonQuery();
-            Save(db, c);
+            SalvarPreservandoOrdem(db, c); // trocar de número não é mensagem nova: a ordem da lista fica como estava
         }
         using (var inc = db.CreateCommand())
         {
