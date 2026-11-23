@@ -16,7 +16,7 @@ Conversões temporárias e arquivos incompletos não entram na cópia.
 Ao restaurar pela ferramenta, sessões de login da cópia são revogadas e exigem
 nova entrada. Isso impede reativar um cookie anterior ao logout; aprendizados,
 marcadores de captura e perfis da equipe continuam preservados.
-Mídia recebida ainda não baixada no CRM continua dependente da Infobip; o
+Mídia recebida ainda não baixada no CRM continua dependente da Meta; o
 backup não consulta o provedor para recuperar arquivos remotos.
 
 ## Criar e conferir
@@ -57,7 +57,7 @@ restaurado mantém histórico e aprendizado, mas faz estas mudanças auditadas:
 - A cópia ganha `recovery-required.json` com o hash do manifesto original.
 
 Uma cópia antiga não sabe o que foi enviado ou alterado depois de sua criação.
-Antes de qualquer retomada, concilie identificadores e recibos com a Infobip,
+Antes de qualquer retomada, concilie identificadores e recibos com a Meta,
 mudanças com a agenda e atendimentos mais recentes com o histórico disponível.
 Não basta tornar `queued` novamente os trabalhos bloqueados.
 

@@ -85,7 +85,9 @@ regras abaixo, e o PR diz em **UX · DX · CX** como cada uma foi atendida:
 5. **SMS custa dinheiro.** O texto vai sem acento (GSM-7), em no máximo 3 partes, e cada aviso sai
    uma vez só. Provedores aceitos: **Zenvia, Twilio ou API própria**. **O CRM é o único que manda
    SMS** (fase 3 Recepção×CRM, out/2026: o lembrete de SMS do Clinica saiu). **Em produção é a Brevo**, pela API própria (`generic`), com os IPs das duas VPS
-   liberados lá. **A clínica não usa a Infobip para SMS** (decisão de out/2026).
+   liberados lá. **O WhatsApp é só pela API oficial da Meta** (`META_WA_*`). **A Infobip saiu do CRM
+   por inteiro** (nov/2026, `docs/crm-infobip-removida.md`): não volte a citá-la em código, tela ou
+   texto de ajuda; variável `INFOBIP_*` que sobrar impede a partida.
 6. **PARAR vale para os dois canais e para as duas pontas** (revoga a autorização de mensagens
    no Clinica pela ponte), **o recall só convida quem autorizou e está na fila de recall da
    clínica**, e **nada sai sem configuração**: sem a variável, a feature

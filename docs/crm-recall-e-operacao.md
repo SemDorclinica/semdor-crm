@@ -18,11 +18,11 @@ Modelo sugerido `recall_semdor`, idioma `pt_BR`, um parâmetro (primeiro nome):
 
 > Olá, {{1}}! Aqui é da Clínica SemDor. Gostaria de conversar com nossa equipe sobre um novo agendamento? Responda por aqui e ajudaremos você. Para não receber novos convites, responda PARAR.
 
-O modelo precisa existir e estar aprovado no catálogo do remetente Infobip. O CRM valida texto simples, um parâmetro e a instrução PARAR. A categoria e a cobrança são determinadas pelo modelo aprovado e pelo contrato da Infobip; recall não deve ser orçado automaticamente como mensagem utilitária.
+O modelo precisa existir e estar aprovado no catálogo da conta do WhatsApp Business na Meta. O CRM valida texto simples, um parâmetro e a instrução PARAR. A categoria e a cobrança são determinadas pelo modelo aprovado e pela tabela da Meta; recall não deve ser orçado automaticamente como mensagem utilitária.
 
 `PARAR`, `SAIR` e `CANCELAR RECALL` suspendem os recalls automáticos para aquele telefone neste CRM e, desde a fase 3, **revogam também a autorização de mensagens no Clinica** (`consent-optout` → `POST /crm/v1/consent/optout`), em toda ficha com aquele telefone — um PARAR só, as duas pontas concordam. O registro na clínica não manda mensagem e, se a ponte estiver fora, fica "bloqueado" para a gestão repetir em Automação. Uma resposta ao recall é registrada, preserva o responsável existente e encaminha à fila Agendamento quando não há responsável. O mesmo ciclo não é retomado automaticamente depois de uma resposta.
 
-Quando a Infobip aceita o envio, o CRM registra a ação em ContatosCampanha. Se a origem foi um acompanhamento existente, acrescenta também um ContatoAcompanhamento. Preserva etapa, responsável, versão e contatos anteriores. Aceite de envio não comprova entrega. Falha na gravação desse histórico permite repetir somente a sincronização, sem reenviar WhatsApp.
+Quando a Meta aceita o envio, o CRM registra a ação em ContatosCampanha. Se a origem foi um acompanhamento existente, acrescenta também um ContatoAcompanhamento. Preserva etapa, responsável, versão e contatos anteriores. Aceite de envio não comprova entrega. Falha na gravação desse histórico permite repetir somente a sincronização, sem reenviar WhatsApp.
 
 ## Confirmação e remarcação
 
@@ -56,4 +56,4 @@ Jev revisou somente código-fonte. A revisão inicialmente sinalizou incerteza n
 
 Antes de ativar para pacientes: aprovar os modelos em português no remetente correto, concluir a passagem do número compartilhado de teste para um remetente de produção e retirar a restrição de destinatário em uma entrega específica. Enquanto o CRM continuar local, a rotina depende deste computador e do túnel estarem ligados. Hospedagem contínua não foi ativada nesta entrega.
 
-Referências de implementação: [modelos Infobip](https://www.infobip.com/docs/tutorials/send-whatsapp-template-messages) e [respostas de botões](https://www.infobip.com/developers/blog/how-to-send-a-whatsapp-message-with-interactive-buttons-with-python-and-infobip).
+Referência de implementação: [modelos na Cloud API da Meta](https://developers.facebook.com/docs/whatsapp/cloud-api/guides/send-message-templates).

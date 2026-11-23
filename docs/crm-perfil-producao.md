@@ -10,7 +10,7 @@ O [plano de homologação](crm-producao-plano.md) mantém esses critérios abert
 | Perfil | Ambiente | Destinatários | IA |
 |---|---|---|---|
 | `demo` | Development, acesso local | Fictícios; envio simulado | Configuração da demonstração |
-| `pilot` | Instalação de teste | Somente `INFOBIP_TEST_RECIPIENT` | Configuração do piloto |
+| `pilot` | Instalação de teste | Somente `META_WA_TEST_RECIPIENT` | Configuração do piloto |
 | `production` | Production, HTTPS | Telefones com DDI, 10–15 dígitos | Jade em observação; recepção responde |
 
 Sem `CRM_PROFILE`, `CRM_DEMO=true` conserva a demonstração; do contrário,
@@ -20,7 +20,7 @@ respostas, provedor, lembretes e elegibilidade de recall seguem a política
 do perfil. Janela de atendimento, modelo aprovado, consentimento de recall,
 permissões e autoria continuam exigidos pelos seus fluxos.
 
-Produção exige um único remetente configurado em `INFOBIP_WHATSAPP_SENDER`.
+Produção exige um único remetente configurado em `META_WA_SENDER`.
 As atendentes usam contas individuais nesse mesmo número. O provedor recusa
 origem não configurada antes de fazer HTTP. As conversas continuam reservando
 identificadores únicos; tentar a mesma resposta novamente não cria outro envio.
@@ -61,12 +61,13 @@ Não coloque contas, certificados, senhas, chaves, banco ou anexos no pacote Git
 | `CRM_TRUSTED_PROXIES` | Até oito IPs explícitos de proxies confiáveis, separados por `;`; ausente para TLS direto |
 | `CRM_KEY_CERTIFICATE_FILE` | PFX privado externo à aplicação; obrigatório fora de Windows |
 | `CRM_KEY_CERTIFICATE_PASSWORD` | Senha privada do PFX |
-| `INFOBIP_BASE_URL` / `INFOBIP_API_KEY` | Endpoint HTTPS oficial e credencial privada válidos |
-| `INFOBIP_WHATSAPP_SENDER` | Um único número, com DDI e somente 10–15 dígitos |
+| `META_WA_TOKEN` / `META_WA_PHONE_NUMBER_ID` / `META_WA_VERIFY_TOKEN` / `META_WA_APP_SECRET` | Credenciais da Cloud API da Meta (todas ou nenhuma; nenhuma = WhatsApp desligado) |
+| `META_WA_SENDER` | Um único número, com DDI e somente 10–15 dígitos |
 | `CRM_WEBHOOK_PASSWORD` | Segredo do webhook, com no mínimo 24 caracteres |
 
-As credenciais Infobip também podem continuar no arquivo externo indicado por
-`CRM_INFOBIP_ENV`. O perfil não depende de `INFOBIP_TEST_RECIPIENT` em produção.
+O CRM não lê arquivo de segredos à parte: tudo vem do `production.env`. Variável `INFOBIP_*` ou
+`CRM_INFOBIP_ENV` que sobrar impede a partida (a Infobip saiu em nov/2026). O perfil não depende de
+`META_WA_TEST_RECIPIENT` em produção.
 Os diretórios de dados e chaves não podem conter um ao outro ou a aplicação;
 use pastas persistentes irmãs. Proteja arquivos e pastas com acesso limitado
 à conta do serviço e ao procedimento de recuperação autorizado.
@@ -115,7 +116,7 @@ fictícios. Cobrem configuração incompleta/insegura, remetente único,
 proteção dos arquivos de chaves, mudança de diretório de versão, autenticação
 após reinício, proxy conhecido/desconhecido, Host inválido, pause de envio,
 duas respostas humanas, repetição idempotente e uma sugestão agrupada.
-Nenhum desses cenários chama a Infobip real.
+Nenhum desses cenários chama a Meta real.
 
 O [relatório do Jev](perfil-producao-jev.json) registra critérios e hashes dos
 trechos revisados. Todos os 12 critérios receberam `atende`; a confiança varia

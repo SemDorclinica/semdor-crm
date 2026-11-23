@@ -12,7 +12,7 @@ documento diz o que mudou **no CRM** e onde estão os arquivos da VPS 2.
 
 | Peça | O que faz |
 |---|---|
-| `Settings.Read` | **WhatsApp desligado** quando não há NENHUMA variável `INFOBIP_*`. Basta uma preenchida para o canal ser tratado como ligado e as três passarem a ser exigidas. Sem WhatsApp e sem SMS, a central não sobe. |
+| `Settings.Read` | **WhatsApp desligado** quando não há NENHUMA variável `META_WA_*`. Basta uma preenchida para o canal ser tratado como ligado e todas passarem a ser exigidas. Sem WhatsApp e sem SMS, a central não sobe. |
 | `Settings.SendRestriction` | com o WhatsApp desligado, envio por WhatsApp é recusado com a frase "fale por SMS ou por telefone"; o SMS passa |
 | Tela "Conexões" e saúde da operação | dizem "WhatsApp desligado nesta instalação" em vez de mostrar um número que não existe |
 | `ClinicConnector` | aceita `http://` para a ponte quando o endereço é de **rede privada** (o IP do túnel); nome de máquina e IP público continuam exigindo `https://` |
@@ -27,7 +27,7 @@ exposto à internet nunca é a máquina do banco de saúde.
 
 | Para o WhatsApp desligado | 🧑‍💻 UX | 🛠️ DX | 🤝 CX |
 |---|---|---|---|
-| Exigir a Infobip mesmo sem usar | a instalação não sobe | nada novo | contrato com um fornecedor que a clínica recusou |
+| Exigir um provedor de WhatsApp mesmo sem usar | a instalação não sobe | nada novo | contrato com um fornecedor que a clínica recusou |
 | Um interruptor `CRM_WHATSAPP_ENABLED` | igual | mais uma variável que pode contradizer as outras | igual |
 | **Ausência das três variáveis = desligado** (escolhida) | a tela diz que está desligado | uma regra; configuração pela metade continua sendo erro | ligar depois é só preencher as três |
 
@@ -44,8 +44,8 @@ exposto à internet nunca é a máquina do banco de saúde.
 
 ## 4. O que NÃO foi feito, e por quê
 
-- **WhatsApp** — decisão da direção. Entra depois, com as três variáveis da Infobip ou com
-  outro transporte.
+- **WhatsApp** — decisão da direção. Entrou depois, pela API oficial da Meta (`META_WA_*`,
+  `docs/crm-whatsapp-meta.md`).
 - **Lembrete de confirmação pelo CRM** — o lembrete de 24h é do **Clinica** (a ponte roda o
   `LembreteSmsService`). Um segundo lembrete aqui mandaria dois SMS para a mesma sessão.
 - **Os scripts antigos de `deploy/crm/`** (`install-private-bridge.py` e companhia) estão
