@@ -120,9 +120,15 @@ public static class MetaWebhooks
                 var nomes = new Dictionary<string, string>();
                 if (value.TryGetProperty("contacts", out var contacts) && contacts.ValueKind == JsonValueKind.Array)
                     foreach (var ct in contacts.EnumerateArray())
-                        if (ct.TryGetProperty("profile", out var p)) nomes[Str(ct, "wa_id")] = Str(p, "name");
+                        if (ct.TryGetProperty("profile", out var p))
+                        {
+                            if (Str(ct, "wa_id") is { Length: > 0 } wa) nomes[wa] = Str(p, "name");
+                            if (Str(ct, "user_id") is { Length: > 0 } uid) nomes[uid] = Str(p, "name");
+                        }
                 if (value.TryGetProperty("messages", out var msgs) && msgs.ValueKind == JsonValueKind.Array)
-                    foreach (var m in msgs.EnumerateArray()) mensagens.Add(Mensagem(m, o, nomes));
+                    foreach (var m in msgs.EnumerateArray())
+                        // Edição e apagar (coexistência, nov/2026) não são mensagem nova: ParseCoexistencia os lê.
+                        if (Str(m, "type") is not ("edit" or "revoke")) mensagens.Add(Mensagem(m, o, nomes));
                 if (value.TryGetProperty("statuses", out var sts) && sts.ValueKind == JsonValueKind.Array)
                     foreach (var s in sts.EnumerateArray())
                     {
@@ -136,10 +142,80 @@ public static class MetaWebhooks
         return (mensagens, relatorios);
     }
 
-    static Incoming Mensagem(JsonElement m, MetaCloudOptions o, Dictionary<string, string> nomes)
+    /// <summary>
+    /// COEXISTÊNCIA (nov/2026: o número oficial no app do celular E na Cloud API). Duas leituras que o
+    /// <see cref="Parse"/> não faz:
+    /// <list type="bullet">
+    /// <item><b>Ecos</b> (<c>smb_message_echoes</c>, <c>value.message_echoes[]</c>): o que a recepção mandou
+    /// PELO APP DO CELULAR. <c>from</c> é a clínica e <c>to</c> é o paciente (ou <c>to_user_id</c>, BSUID).
+    /// Viram mensagem de SAÍDA "pelo celular" — nunca entrada.</item>
+    /// <item><b>Edição e apagar</b> (tipos <c>edit</c>/<c>revoke</c>, no eco ou em <c>messages</c>): o id
+    /// original em <c>edit.original_message_id</c>/<c>revoke.original_message_id</c> (ou <c>context.id</c>) e
+    /// o texto novo em <c>edit.message.text.body</c> (ou <c>edit.text.body</c>). Leitura defensiva: o formato
+    /// campo a campo não estava no material da pesquisa de 23/11 — o que não casar é ignorado, nunca vira
+    /// mensagem de paciente.</item>
+    /// </list>
+    /// Só o número configurado (o mesmo filtro de <c>phone_number_id</c> do <see cref="Parse"/>).
+    /// </summary>
+    public static (List<Incoming> Ecos, List<AlteracaoNoWhatsApp> Alteracoes) ParseCoexistencia(JsonElement root, MetaCloudOptions o)
     {
-        var id = Str(m, "id"); var contato = Str(m, "from"); var tipo = Str(m, "type");
-        if (id.Length is 0 or > 300 || contato.Length is 0 or > 30 || !contato.All(char.IsAsciiDigit)
+        var ecos = new List<Incoming>(); var alteracoes = new List<AlteracaoNoWhatsApp>();
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("entry", out var entries) || entries.ValueKind != JsonValueKind.Array) return (ecos, alteracoes);
+        foreach (var entry in entries.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("changes", out var changes) || changes.ValueKind != JsonValueKind.Array) continue;
+            foreach (var change in changes.EnumerateArray())
+            {
+                var campo = Str(change, "field");
+                if (campo is not ("messages" or "smb_message_echoes") || !change.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Object) continue;
+                var metadata = value.TryGetProperty("metadata", out var md) ? md : default;
+                if (metadata.ValueKind != JsonValueKind.Object || Str(metadata, "phone_number_id") != o.PhoneNumberId) continue;
+                var eco = campo == "smb_message_echoes";
+                if (!value.TryGetProperty(eco ? "message_echoes" : "messages", out var lista) || lista.ValueKind != JsonValueKind.Array) continue;
+                foreach (var m in lista.EnumerateArray())
+                {
+                    var tipo = Str(m, "type");
+                    if (tipo is "edit" or "revoke")
+                    {
+                        if (Alteracao(m, o, eco) is { } a) alteracoes.Add(a);
+                    }
+                    else if (eco) ecos.Add(Mensagem(m, o, [], Str(m, "to")));
+                }
+            }
+        }
+        if (ecos.Count + alteracoes.Count > 200) throw new CrmException(400, "Lote grande demais.");
+        return (ecos, alteracoes);
+    }
+
+    static AlteracaoNoWhatsApp? Alteracao(JsonElement m, MetaCloudOptions o, bool eco)
+    {
+        var tipo = Str(m, "type");
+        var corpo = m.TryGetProperty(tipo, out var c) && c.ValueKind == JsonValueKind.Object ? c : default;
+        var original = corpo.ValueKind == JsonValueKind.Object ? Str(corpo, "original_message_id") : "";
+        if (original.Length == 0 && m.TryGetProperty("context", out var ctx) && ctx.ValueKind == JsonValueKind.Object) original = Str(ctx, "id");
+        var contato = Str(m, eco ? "to" : "from");
+        if (contato.Length == 0 && Str(m, eco ? "to_user_id" : "from_user_id") is { } u && Bsuid.Valido(u)) contato = u;
+        if (original.Length is 0 or > 300 || contato.Length is 0 or > 80 || !(contato.All(char.IsAsciiDigit) || Bsuid.Valido(contato))) return null;
+        var em = long.TryParse(Str(m, "timestamp"), NumberStyles.None, CultureInfo.InvariantCulture, out var epoch) ? DateTimeOffset.FromUnixTimeSeconds(epoch) : DateTimeOffset.UtcNow;
+        string? texto = null;
+        if (tipo == "edit" && corpo.ValueKind == JsonValueKind.Object)
+        {
+            var nova = corpo.TryGetProperty("message", out var msg) && msg.ValueKind == JsonValueKind.Object ? msg : corpo;
+            texto = nova.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.Object ? Str(t, "body") : null;
+            if (texto is { Length: > 16000 }) return null;
+        }
+        return new(o.Sender, contato, original, texto, tipo == "revoke", em, eco);
+    }
+
+    static Incoming Mensagem(JsonElement m, MetaCloudOptions o, Dictionary<string, string> nomes, string? contatoDoEco = null)
+    {
+        var id = Str(m, "id"); var tipo = Str(m, "type");
+        // BSUID (nov/2026): a Meta pode mandar a mensagem SEM o telefone, só com o id do usuário
+        // (from_user_id; no eco, to_user_id). Aí o BSUID é a chave da conversa até o telefone aparecer.
+        var bsuid = Str(m, contatoDoEco is null ? "from_user_id" : "to_user_id");
+        var contato = contatoDoEco ?? Str(m, "from");
+        if (contato.Length == 0 && Bsuid.Valido(bsuid)) contato = bsuid;
+        if (id.Length is 0 or > 300 || contato.Length is 0 or > 80 || !(contato.All(char.IsAsciiDigit) && contato.Length <= 30 || Bsuid.Valido(contato))
             || !long.TryParse(Str(m, "timestamp"), NumberStyles.None, CultureInfo.InvariantCulture, out var epoch))
             throw new CrmException(400, "Mensagem recebida com campos inválidos.");
         var em = DateTimeOffset.FromUnixTimeSeconds(epoch);
@@ -183,7 +259,7 @@ public static class MetaWebhooks
         if (exibicao.Length > 100) exibicao = "";
         var nome = nomes.GetValueOrDefault(contato, "");
         return new(id, o.Sender, contato, nome.Length is > 0 and <= 200 ? nome : contato, texto, tipoCrm, em, midia, arquivo, exibicao.Length > 0 ? exibicao : null,
-            Sticker: tipo == "sticker" && midia is not null);
+            Sticker: tipo == "sticker" && midia is not null) { UserId = Bsuid.Valido(bsuid) ? bsuid : null };
     }
 
     /// <summary>
@@ -192,7 +268,9 @@ public static class MetaWebhooks
     /// </summary>
     public static Dictionary<string, object?> Corpo(Conversation c, Message m)
     {
-        var corpo = new Dictionary<string, object?> { ["messaging_product"] = "whatsapp", ["recipient_type"] = "individual", ["to"] = c.Contact, ["biz_opaque_callback_data"] = m.Id };
+        var corpo = new Dictionary<string, object?> { ["messaging_product"] = "whatsapp", ["recipient_type"] = "individual", ["biz_opaque_callback_data"] = m.Id };
+        // Conversa sem telefone (BSUID): a Meta recebe o destino em "recipient", não em "to".
+        if (Bsuid.Valido(c.Contact)) corpo["recipient"] = c.Contact; else corpo["to"] = c.Contact;
         if (m.ReplyToId is not null) corpo["context"] = new { message_id = m.ReplyToId };
         if (m.Template is { } tpl)
         {
@@ -295,4 +373,16 @@ public sealed class MetaCloudSender(Settings settings, HttpClient client) : IMes
         }
         catch (JsonException) { return ""; }
     }
+}
+
+/// <summary>
+/// O BSUID (business-scoped user ID, Meta, abr/2026): o id do usuário no escopo do portfólio, que pode
+/// chegar SEM o telefone (quem adotou nome de usuário e não falou com a clínica nos últimos 30 dias).
+/// Formato "US.1349…" (duas letras maiúsculas do país, ponto, alfanumérico).
+/// </summary>
+public static class Bsuid
+{
+    public static bool Valido(string? valor)
+        => valor is { Length: >= 4 and <= 80 } v && char.IsAsciiLetterUpper(v[0]) && char.IsAsciiLetterUpper(v[1]) && v[2] == '.'
+           && v[3..].All(char.IsAsciiLetterOrDigit);
 }

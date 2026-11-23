@@ -59,6 +59,15 @@ public sealed class StaffWhatsApp(Settings settings, IClinicConnector clinic, IM
     /// responde à Meta na hora) e não chegam ao Store. A Meta repete webhook: a chave fica na mesma
     /// tabela de deduplicação do Store, com outro remetente, e a repetição não pergunta duas vezes.
     /// </summary>
+    /// <summary>
+    /// COEXISTÊNCIA (nov/2026, tudo no número oficial): o eco do que foi mandado pelo app do celular A UM NÚMERO
+    /// DA EQUIPE (o médico perguntou e a recepção respondeu pelo celular, ou a resposta do sistema aparece no app)
+    /// não é conversa de paciente nem pergunta da equipe: sai daqui. Filtra pelo DESTINATÁRIO (<see cref="Incoming.Contact"/>
+    /// do eco) — a lista de números da equipe é a mesma do <see cref="Separar"/>.
+    /// </summary>
+    public IReadOnlyList<Incoming> SemEcosDaEquipe(IReadOnlyList<Incoming> ecos)
+        => !Enabled || numeros.Count == 0 ? ecos : ecos.Where(e => !(StaffPhone.Key(e.Contact) is { } k && numeros.Contains(k))).ToList();
+
     public IReadOnlyList<Incoming> Separar(IReadOnlyList<Incoming> mensagens)
     {
         if (!Enabled || numeros.Count == 0) return mensagens;

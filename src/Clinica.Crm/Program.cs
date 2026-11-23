@@ -54,6 +54,8 @@ builder.Services.AddSingleton<ISemDorIA>(sp => sp.GetRequiredService<SemDorIA>()
 builder.Services.AddSingleton<ISemDorSecretaria>(sp => sp.GetRequiredService<Settings>().Demo
     ? new SemDorSecretariaDemo() : sp.GetRequiredService<SemDorIA>());
 builder.Services.AddHostedService<SemDorTriagemWorker>();
+// Coexistência (nov/2026): a importação do histórico do celular só existe com CRM_IMPORTAR_HISTORICO_CELULAR=true.
+if (HistoryImport.Ligado(builder.Configuration)) builder.Services.AddHostedService<HistoryImportWorker>();
 // A auditoria do atendimento (CRM_QUALITY_SEMDOR_ENABLED, AuditoriaDoAtendimento.cs): a amostra da semana e as notas
 // SUGERIDAS pelo @SemDor; a gerente confirma no app do Gerente.
 builder.Services.AddSingleton<ISemDorAuditoria>(sp => sp.GetRequiredService<Settings>().Demo
@@ -123,6 +125,14 @@ RecoveryGuard.ValidateStartup(settings, app.Configuration);
 using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 DeploymentCheck.RequireExisting(settings, app.Configuration);
 app.Services.GetRequiredService<Store>();
+// TROCA PARA O NÚMERO OFICIAL (nov/2026): com META_WA_REMETENTE_ANTERIOR (o número aposentado, só dígitos), as
+// conversas dele passam para o META_WA_SENDER atual, juntando as que já existirem lá. Idempotente: depois da
+// primeira partida não há mais nada no número anterior. Sem a variável, nada acontece.
+if (settings.Meta.Enabled && app.Configuration["META_WA_REMETENTE_ANTERIOR"] is { Length: > 0 } remetenteAnterior)
+{
+    var migradas = app.Services.GetRequiredService<Store>().MigrarRemetente(remetenteAnterior.Trim(), settings.Meta.Sender);
+    app.Logger.LogInformation("Troca de número: {Migradas} conversa(s) passaram para o número oficial", migradas);
+}
 app.Services.GetRequiredService<ReceptionSessions>().ResetPresence();
 if (settings.Production) app.UseForwardedHeaders(ProductionSetup.ProxyOptions(app.Configuration));
 app.Use(async (ctx, next) =>
@@ -239,6 +249,7 @@ api.AddEndpointFilter(async (context, next) =>
         ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, conversationId);
     return await next(context);
 });
+CadastroIncorporado.Mapear(app, api); // Cadastro incorporado em coexistência (EmbeddedSignup.cs); desligado sem META_ES_APP_ID/META_ES_CONFIG_ID.
 api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
     sessions.End(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     await ctx.SignOutAsync(); return Results.Ok();
@@ -256,7 +267,9 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
-    incomingCount = c.Messages.Count(m => m.Direction == "in"), unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in") - reads.GetValueOrDefault(c.Id)),
+    // As mensagens importadas do celular (coexistência) não contam como não lidas: são passado.
+    incomingCount = c.Messages.Count(m => m.Direction == "in" && m.Status != HistoryImport.StatusImportada),
+    unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in" && m.Status != HistoryImport.StatusImportada) - reads.GetValueOrDefault(c.Id)),
     messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.Sticker ? "Figurinha" : last.FileName ?? last.Type) : "Nova conversa",
     // A etiqueta do @SemDor só vale enquanto o paciente espera a clínica (a última fala é dele).
     semdor = !c.Closed && c.Messages.LastOrDefault()?.Direction == "in" && triagens.GetValueOrDefault(c.Id) is { } t
@@ -577,7 +590,9 @@ app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
     if (!settings.Meta.Enabled) return Results.NotFound();
     using var buffer = new MemoryStream();
     await ctx.Request.Body.CopyToAsync(buffer, ctx.RequestAborted);
-    if (buffer.Length > 1_000_000) return Results.StatusCode(413);
+    // Só o histórico do celular (coexistência) pode passar de 1 MB, até o teto dele; o resto continua em 1 MB.
+    var historicoLigado = HistoryImport.Ligado(app.Configuration);
+    if (buffer.Length > (historicoLigado ? HistoryImport.TetoDoCorpo : 1_000_000)) return Results.StatusCode(413);
     var corpo = buffer.ToArray();
     if (!MetaWebhooks.AssinaturaValida(corpo, ctx.Request.Headers["X-Hub-Signature-256"], settings.Meta.AppSecret)) return Results.Unauthorized();
     // Recusa aqui não aparece em lugar nenhum além do log: a Meta tenta de novo e desiste
@@ -586,11 +601,28 @@ app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
     try
     {
         using var json = JsonDocument.Parse(corpo);
+        // Histórico e contatos do celular (coexistência): vão para a fila da importação (HistoryImportWorker), que
+        // não dispara fluxo nenhum. O webhook responde à Meta na hora.
+        if (historicoLigado && HistoryImport.TemHistorico(json.RootElement))
+        {
+            var guardado = store.GuardarLoteDoHistorico(System.Text.Encoding.UTF8.GetString(corpo));
+            log.LogInformation("Meta: bloco do histórico do celular {Situacao}", guardado ? "na fila" : "recusado (teto ou fila cheia)");
+            return Results.Ok(new { received = 0 });
+        }
+        if (buffer.Length > 1_000_000) return Results.StatusCode(413);
         var (mensagens, relatorios) = MetaWebhooks.Parse(json.RootElement, settings.Meta);
         // Quem é da equipe pergunta ao sistema (StaffWhatsApp): não abre conversa de paciente.
-        var pacientes = ctx.RequestServices.GetRequiredService<StaffWhatsApp>().Separar(mensagens);
+        var equipe = ctx.RequestServices.GetRequiredService<StaffWhatsApp>();
+        var pacientes = equipe.Separar(mensagens);
         var recebidas = pacientes.Count > 0 ? store.Receive(pacientes) : 0;
         if (relatorios.Count > 0) store.Receipts(relatorios);
+        // Coexistência (nov/2026): o que a recepção mandou pelo app do celular (eco) e a edição/apagar. O eco a
+        // um número da equipe não vira conversa de paciente. Sem coexistência a Meta não manda nada disso.
+        var (ecos, alteracoes) = MetaWebhooks.ParseCoexistencia(json.RootElement, settings.Meta);
+        var ecosDePacientes = equipe.SemEcosDaEquipe(ecos);
+        if (ecosDePacientes.Count > 0) store.ReceberEcos(ecosDePacientes);
+        if (alteracoes.Count > 0) store.AplicarAlteracoes(alteracoes);
+        if (ecos.Count + alteracoes.Count > 0) log.LogInformation("Meta: {Ecos} eco(s) do celular, {Alteracoes} edição(ões)/apagar", ecos.Count, alteracoes.Count);
         if (mensagens.Count > 0) log.LogInformation("Meta: {Recebidas} nova(s) de {Total} mensagem(ns) — tipos {Tipos}", recebidas, mensagens.Count, string.Join(",", mensagens.Select(m => m.MediaUrl is null ? m.Type : m.Type + "+midia")));
         return Results.Ok(new { received = recebidas });
     }

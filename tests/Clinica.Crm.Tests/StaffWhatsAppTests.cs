@@ -28,6 +28,20 @@ public sealed class StaffWhatsAppTests : IDisposable {
     StaffWhatsApp Staff() { var s = new StaffWhatsApp(settings, clinic, sender, store, config, NullLogger<StaffWhatsApp>.Instance); s.DefinirNumeros(["5522999422253"]); return s; }
     static Incoming Msg(string id, string contato, string texto) => new(id, Clinica, contato, "Fulano", texto, "TEXT", DateTimeOffset.UtcNow);
 
+    // Coexistência (nov/2026, tudo no número oficial): o eco do que foi mandado pelo app do celular a um
+    // número da EQUIPE não vira conversa de paciente nem pergunta da equipe.
+    [Fact]
+    public void Eco_para_numero_da_equipe_nao_vira_conversa_de_paciente()
+    {
+        var staff = Staff();
+        var ecos = new[] { Msg("e1", "5522999422253", "Sua agenda de hoje: 3 pacientes (fictícios)"), Msg("e2", "5522988887777", "Até amanhã!") };
+        var paraPacientes = staff.SemEcosDaEquipe(ecos);
+        Assert.Equal(new[] { "e2" }, paraPacientes.Select(e => e.Id));
+        store.ReceberEcos(paraPacientes);
+        Assert.DoesNotContain(store.List(), c => c.Contact == "5522999422253");
+        Assert.Single(store.List(), c => c.Contact == "5522988887777");
+    }
+
     [Theory]
     [InlineData("5522999422253", "5522999422253")]
     [InlineData("552299422253", "5522999422253")]
