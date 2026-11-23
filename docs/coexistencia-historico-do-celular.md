@@ -36,7 +36,7 @@ https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/smb_a
 | Mensagem sem telefone (só BSUID) fica de fora e é contada (`SemTelefone`) | `HistoryImport.Ler` |
 | Resumo só com contagens (nunca texto, nome ou telefone) | `Store.ResumoDaImportacao` |
 
-## Integração no `Program.cs` (frente A, Raio-X) — itens 1 e 2 já ligados (commit ad7250e)
+## Integração no `Program.cs` (frente A, Raio-X) — tudo ligado (commits ad7250e, 3ce2831 e 5168b36)
 
 1. Registro: `if (HistoryImport.Ligado(builder.Configuration)) builder.Services.AddHostedService<HistoryImportWorker>();`
 2. Webhook POST: quando `HistoryImport.Ligado(...)` e `HistoryImport.TemHistorico(raiz)`, chamar
@@ -44,7 +44,7 @@ https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/smb_a
    (`Program.cs:579`) precisa aceitar até `HistoryImport.TetoDoCorpo` quando a importação está ligada.
 3. Não lidas: a contagem `unread`/`incomingCount` (`Program.cs:259` e `ApiParaOsApps`) deve **ignorar**
    `m.Status == HistoryImport.StatusImportada` — senão a conversa importada aparece com "não lidas".
-4. Selo na tela "importada do celular" para `Status == "importada"` (CRM e contrato da Recepção): não feito aqui.
+4. Selo na tela "importada do celular" para `Status == "importada"`.
 
 ## UX · DX · CX
 
@@ -58,8 +58,6 @@ https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/smb_a
 
 ## O que NÃO foi feito (e por quê)
 
-- **Ligação no `Program.cs`**: registro e rota já ligados pela frente A; falta o item 3 (não lidas).
-- **Selo visual** "importada do celular" e a exclusão das não lidas: dependem do `Program.cs`/telas.
 - **BSUID sem telefone**: as mensagens do histórico sem telefone são contadas e ficam de fora. A frente A
   já abre conversa pelo BSUID no tempo real; levar isso à importação fica para depois.
 - **Estatísticas por dia** (resumo diário, métricas) contam as mensagens antigas no dia original delas.
