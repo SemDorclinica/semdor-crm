@@ -54,6 +54,8 @@ builder.Services.AddSingleton<ISemDorIA>(sp => sp.GetRequiredService<SemDorIA>()
 builder.Services.AddSingleton<ISemDorSecretaria>(sp => sp.GetRequiredService<Settings>().Demo
     ? new SemDorSecretariaDemo() : sp.GetRequiredService<SemDorIA>());
 builder.Services.AddHostedService<SemDorTriagemWorker>();
+// Coexistência (nov/2026): a importação do histórico do celular só existe com CRM_IMPORTAR_HISTORICO_CELULAR=true.
+if (HistoryImport.Ligado(builder.Configuration)) builder.Services.AddHostedService<HistoryImportWorker>();
 // A auditoria do atendimento (CRM_QUALITY_SEMDOR_ENABLED, AuditoriaDoAtendimento.cs): a amostra da semana e as notas
 // SUGERIDAS pelo @SemDor; a gerente confirma no app do Gerente.
 builder.Services.AddSingleton<ISemDorAuditoria>(sp => sp.GetRequiredService<Settings>().Demo
@@ -586,7 +588,9 @@ app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
     if (!settings.Meta.Enabled) return Results.NotFound();
     using var buffer = new MemoryStream();
     await ctx.Request.Body.CopyToAsync(buffer, ctx.RequestAborted);
-    if (buffer.Length > 1_000_000) return Results.StatusCode(413);
+    // Só o histórico do celular (coexistência) pode passar de 1 MB, até o teto dele; o resto continua em 1 MB.
+    var historicoLigado = HistoryImport.Ligado(app.Configuration);
+    if (buffer.Length > (historicoLigado ? HistoryImport.TetoDoCorpo : 1_000_000)) return Results.StatusCode(413);
     var corpo = buffer.ToArray();
     if (!MetaWebhooks.AssinaturaValida(corpo, ctx.Request.Headers["X-Hub-Signature-256"], settings.Meta.AppSecret)) return Results.Unauthorized();
     // Recusa aqui não aparece em lugar nenhum além do log: a Meta tenta de novo e desiste
@@ -595,6 +599,15 @@ app.MapPost("/webhooks/meta", async (HttpContext ctx, Store store) =>
     try
     {
         using var json = JsonDocument.Parse(corpo);
+        // Histórico e contatos do celular (coexistência): vão para a fila da importação (HistoryImportWorker), que
+        // não dispara fluxo nenhum. O webhook responde à Meta na hora.
+        if (historicoLigado && HistoryImport.TemHistorico(json.RootElement))
+        {
+            var guardado = store.GuardarLoteDoHistorico(System.Text.Encoding.UTF8.GetString(corpo));
+            log.LogInformation("Meta: bloco do histórico do celular {Situacao}", guardado ? "na fila" : "recusado (teto ou fila cheia)");
+            return Results.Ok(new { received = 0 });
+        }
+        if (buffer.Length > 1_000_000) return Results.StatusCode(413);
         var (mensagens, relatorios) = MetaWebhooks.Parse(json.RootElement, settings.Meta);
         // Quem é da equipe pergunta ao sistema (StaffWhatsApp): não abre conversa de paciente.
         var equipe = ctx.RequestServices.GetRequiredService<StaffWhatsApp>();
