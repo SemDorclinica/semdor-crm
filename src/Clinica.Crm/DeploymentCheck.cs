@@ -45,10 +45,17 @@ public static class DeploymentCheck {
             ["read_markers"] = ["actor","conversation_id","count"], ["quality_reviews"] = ["conversation_id","subject_id","version","data"],
             // A amostra da auditoria do atendimento (AuditoriaDoAtendimento.cs, 26/10/2026). Nasce na primeira rodada, depois da
             // partida: faltou nesta lista, e com ela no banco nem a versão anterior subia (CRM parado das 15:05 às 15:08).
-            ["quality_picks"] = ["conversation_id","subject_id","data"]
+            ["quality_picks"] = ["conversation_id","subject_id","data"],
+            // A importação do histórico do celular (Store.HistoryImport.cs, coexistência, 23/11/2026). Também faltou aqui:
+            // com elas no banco nenhuma versão subia (CRM parado às 10:56). O AUTOINCREMENT do history_inbox cria a
+            // sqlite_sequence, tabela interna do SQLite que não se apaga.
+            ["history_inbox"] = ["id","received_at","body"],
+            ["history_messages"] = ["sender","message_id","conversation_id"],
+            ["history_media_pending"] = ["sender","message_id","data"],
+            ["sqlite_sequence"] = ["name","seq"]
         };
         // As tabelas que nascem com o uso (podem faltar num banco que ainda não as criou).
-        string[] opcionais = ["quality_reviews", "quality_picks"];
+        string[] opcionais = ["quality_reviews", "quality_picks", "history_inbox", "history_messages", "history_media_pending", "sqlite_sequence"];
         cmd.CommandText = "SELECT type,name FROM sqlite_master WHERE type IN ('table','view','trigger')";
         var found = new List<string>();
         using (var reader = cmd.ExecuteReader()) while (reader.Read()) {
