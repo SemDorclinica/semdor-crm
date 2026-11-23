@@ -239,6 +239,7 @@ api.AddEndpointFilter(async (context, next) =>
         ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, conversationId);
     return await next(context);
 });
+CadastroIncorporado.Mapear(app, api); // Cadastro incorporado em coexistência (EmbeddedSignup.cs); desligado sem META_ES_APP_ID/META_ES_CONFIG_ID.
 api.MapPost("/logout", async (HttpContext ctx, ReceptionSessions sessions) => {
     sessions.End(ctx.User.FindFirstValue(ReceptionSessions.ClaimType), ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     await ctx.SignOutAsync(); return Results.Ok();

@@ -1,0 +1,15 @@
+/* A página do Cadastro incorporado (coexistência). Tokens de design.css; responsiva até 360 px. */
+.coex { background: var(--ground); color: var(--ink); margin: 0; }
+.coex-caixa { max-width: 760px; margin: 0 auto; padding: 32px 16px; display: flex; flex-direction: column; gap: 16px; }
+.coex-caixa section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+.coex-suave { color: var(--ink-2); margin: 0; }
+.coex-aviso { border-radius: var(--r-sm); padding: 12px 16px; background: var(--brand-50); }
+.coex-aviso[data-tom="erro"] { background: var(--stop-50); color: var(--stop); }
+.coex-aviso[data-tom="ok"] { background: var(--ok-50); color: var(--ok); }
+.coex-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.coex-caixa button { min-height: 40px; padding: 0 16px; }
+.coex-caixa table { width: 100%; border-collapse: collapse; display: block; overflow-x: auto; }
+.coex-caixa th, .coex-caixa td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line-soft); }
+.coex-caixa dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.coex-caixa dt { color: var(--ink-3); }
+@media (max-width: 760px) { .coex-caixa section { padding: 16px; } .coex-acoes button { flex: 1; } }

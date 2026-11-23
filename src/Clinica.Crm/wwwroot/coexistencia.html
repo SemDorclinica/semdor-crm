@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Número oficial do WhatsApp · SemDor CRM</title>
+<link rel="stylesheet" href="design.css">
+<link rel="stylesheet" href="coexistencia.css">
+</head>
+<body class="coex">
+<main class="coex-caixa">
+  <h1>Ligar o número oficial ao CRM</h1>
+  <p class="coex-suave">O número oficial continua no WhatsApp Business do celular e passa a funcionar também no CRM (coexistência). Só supervisor ou administrador.</p>
+
+  <div id="aviso" class="coex-aviso" role="status" hidden></div>
+
+  <section id="antes" hidden>
+    <h2>Antes de começar</h2>
+    <ol>
+      <li>Celular da clínica com o WhatsApp Business atualizado (2.24.17 ou mais novo), na mão e com internet.</li>
+      <li>No painel do app da Meta, webhook com os campos: <span id="campos"></span>.</li>
+      <li>CRM com a importação de histórico ligada (a Meta só manda o histórico uma vez, nas 24 horas seguintes).</li>
+    </ol>
+    <button id="comecar" class="primary" type="button" disabled>Conectar o WhatsApp Business do celular</button>
+    <p class="coex-suave">Abre a janela da Meta: escolha <strong>conectar o app WhatsApp Business existente</strong>, digite o número e confirme no celular.</p>
+  </section>
+
+  <section id="feito" hidden>
+    <h2>Número oficial conectado</h2>
+    <dl id="dados"></dl>
+    <h3>Contatos e histórico do celular</h3>
+    <p id="prazo" class="coex-suave"></p>
+    <button id="sincronizar" type="button">Pedir contatos e histórico à Meta</button>
+    <h3>Modelos de mensagem</h3>
+    <p class="coex-suave">Os modelos aprovados estão na conta atual do CRM e não passam sozinhos para a conta do número oficial.</p>
+    <div class="coex-acoes">
+      <button id="simular" type="button">Ver o que migra</button>
+      <button id="migrar" type="button" disabled>Migrar os modelos</button>
+    </div>
+    <table id="modelos" hidden><caption>Modelos</caption><thead><tr><th>Modelo</th><th>Idioma</th><th>Situação</th><th>Motivo</th></tr></thead><tbody></tbody></table>
+  </section>
+</main>
+<script src="coexistencia.js"></script>
+</body>
+</html>
