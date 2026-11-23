@@ -45,6 +45,17 @@ public sealed class DeploymentCheckTests : IDisposable {
         Sql("CREATE TABLE IF NOT EXISTS quality_picks(conversation_id TEXT NOT NULL,subject_id TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(conversation_id,subject_id))");
         DeploymentCheck.Validate(Settings, true);
     }
+    // As tabelas da importação do histórico do celular e a sqlite_sequence que o AUTOINCREMENT cria (23/11/2026: sem elas
+    // na lista, nenhuma versão do CRM subia depois da primeira partida com a importação ligada).
+    [Fact] public void TabelasDoHistoricoDoCelularPassamNaConferencia() {
+        Initialize();
+        Sql("CREATE TABLE IF NOT EXISTS history_inbox(id INTEGER PRIMARY KEY AUTOINCREMENT, received_at TEXT NOT NULL, body TEXT NOT NULL)");
+        Sql("CREATE TABLE IF NOT EXISTS history_messages(sender TEXT NOT NULL, message_id TEXT NOT NULL, conversation_id TEXT NOT NULL, PRIMARY KEY(sender,message_id))");
+        Sql("CREATE TABLE IF NOT EXISTS history_media_pending(sender TEXT NOT NULL, message_id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY(sender,message_id))");
+        Sql("INSERT INTO history_inbox(received_at,body) VALUES('2026-11-23T10:00:00Z','{}')");
+        Sql("DELETE FROM history_inbox");
+        DeploymentCheck.Validate(Settings, true);
+    }
     [Fact] public void ATabelaDaAmostraEAMesmaQueAAuditoriaCria() {
         Initialize();
         var auditoria = new QualityAudit(Settings, new WorkspaceStore(Settings));

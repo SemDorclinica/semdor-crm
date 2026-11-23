@@ -26,7 +26,7 @@ TABLES = {
     'read_markers': ['actor', 'conversation_id', 'count'],
 }
 # As tabelas da auditoria nascem com o uso (a amostra, quality_picks, desde 26/10/2026).
-OPTIONAL_TABLES = {'quality_reviews': ['conversation_id', 'subject_id', 'version', 'data'], 'quality_picks': ['conversation_id', 'subject_id', 'data']}
+OPTIONAL_TABLES = {'quality_reviews': ['conversation_id', 'subject_id', 'version', 'data'], 'quality_picks': ['conversation_id', 'subject_id', 'data'], 'history_inbox': ['id', 'received_at', 'body'], 'history_messages': ['sender', 'message_id', 'conversation_id'], 'history_media_pending': ['sender', 'message_id', 'data'], 'sqlite_sequence': ['name', 'seq']}
 
 
 class BackupError(Exception):
