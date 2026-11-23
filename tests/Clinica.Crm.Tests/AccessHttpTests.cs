@@ -25,8 +25,8 @@ public sealed class AccessHttpTests : IDisposable
         var agents=new[]{new Agent("admin","Gestão"),new Agent("attendant","Recepção"),new Agent("finance","Financeiro")};
         File.WriteAllText(Path.Combine(dir,"agents.json"),JsonSerializer.Serialize(agents.Select(a=>a with{PasswordHash=new PasswordHasher<Agent>().HashPassword(a,"test-password")})));
         factory=new WebApplicationFactory<Program>().WithWebHostBuilder(b=>{b.UseEnvironment("Development");b.ConfigureAppConfiguration((_,c)=>c.AddInMemoryCollection(new Dictionary<string,string?>{
-            ["CRM_DEMO"]="false",["CRM_DATA_DIR"]=dir,["CRM_AGENTS_FILE"]=Path.Combine(dir,"agents.json"),["INFOBIP_BASE_URL"]="https://example.api.infobip.com",
-            ["INFOBIP_API_KEY"]="fake-key-for-tests",["INFOBIP_WHATSAPP_SENDER"]="5511000000001",["INFOBIP_TEST_RECIPIENT"]="5511999990001",["CRM_WEBHOOK_PASSWORD"]="fake-webhook-password-32-characters"
+            ["CRM_DEMO"]="false",["CRM_DATA_DIR"]=dir,["CRM_AGENTS_FILE"]=Path.Combine(dir,"agents.json"),["META_WA_SENDER"]="5511000000001",["META_WA_TOKEN"]="token-sintetico-da-meta-0000",["META_WA_PHONE_NUMBER_ID"]="1098765432101",["META_WA_VERIFY_TOKEN"]="verificacao-sintetica-24-caracteres",["META_WA_APP_SECRET"]="segredo-sintetico-do-app",
+            ["META_WA_TEST_RECIPIENT"]="5511999990001",["CRM_WEBHOOK_PASSWORD"]="fake-webhook-password-32-characters"
         }));});
         using var client=factory.CreateClient();store=factory.Services.GetRequiredService<Store>();workspace=factory.Services.GetRequiredService<WorkspaceStore>();
         var p=workspace.Team().Single(t=>t.Id=="attendant");p.Queues=["Recepção"];workspace.SaveTeam(p,"admin");

@@ -20,7 +20,7 @@ public sealed class OperationalHealthHttpTests : IDisposable {
     readonly WebApplicationFactory<Program> factory;
     readonly OperationPulse pulse;
     public OperationalHealthHttpTests() {
-        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
+        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["META_WA_TEST_RECIPIENT"] = "5511999990001";
         fixture.Values["AllowedHosts"] = "localhost"; fixture.Values["CRM_WEBHOOK_PORT"] = "5188";
         var agents = new[] { new Agent("ana", "Gestão fictícia"), new Agent("bia", "Recepção fictícia") };
         File.WriteAllText(fixture.Values["CRM_AGENTS_FILE"]!, JsonSerializer.Serialize(agents.Select(a => a with { PasswordHash = new PasswordHasher<Agent>().HashPassword(a, "test-password") })));

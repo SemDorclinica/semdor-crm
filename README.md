@@ -4,7 +4,7 @@
 
 Envios dos botões do Clínico, PDFs e acompanhamento: [documentação da integração](docs/envios-clinico-crm.md).
 
-Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp via API oficial da Infobip e integração privada com a agenda da clínica.
+Central de relacionamento da Clínica SemDor, com atendimento pelo WhatsApp pela API oficial da Meta (Cloud API), SMS pelo provedor configurado (Brevo em produção) e integração privada com a agenda da clínica.
 
 O [plano de evolução profissional](docs/crm-profissional-lacunas-e-evolucao.md) registra as lacunas de integração com o Clinica, prioridades, critérios de conclusão e cenários de custo da IA. É planejamento, não declaração de funcionalidades implantadas.
 
@@ -20,7 +20,7 @@ O [plano de evolução profissional](docs/crm-profissional-lacunas-e-evolucao.md
 - Auditoria humana de qualidade, com critérios, evidências das conversas e histórico das avaliações.
 - Menu de atendimento por opções numeradas e encaminhamento por fila, atendente e especialidade.
 - Consulta da agenda, lembrete de consulta e processamento de respostas explícitas de confirmação/cancelamento.
-- Anexos e modelos aprovados da Infobip; controle de duplicidade e de envios com resultado incerto.
+- Anexos e modelos aprovados na Meta; controle de duplicidade e de envios com resultado incerto.
 - **Canal de SMS** na mesma caixa de entrada (Zenvia, Twilio ou API própria; desde out/2026 o CRM é o único que manda SMS): respostas, recall por SMS ou WhatsApp com SMS de reserva, PARAR único para os dois canais. [SMS, confirmações e retornos](docs/crm-sms-retornos-e-captacao.md).
 - **Confirmação sem resposta vira ligação**: lembrete enviado e não respondido a 12 h do horário abre um pedido de retorno para a equipe.
 - **Relacionamento**: as filas que a recepção confere todo dia, lidas do Clinica — sem vir há 15, 20 ou 30 dias, novo no BSV e consulta a renovar —, com ligar, abrir conversa e pôr na fila de ligação ([docs/crm-relacionamento.md](docs/crm-relacionamento.md)).
@@ -82,13 +82,13 @@ dotnet test SemDor.Crm.sln -c Debug
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-Os testes usam bancos isolados. Não precisam de credenciais da Infobip nem do banco real da clínica.
+Os testes usam bancos isolados. Não precisam de credenciais da Meta nem do banco real da clínica.
 
 ## Organização
 
 | Pasta | Conteúdo |
 | --- | --- |
-| `src/Clinica.Crm` | Aplicação web, armazenamento próprio e conector Infobip |
+| `src/Clinica.Crm` | Aplicação web, armazenamento próprio e conectores da Meta (WhatsApp) e de SMS |
 | `src/Clinica.Crm.Bridge` | Cópia histórica da ponte para regressão; publicação bloqueada |
 | `src/Clinica.Domain`, `Clinica.Application`, `Clinica.Infrastructure` | Dependências históricas da ponte; nova manutenção no repositório Clinica |
 | `tests` | Testes do CRM e da integração |
@@ -99,7 +99,7 @@ As dependências históricas da clínica foram copiadas no commit `d026c403ab72`
 
 ## Configuração real
 
-Veja [recall e operação](docs/crm-recall-e-operacao.md), [menu e agenda](docs/crm-agenda-e-menu.md) e [evolução do piloto Infobip](docs/crm-infobip.md).
+Veja [recall e operação](docs/crm-recall-e-operacao.md), [menu e agenda](docs/crm-agenda-e-menu.md) e [WhatsApp pela Meta](docs/crm-whatsapp-meta.md). A Infobip saiu do CRM em nov/2026 ([por quê](docs/crm-infobip-removida.md)).
 
 Credenciais ficam em arquivos externos ao repositório. Os scripts do piloto usam a configuração local já existente e precisam ser adaptados em outro computador. Não execute os scripts de instalação diretamente em outro servidor: eles verificam um pacote e uma versão específicos da clínica. A ponte não cria nem migra o banco clínico.
 

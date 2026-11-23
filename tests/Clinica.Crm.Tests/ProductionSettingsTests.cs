@@ -29,7 +29,7 @@ public sealed class ProductionFixture : IDisposable {
             ["CRM_DATA_DIR"] = Path.Combine(Root, "data"), ["CRM_KEYS_DIR"] = Path.Combine(Root, "keys"), ["CRM_AGENTS_FILE"] = Path.Combine(Root, "accounts.json"),
             ["CRM_KEY_CERTIFICATE_FILE"] = Path.Combine(Root, "synthetic-key.pfx"), ["CRM_KEY_CERTIFICATE_PASSWORD"] = "synthetic-certificate-password",
             ["CRM_UI_URL"] = "https://crm.example", ["CRM_PUBLIC_URL"] = "https://messages.example", ["AllowedHosts"] = "crm.example;messages.example",
-            ["INFOBIP_BASE_URL"] = "https://example.api.infobip.com", ["INFOBIP_API_KEY"] = "synthetic-api-key", ["INFOBIP_WHATSAPP_SENDER"] = "5511000000001",
+            ["META_WA_TOKEN"] = "token-sintetico-da-meta-0000", ["META_WA_PHONE_NUMBER_ID"] = "1098765432101", ["META_WA_VERIFY_TOKEN"] = "verificacao-sintetica-24-caracteres", ["META_WA_APP_SECRET"] = "segredo-sintetico-do-app", ["META_WA_SENDER"] = "5511000000001",
             ["CRM_WEBHOOK_PASSWORD"] = "synthetic-webhook-password-at-least-24-chars", ["CRM_TRUSTED_PROXIES"] = "127.0.0.1"
         };
     }
@@ -84,7 +84,7 @@ public sealed class ProductionSettingsTests : IDisposable {
         Assert.True(settings.Production); Assert.False(settings.Demo); Assert.False(settings.SendEnabled); Assert.Equal("production", settings.Profile);
         Assert.Empty(settings.TestRecipient); Assert.True(settings.AllowsRecipient("5511999990002"));
         Assert.NotNull(settings.SendRestriction("5511999990002", settings.Inboxes[0].Sender));
-        fixture.Values.Remove("CRM_PROFILE"); fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
+        fixture.Values.Remove("CRM_PROFILE"); fixture.Values["META_WA_TEST_RECIPIENT"] = "5511999990001";
         var pilot = Settings.Read(fixture.Config(), fixture.Environment()); Assert.False(pilot.Production); Assert.Equal("pilot", pilot.Profile);
         Assert.False(pilot.AllowsRecipient("5511999990002"));
     }
@@ -112,7 +112,7 @@ public sealed class ProductionSettingsTests : IDisposable {
     }
     [Theory][InlineData("5511000000001,5511000000002")][InlineData("123")]
     public void ExactlyOneValidSenderIsRequired(string numbers) {
-        fixture.Values["INFOBIP_WHATSAPP_SENDER"] = numbers; Assert.Throws<InvalidOperationException>(() => Settings.Read(fixture.Config(), fixture.Environment()));
+        fixture.Values["META_WA_SENDER"] = numbers; Assert.Throws<InvalidOperationException>(() => Settings.Read(fixture.Config(), fixture.Environment()));
     }
     [Theory][InlineData("0.0.0.0")][InlineData("::")][InlineData("10.0.0.0/8")][InlineData("*")]
     public void TrustedProxiesMustBeExplicitIpAddresses(string proxy) {

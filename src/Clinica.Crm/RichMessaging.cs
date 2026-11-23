@@ -18,22 +18,12 @@ public sealed class RichMessaging(Settings settings, HttpClient client)
         if (SmsChannel.Is(sender)) return [];
         if (!settings.Inboxes.Any(i => i.Sender == sender)) throw new CrmException(400, "Número não configurado.");
         if (settings.Demo) return [new("semdor_confirmacao_24h", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta na Clínica SemDor está agendada para {{2}}. Confirme sua presença ou escolha uma das opções abaixo.", 2, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("recall_semdor", "pt_BR", "APPROVED", "Olá, {{1}}! Aqui é da Clínica SemDor. Quer conversar sobre um novo agendamento? Para suspender os convites, responda PARAR.", 1, true, ""),new("confirmacao_botoes", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário é {{2}}. {{3}}", 3, true, ""){Buttons=["Confirmar","Remarcar","Cancelar"]},new("confirmacao_exemplo", "pt_BR", "APPROVED", "Olá, {{1}}! Sua consulta está agendada para {{2}}. Podemos confirmar?", 2, true, ""), new("confirmacao_consulta", "pt_BR", "APPROVED", "Olá, {{1}}! Seu horário na Clínica SemDor está agendado para {{2}}. {{3}}", 3, true, "")];
-        if (settings.Meta.Enabled) return await TemplatesDaMeta();
-        using var request = new HttpRequestMessage(HttpMethod.Get, settings.BaseUrl.TrimEnd('/') + "/whatsapp/2/senders/" + sender + "/templates");
-        request.Headers.Authorization = new AuthenticationHeaderValue("App", settings.ApiKey);
-        try
-        {
-            using var response = await client.SendAsync(request);
-            if (!response.IsSuccessStatusCode) throw new CrmException(502, $"Não foi possível consultar os modelos na Infobip (HTTP {(int)response.StatusCode}).");
-            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-            return json.RootElement.GetProperty("templates").EnumerateArray().Select(ParseTemplate).Where(t => t.Status == "APPROVED").ToArray();
-        }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or JsonException or KeyNotFoundException or InvalidOperationException)
-        { throw new CrmException(502, "Não foi possível carregar os modelos da Infobip. Tente novamente."); }
+        if (!settings.Meta.Enabled) return []; // sem a Meta não há WhatsApp, e sem WhatsApp não há modelo
+        return await TemplatesDaMeta();
     }
     /// <summary>
     /// Os modelos aprovados na conta da Meta (Graph: /{waba}/message_templates), com paginação.
-    /// Cada um passa pela MESMA regra do provedor anterior (<see cref="ParseTemplate"/>), via
+    /// Cada um passa pela MESMA regra (<see cref="ParseTemplate"/>), via
     /// <see cref="EstruturaDaMeta"/>: duas leituras de "modelo suportado" divergiriam na primeira correção.
     /// </summary>
     async Task<WhatsAppTemplate[]> TemplatesDaMeta()

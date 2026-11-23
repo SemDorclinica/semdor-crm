@@ -24,7 +24,7 @@ public sealed class ClinicLoginHttpTests : IDisposable
 
     public ClinicLoginHttpTests()
     {
-        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
+        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["META_WA_TEST_RECIPIENT"] = "5511999990001";
         fixture.Values["AllowedHosts"] = "localhost"; fixture.Values["CRM_WEBHOOK_PORT"] = "5188";
         fixture.Values["CRM_CLINIC_LOGIN"] = "true";
         fixture.Values["CRM_CLINIC_URL"] = "http://10.8.0.1:5190";

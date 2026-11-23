@@ -5,13 +5,13 @@ using Xunit;
 namespace Clinica.Crm.Tests;
 
 // A instalação da VPS (out/2026): o CRM sobe em produção SÓ com SMS e o WhatsApp entra
-// depois. As recusas valem tanto quanto a aceitação: configuração pela metade da Infobip
+// depois. As recusas valem tanto quanto a aceitação: configuração pela metade da Meta
 // continua sendo erro, e sem canal nenhum a central não sobe.
 public sealed class SmsOnlyInstallationTests : IDisposable
 {
     readonly ProductionFixture fixture = new();
 
-    void SemWhatsApp() { foreach (var k in new[] { "INFOBIP_BASE_URL", "INFOBIP_API_KEY", "INFOBIP_WHATSAPP_SENDER" }) fixture.Values.Remove(k); }
+    void SemWhatsApp() { foreach (var k in new[] { "META_WA_TOKEN", "META_WA_PHONE_NUMBER_ID", "META_WA_SENDER", "META_WA_VERIFY_TOKEN", "META_WA_APP_SECRET" }) fixture.Values.Remove(k); }
     void ComSms() { fixture.Values["CRM_SMS_PROVIDER"] = "zenvia"; fixture.Values["CRM_SMS_TOKEN"] = "synthetic-zenvia-token"; fixture.Values["CRM_SMS_FROM"] = "SemDor"; }
     Settings Read() => Settings.Read(fixture.Config(), fixture.Environment());
 
@@ -31,14 +31,29 @@ public sealed class SmsOnlyInstallationTests : IDisposable
     }
 
     [Theory]
-    [InlineData("INFOBIP_BASE_URL")]
-    [InlineData("INFOBIP_API_KEY")]
-    [InlineData("INFOBIP_WHATSAPP_SENDER")]
-    public void Infobip_pela_metade_continua_sendo_erro(string sobra)
+    [InlineData("META_WA_TOKEN")]
+    [InlineData("META_WA_PHONE_NUMBER_ID")]
+    [InlineData("META_WA_SENDER")]
+    public void Meta_pela_metade_continua_sendo_erro(string sobra)
     {
         var valor = fixture.Values[sobra];
         SemWhatsApp(); ComSms(); fixture.Values[sobra] = valor;
         Assert.Throws<InvalidOperationException>(Read);
+    }
+
+    // nov/2026: a Infobip saiu do CRM. Variável dela que sobrou é recusada na partida, com o nome — calada,
+    // esconderia um arquivo de segredos antigo (CRM_INFOBIP_ENV) e desligaria o WhatsApp sem ninguém ver.
+    [Theory]
+    [InlineData("INFOBIP_API_KEY")]
+    [InlineData("INFOBIP_BASE_URL")]
+    [InlineData("CRM_INFOBIP_ENV")]
+    public void Variavel_da_Infobip_que_sobrou_impede_a_partida_com_o_nome(string sobra)
+    {
+        fixture.Values[sobra] = "valor-ficticio";
+        var e = Assert.Throws<InvalidOperationException>(Read);
+        Assert.Contains(sobra, e.Message);
+        fixture.Values[sobra] = ""; // vazia não conta
+        Assert.True(Read().WhatsAppEnabled);
     }
 
     [Fact] public void Sem_WhatsApp_o_envio_por_WhatsApp_e_recusado_com_a_frase_e_o_SMS_passa()

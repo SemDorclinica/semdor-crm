@@ -125,7 +125,7 @@ public sealed partial class Store
         input = input with { Contact = BrazilianPhone(input.Contact) };
         if(ComZeroNaFrente(input.Contact))throw new CrmException(400,ZeroNaFrente);
         if(!settings.KnownSender(input.Sender)||string.IsNullOrWhiteSpace(input.Name)||input.Name.Length>120||input.Contact is null||input.Contact.Length is <10 or >15||input.Contact.Any(c=>!char.IsAsciiDigit(c)))throw new CrmException(400,"Preencha nome, telefone com DDI e número de origem válido.");
-        if(!settings.AllowsRecipient(input.Contact))throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário verificado na Infobip.");
+        if(!settings.AllowsRecipient(input.Contact))throw new CrmException(409,"Este número compartilhado está em teste. Use o destinatário de teste configurado.");
         if(SmsChannel.Is(input.Sender)&&!SmsChannel.Mobile(input.Contact))throw new CrmException(400,"SMS só chega a celular. Confira o número (DDI, DDD e 9 dígitos).");
         using var cmd=db.CreateCommand();cmd.CommandText="SELECT id FROM conversations WHERE sender=$s AND contact=$c";cmd.Parameters.AddWithValue("$s",input.Sender);cmd.Parameters.AddWithValue("$c",input.Contact);
         if(cmd.ExecuteScalar() is string existing){var previous=Read(db,existing);if(!new AccessPolicy(new WorkspaceStore(settings),this).CanRead(actor,previous))throw new CrmException(403,"Este atendimento está fora das suas filas.");return previous;}

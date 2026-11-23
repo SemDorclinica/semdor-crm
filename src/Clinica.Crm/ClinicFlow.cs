@@ -319,7 +319,7 @@ public sealed partial class Store
     public void FinishJob(string id,string state,string description) => Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)!;if(j.State=="seen"||j.State=="delivered"&&state!="seen")return true;j.State=state;j.Description=description;FlowPut(db,"flowjob",id,j);if(j.AiRunId is {} runId&&FlowRead<AiRun>(db,"ai-run",runId) is {} run){run.SendStatus=state;FlowPut(db,"ai-run",runId,run);}return true;});
     public void RetryDecision(string id,string actor,WorkspaceStore workspace)
     {workspace.RequireManager(actor);Write(db=>{var j=FlowRead<ClinicFlowJob>(db,"flowjob",id)??throw new CrmException(404,"Ação não encontrada.");
-        if(j.Kind is not ("decision" or "notice" or "recall-notice" or "consent-optout" or "contact-notice" or "offer-choice")||j.State is not("blocked" or "uncertain"))throw new CrmException(409,"Esta ação não pode ser repetida. Envios de mensagens exigem conferência na Infobip.");
+        if(j.Kind is not ("decision" or "notice" or "recall-notice" or "consent-optout" or "contact-notice" or "offer-choice")||j.State is not("blocked" or "uncertain"))throw new CrmException(409,"Esta ação não pode ser repetida. Envios de mensagens exigem conferência no provedor.");
         j.State="queued";j.Description="Nova tentativa de sincronização solicitada pela gestão";FlowPut(db,"flowjob",id,j);return true;});}
     public void PlanSentNotice(ClinicFlowJob reminder) => Write(db=>{
         var j=new ClinicFlowJob{Id="notice-"+reminder.Id,Kind="notice",ConversationId=reminder.ConversationId,Appointment=reminder.Appointment,

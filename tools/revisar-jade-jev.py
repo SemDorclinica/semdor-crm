@@ -104,7 +104,7 @@ if args.learning:
     }
     report_path = 'docs/aprendizado-fila-jev.json'
 if args.dispatch:
-    files = ['src/Clinica.Crm/ReceptionFlowWorker.cs', 'src/Clinica.Crm/Infobip.cs', 'tests/Clinica.Crm.Tests/ReceptionDispatchTests.cs', 'tests/Clinica.Crm.Tests/ReceptionFlowWorkerTests.cs']
+    files = ['src/Clinica.Crm/ReceptionFlowWorker.cs', 'src/Clinica.Crm/MetaCloud.cs', 'tests/Clinica.Crm.Tests/ReceptionDispatchTests.cs', 'tests/Clinica.Crm.Tests/ReceptionFlowWorkerTests.cs']
     state = {path: (root / path).read_text(encoding='utf-8') for path in files}
     for path, start, end in [
         ('src/Clinica.Crm/Store.cs', '    private T Write<T>', '    private'),
@@ -179,7 +179,7 @@ if args.media:
     }
     report_path = 'docs/anexos-audio-jev.json'
 if args.production:
-    files = ['src/Clinica.Crm/ProductionSetup.cs', 'src/Clinica.Crm/Settings.cs', 'src/Clinica.Crm/Infobip.cs',
+    files = ['src/Clinica.Crm/ProductionSetup.cs', 'src/Clinica.Crm/Settings.cs', 'src/Clinica.Crm/MetaCloud.cs',
              'src/Clinica.Crm/ClinicFlow.cs', 'src/Clinica.Crm/RecoveryGuard.cs',
              'tests/Clinica.Crm.Tests/ProductionSettingsTests.cs', 'tests/Clinica.Crm.Tests/ProductionHttpTests.cs',
              'tests/Clinica.Crm.Tests/ProductionFlowTests.cs']

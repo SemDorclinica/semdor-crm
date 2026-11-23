@@ -304,7 +304,7 @@ def quarantine(database):
                 for message in value['Messages']:
                     if message.get('Direction') == 'out' and message.get('Status') == 'sending':
                         message['Status'] = 'uncertain'
-                        message['Error'] = 'Cópia restaurada; confira o resultado na Infobip antes de reenviar.'
+                        message['Error'] = 'Cópia restaurada; confira o resultado no provedor antes de reenviar.'
                         counts['messagesUncertain'] += 1
                 value['Menu'] = None
                 if not value.get('Closed') and value.get('AgentId') is None:

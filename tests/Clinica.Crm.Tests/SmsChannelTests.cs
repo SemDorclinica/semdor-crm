@@ -34,7 +34,7 @@ public sealed class SmsChannelTests : IDisposable
     [Theory] [InlineData("5511987654321", true)] [InlineData("551133334444", false)] [InlineData("5501987654321", false)] [InlineData("447860088970", true)]
     public void OnlyMobilesReceiveSms(string phone, bool expected) => Assert.Equal(expected, SmsChannel.Mobile(phone));
 
-    [Fact] public void InfobipIsNotAnSmsProvider()
+    [Fact] public void InfobipIsNotAnSmsProvider() // a Infobip saiu do CRM (nov/2026): o nome antigo continua recusado
         => Assert.Throws<InvalidOperationException>(() => SmsOptions.Read(k => k == "CRM_SMS_PROVIDER" ? "infobip" : k == "CRM_SMS_FROM" ? "SemDor" : "", false));
     [Fact] public async Task OtherProvidersFollowTheirFormats()
     {
@@ -45,10 +45,10 @@ public sealed class SmsChannelTests : IDisposable
         using var filled = JsonDocument.Parse(SmsSender.Fill(SmsOptions.DefaultBody, "5511", "a \"b\"", "", "id"));
         Assert.Equal("+5511", filled.RootElement.GetProperty("to").GetString()); Assert.Equal("a \"b\"", filled.RootElement.GetProperty("message").GetString());
     }
-    [Fact] public void InboundParsersUnderstandInfobipZenviaAndGeneric()
+    [Fact] public void InboundParsersUnderstandZenviaAndGeneric()
     {
-        using var infobip = JsonDocument.Parse($$$"""{"results":[{"messageId":"a1","from":"{{{Mobile}}}","to":"SemDor","text":"LIGAR","receivedAt":"2026-10-01T10:00:00.000+0000"}]}""");
-        var a = Assert.Single(SmsWebhooks.Parse(infobip.RootElement));
+        using var lista = JsonDocument.Parse($$$"""[{"id":"a1","from":"{{{Mobile}}}","text":"LIGAR","receivedAt":"2026-10-01T10:00:00.000+0000"}]""");
+        var a = Assert.Single(SmsWebhooks.Parse(lista.RootElement));
         Assert.Equal(SmsChannel.Sender, a.Sender); Assert.Equal(Mobile, a.Contact); Assert.Equal("LIGAR", a.Text); Assert.Equal("sms:a1", a.Id);
         using var zenvia = JsonDocument.Parse($$$"""{"type":"MESSAGE","message":{"id":"z1","from":"{{{Mobile}}}","direction":"IN","contents":[{"type":"text","text":"Oi"}]}}""");
         Assert.Equal("Oi", Assert.Single(SmsWebhooks.Parse(zenvia.RootElement)).Text);
@@ -83,7 +83,7 @@ public sealed class SmsChannelTests : IDisposable
     }
     [Fact] public async Task ChannelSenderRoutesByConversationChannel()
     {
-        var sender = new ChannelSender(settings, new InfobipSender(settings, new HttpClient()), new MetaCloudSender(settings, new HttpClient()), new SmsSender(settings, new HttpClient()));
+        var sender = new ChannelSender(settings, new MetaCloudSender(settings, new HttpClient()), new SmsSender(settings, new HttpClient()));
         Assert.Equal("simulated", (await sender.Send(new Conversation { Sender = SmsChannel.Sender, Contact = Mobile }, new Message { Text = "Oi" })).Status);
         Assert.Equal("failed", (await sender.Send(new Conversation { Sender = SmsChannel.Sender, Contact = "551133334444" }, new Message { Text = "Oi" })).Status);
         Assert.Equal("failed", (await sender.Send(new Conversation { Sender = SmsChannel.Sender, Contact = Mobile }, new Message { Text = "Oi", AttachmentId = "a" })).Status);

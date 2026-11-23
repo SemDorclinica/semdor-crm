@@ -4,7 +4,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 clinic = root.parents[1] / 'repos' / 'Clinica'
 files = {}
-for name in ['ClinicalDispatch.cs','RichMessaging.cs','Infobip.cs','ClinicConnector.cs']:
+for name in ['ClinicalDispatch.cs','RichMessaging.cs','MetaCloud.cs','ClinicConnector.cs']:
     files['crm/' + name] = (root/'src/Clinica.Crm'/name).read_text(encoding='utf-8')
 for name in ['ClinicDispatchBridge.cs','Program.cs']:
     files['clinica/' + name] = (clinic/'src/Clinica.Crm.Bridge'/name).read_text(encoding='utf-8')

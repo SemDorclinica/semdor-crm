@@ -28,8 +28,8 @@ public sealed class MediaHttpTests : IDisposable {
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> {
                 ["CRM_DEMO"] = "false", ["CRM_SEND_ENABLED"] = "false", ["CRM_DATA_DIR"] = dir,
                 ["CRM_AGENTS_FILE"] = Path.Combine(dir, "agents.json"), ["CRM_PUBLIC_URL"] = "https://crm.example",
-                ["INFOBIP_BASE_URL"] = "https://example.api.infobip.com", ["INFOBIP_API_KEY"] = "synthetic-key",
-                ["INFOBIP_WHATSAPP_SENDER"] = "5511000000001", ["INFOBIP_TEST_RECIPIENT"] = "5511999990001",
+                ["META_WA_TOKEN"] = "token-sintetico-da-meta-0000", ["META_WA_PHONE_NUMBER_ID"] = "1098765432101", ["META_WA_VERIFY_TOKEN"] = "verificacao-sintetica-24-caracteres", ["META_WA_APP_SECRET"] = "segredo-sintetico-do-app",
+                ["META_WA_SENDER"] = "5511000000001", ["META_WA_TEST_RECIPIENT"] = "5511999990001",
                 ["CRM_WEBHOOK_PASSWORD"] = "synthetic-webhook-password-32-characters"
             }));
             b.ConfigureServices(s => {
@@ -85,7 +85,7 @@ public sealed class MediaHttpTests : IDisposable {
     }
     [Fact] public async Task SlowIncomingDownloadRechecksQueueBeforeReturningBytes() {
         store.Receive([new("synthetic-pdf", conversation.Sender, conversation.Contact, conversation.Name, "", "DOCUMENT", DateTimeOffset.UtcNow,
-            MediaUrl: "https://example.api.infobip.com/whatsapp/1/senders/123/media/file", FileName: "ficticio.pdf")]);
+            MediaUrl: "meta-media:123456", FileName: "ficticio.pdf")]);
         using var client = await Client("ana");
         var responseTask = client.GetAsync($"/api/conversations/{conversation.Id}/media/synthetic-pdf");
         await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -137,6 +137,8 @@ public sealed class MediaHttpTests : IDisposable {
     sealed class GatedHandler : HttpMessageHandler {
         public int Calls; public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
+            // A Meta entrega a mídia em dois passos: a Graph API devolve o endereço temporário, e só ele traz o arquivo.
+            if (request.RequestUri!.Host == "graph.facebook.com") return new(HttpStatusCode.OK) { Content = new StringContent("{\"url\":\"https://lookaside.fbsbx.com/midia-ficticia\"}") };
             Interlocked.Increment(ref Calls); Started.TrySetResult(); await Release.Task.WaitAsync(ct);
             return new(HttpStatusCode.OK) { Content = new ByteArrayContent("%PDF-1.4\nsynthetic provider"u8.ToArray()) };
         }

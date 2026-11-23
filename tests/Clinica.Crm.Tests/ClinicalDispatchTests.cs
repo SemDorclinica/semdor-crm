@@ -19,10 +19,10 @@ public sealed class ClinicalDispatchTests : IDisposable {
     readonly RichMessaging rich;
     public ClinicalDispatchTests() {
         Directory.CreateDirectory(dir);
-        settings = new() { BaseUrl="https://test.api.infobip.com",ApiKey="fake",Database = Path.Combine(dir,"crm.db"), SendEnabled = true, AiSuspended = true, TestRecipient = "5511999990001",
+        settings = new() { Database = Path.Combine(dir,"crm.db"), SendEnabled = true, AiSuspended = true, TestRecipient = "5511999990001",
             Inboxes = [new("5511000000001","Teste")], Agents = [new("ana","Ana")] };
         store = new(settings); config["CRM_CLINICAL_DISPATCH_ENABLED"] = "true"; config["CRM_PUBLIC_URL"] = "https://crm.example.test";
-        media = new(settings, config, new EphemeralDataProtectionProvider(), new NoHttp()); rich = new(settings, new HttpClient(new Templates()));
+        media = new(settings, config, new EphemeralDataProtectionProvider(), new NoHttp()); rich = new(new Settings { Inboxes = settings.Inboxes, Meta = new MetaCloudOptions(true, "token-de-teste", "1098765432101", settings.Inboxes[0].Sender, "verificacao-com-24-ou-mais-chars", "segredo", "v21.0") { WabaId = "123456" } }, new HttpClient(new Templates()));
     }
     ClinicalDispatchWorker Worker() => new(store, settings, clinic, sender, rich, media, config, NullLogger<ClinicalDispatchWorker>.Instance);
     ClinicDispatch Row(byte[]? pdf = null) => new(Guid.NewGuid().ToString("N"),1,"Paciente fictício","5511999990001","EntregaAoPaciente","operador","queued","Na fila",DateTimeOffset.UtcNow,DateTimeOffset.UtcNow.AddHours(1),"Segue documento fictício",pdf is null?null:"atestado.pdf",pdf);
@@ -95,12 +95,6 @@ public sealed class ClinicalDispatchTests : IDisposable {
         Assert.True(store.ReserveClinicalEmail(row)); Assert.False(store.ReserveClinicalEmail(row));
         var restart=new Store(settings); Assert.Equal("uncertain",Assert.Single(restart.ClinicalDispatches()).State); Assert.False(restart.ReserveClinicalEmail(row));
     }
-    [Fact] public async Task DocumentTemplatePayloadContainsOriginalFileUrlAndFilename() {
-        var capture=new Capture();var provider=new InfobipSender(new() { SendEnabled=true,Production=true,BaseUrl="https://test.api.infobip.com",ApiKey="fake",Inboxes=settings.Inboxes },new HttpClient(capture));
-        var id=Guid.NewGuid().ToString("D"); var response=await provider.Send(new(){Sender=settings.Inboxes[0].Sender,Contact=settings.TestRecipient}, new(){Id=id,Type="TEMPLATE",Template=new("clinical_document","pt_BR",["Paciente"]),TemplateDocument=true,AttachmentId="file",MediaUrl="https://crm.example.test/file-token",FileName="atestado.pdf"});
-        Assert.Equal("accepted",response.Status); var header=capture.Body.GetProperty("messages")[0].GetProperty("content").GetProperty("templateData").GetProperty("header");
-        Assert.Equal("DOCUMENT",header.GetProperty("type").GetString());Assert.Equal("atestado.pdf",header.GetProperty("filename").GetString());Assert.Equal("https://crm.example.test/file-token",header.GetProperty("mediaUrl").GetString());
-    }
     [Fact] public async Task LostFinalPermissionNeverCallsProviderOrRetriesAfterRestart() {
         Incoming();clinic.Rows.Add(Row());clinic.LosePermit=true;await Worker().Tick(default);
         clinic.LosePermit=false;var restart=new Store(settings);var worker=new ClinicalDispatchWorker(restart,settings,clinic,sender,rich,media,config,NullLogger<ClinicalDispatchWorker>.Instance);
@@ -139,7 +133,6 @@ public sealed class ClinicalDispatchTests : IDisposable {
         public Task<ClinicDecisionResult> ReportDispatch(string id,ClinicDispatchReport report,CancellationToken ct){if(FailReport)throw new HttpRequestException();Reports.Add(report);Rows.RemoveAll(x=>x.Id==id);return Task.FromResult(new ClinicDecisionResult(report.Status,report.Detail));}
         public Task<ClinicSnapshot> Snapshot(CancellationToken ct)=>throw new NotImplementedException();public Task<ClinicDecisionResult> Decide(ClinicDecision d,CancellationToken ct)=>throw new NotImplementedException();
     }
-    sealed class Templates:HttpMessageHandler { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken ct)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("""{"templates":[{"name":"clinical_document","language":"pt_BR","status":"APPROVED","category":"UTILITY","structure":{"body":{"text":"Olá {{1}}, segue seu documento."},"header":{"format":"DOCUMENT"}}},{"name":"session_confirm","language":"pt_BR","status":"APPROVED","category":"UTILITY","structure":{"body":{"text":"Olá {{1}}, confirme sua consulta em {{2}}."}}}]}""")}); }
-    sealed class Capture:HttpMessageHandler { public JsonElement Body;protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken ct){Body=JsonDocument.Parse(await r.Content!.ReadAsStringAsync(ct)).RootElement;return new(HttpStatusCode.OK){Content=new StringContent(JsonSerializer.Serialize(new{messages=new[]{new{messageId=Body.GetProperty("messages")[0].GetProperty("messageId").GetString(),status=new{groupName="PENDING"}}}}))};} }
+    sealed class Templates:HttpMessageHandler { protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage r,CancellationToken ct)=>Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("""{"data":[{"name":"clinical_document","language":"pt_BR","status":"APPROVED","category":"UTILITY","components":[{"type":"HEADER","format":"DOCUMENT"},{"type":"BODY","text":"Olá {{1}}, segue seu documento."}]},{"name":"session_confirm","language":"pt_BR","status":"APPROVED","category":"UTILITY","components":[{"type":"BODY","text":"Olá {{1}}, confirme sua consulta em {{2}}."}]}]}""")}); }
     public void Dispose(){Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();Directory.Delete(dir,true);}
 }

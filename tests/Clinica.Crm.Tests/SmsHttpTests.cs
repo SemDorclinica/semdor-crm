@@ -25,8 +25,8 @@ public sealed class SmsHttpTests : IDisposable
             b.UseEnvironment("Development");
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?> {
                 ["CRM_DEMO"] = "false", ["CRM_WEBHOOK_PORT"] = "5188", ["CRM_DATA_DIR"] = dir, ["CRM_AGENTS_FILE"] = Path.Combine(dir, "agents.json"),
-                ["INFOBIP_BASE_URL"] = "https://example.api.infobip.com", ["INFOBIP_API_KEY"] = "fake-key-for-tests",
-                ["INFOBIP_WHATSAPP_SENDER"] = "447860088970", ["INFOBIP_TEST_RECIPIENT"] = "5511999990001", ["CRM_WEBHOOK_PASSWORD"] = HookPassword,
+                ["META_WA_TOKEN"] = "token-sintetico-da-meta-0000", ["META_WA_PHONE_NUMBER_ID"] = "1098765432101", ["META_WA_VERIFY_TOKEN"] = "verificacao-sintetica-24-caracteres", ["META_WA_APP_SECRET"] = "segredo-sintetico-do-app",
+                ["META_WA_SENDER"] = "447860088970", ["META_WA_TEST_RECIPIENT"] = "5511999990001", ["CRM_WEBHOOK_PASSWORD"] = HookPassword,
                 ["CRM_SMS_PROVIDER"] = "zenvia", ["CRM_SMS_FROM"] = "SemDor", ["CRM_SMS_TOKEN"] = "fake-zenvia-token", ["CRM_LEAD_TOKEN"] = LeadToken
             }));
         });
@@ -46,7 +46,7 @@ public sealed class SmsHttpTests : IDisposable
     [Fact] public async Task SmsWebhookRequiresAuthAndOpensAnSmsConversationWithCallback()
     {
         using var hook = Client();
-        var body = new { results = new[] { new { messageId = "mo-1", from = "5511999990001", to = "SemDor", text = "Me liga por favor", receivedAt = DateTimeOffset.UtcNow } } };
+        var body = new[] { new { id = "mo-1", from = "5511999990001", text = "Me liga por favor", receivedAt = DateTimeOffset.UtcNow } };
         Assert.Equal(HttpStatusCode.Unauthorized, (await hook.PostAsJsonAsync("/webhooks/sms/incoming", body)).StatusCode);
         hook.DefaultRequestHeaders.Authorization = new("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes("crm:" + HookPassword)));
         Assert.Equal(HttpStatusCode.OK, (await hook.PostAsJsonAsync("/webhooks/sms/incoming", body)).StatusCode);

@@ -38,8 +38,8 @@ Declare [perfil production](crm-perfil-producao.md) e CRM_SEND_ENABLED=false
 na instalação. ASPNETCORE_URLS exige listeners http://127.0.0.1:PORTA, incluindo
 webhook separado, se usado. Proxy HTTPS real deve cumprir hosts/IPs/headers do
 perfil. Não exponha diretamente esses listeners. Dados/chaves/contas/configuração,
-certificado e env Infobip ficam fora da instalação. Seleção é vinculada aos caminhos
-persistentes de dados/chaves/contas. Configurações CRM/Infobip/ASP.NET herdadas são
+certificado e configuração privada ficam fora da instalação. Seleção é vinculada aos caminhos
+persistentes de dados/chaves/contas. Configurações CRM/META_WA/ASP.NET herdadas são
 limpas. Estado não guarda credenciais. Restrinja permissões à conta do serviço.
 Linux exige PFX; Windows com DPAPI exige preservar identidade. FFmpeg é dependência
 externa, configurada em CRM_FFMPEG, a validar no sistema de destino.
@@ -63,7 +63,7 @@ espaço futuro ou disponibilidade de serviços externos.
 ## Atualizar e reverter
 
 Pare pelo supervisor e aguarde saída. Proxy não deve aceitar ações da equipe na
-manutenção. Indisponibilidade/reentrega do webhook exige ensaio Infobip; não confirme
+manutenção. Indisponibilidade/reentrega do webhook exige ensaio na Meta; não confirme
 HTTP 200 sem persistir mensagem. Prepare novo pacote com stage e use select com
 novo --release-id e novo --backup-destination. Reinicie, confira /health/ready e
 percursos da recepção. Para reverter, pare novamente e execute:

@@ -9,7 +9,7 @@ namespace Clinica.Crm.Tests;
 public sealed class MediaStorageTests : IDisposable {
     readonly string dir = Path.Combine(Path.GetTempPath(), "crm-media-" + Guid.NewGuid());
     readonly Settings settings;
-    public MediaStorageTests() { Directory.CreateDirectory(dir); settings = new() { Demo = true, Database = Path.Combine(dir, "crm.db"), BaseUrl = "https://example.api.infobip.com", ApiKey = "fake" }; }
+    public MediaStorageTests() { Directory.CreateDirectory(dir); settings = new() { Demo = true, Database = Path.Combine(dir, "crm.db"), Meta = new(true, "token-sintetico-da-meta-0000", "1098765432101", "5511000000001", "verificacao-sintetica-24-caracteres", "segredo-sintetico-do-app", "v21.0") }; }
     MediaStore Media(IAudioConverter? converter = null, IHttpClientFactory? clients = null) => new(settings, new ConfigurationBuilder().Build(), new EphemeralDataProtectionProvider(), clients ?? new NoClients(), converter);
     string[] Files() => Directory.Exists(Path.Combine(dir, "media")) ? Directory.GetFiles(Path.Combine(dir, "media")) : [];
     static MemoryStream Webm() => new(new byte[] { 26, 69, 223, 163, 1, 2, 3 });
@@ -60,7 +60,7 @@ public sealed class MediaStorageTests : IDisposable {
     }
     [Fact] public async Task ConcurrentIncomingReadsDownloadOnceAndCallerCancellationDoesNotBreakAnotherReader() {
         var handler = new GatedHandler(); using var clients = new Clients(handler); var media = Media(clients: clients);
-        var c = new Conversation { Id = Guid.NewGuid().ToString("N") }; var m = new Message { Id = "incoming", MediaUrl = "https://example.api.infobip.com/whatsapp/1/senders/123/media/file", FileName = "arquivo.pdf" };
+        var c = new Conversation { Id = Guid.NewGuid().ToString("N") }; var m = new Message { Id = "incoming", MediaUrl = "meta-media:123456", FileName = "arquivo.pdf" };
         using var cancel = new CancellationTokenSource(); var one = media.Incoming(c, m, cancel.Token); await handler.Started.Task;
         var two = media.Incoming(c, m, default); cancel.Cancel(); await Assert.ThrowsAnyAsync<OperationCanceledException>(() => one);
         handler.Release.TrySetResult(); var a = await two; var cached = await media.Incoming(c, m, default);
@@ -74,7 +74,7 @@ public sealed class MediaStorageTests : IDisposable {
     }
     [Fact] public async Task CacheCannotReturnAnAttachmentFromAnotherConversation() {
         var media = Media(); using var bytes = new MemoryStream("%PDF-1.4\nexample"u8.ToArray()); var a = await media.Save("other", "incoming", "arquivo.pdf", bytes, default);
-        var c = new Conversation { Id = "conversation" }; var m = new Message { Id = "incoming", MediaUrl = "https://example.api.infobip.com/whatsapp/1/senders/123/media/file" };
+        var c = new Conversation { Id = "conversation" }; var m = new Message { Id = "incoming", MediaUrl = "meta-media:123456" };
         var key = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(c.Id + ":" + m.Id))).ToLowerInvariant();
         File.WriteAllText(Path.Combine(dir, "media", key + ".cache"), a.Id);
         Assert.Equal(409, (await Assert.ThrowsAsync<CrmException>(() => media.Incoming(c, m, default))).Status);
@@ -90,6 +90,7 @@ public sealed class MediaStorageTests : IDisposable {
     sealed class GatedHandler : HttpMessageHandler {
         public int Calls; public readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously), Release = new(TaskCreationOptions.RunContinuationsAsynchronously);
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
+            if (request.RequestUri!.Host == "graph.facebook.com") return new(HttpStatusCode.OK) { Content = new StringContent("{\"url\":\"https://lookaside.fbsbx.com/midia-ficticia\"}") };
             Interlocked.Increment(ref Calls); Started.TrySetResult(); await Release.Task.WaitAsync(ct);
             return new(HttpStatusCode.OK) { Content = new ByteArrayContent("%PDF-1.4\nfictional incoming"u8.ToArray()) };
         }
