@@ -72,25 +72,6 @@ public sealed class FlowTests : IDisposable
         var restarted=new Store(settings);Assert.Equal("uncertain",restarted.Get(c.Id).Messages.Last().Status);
         Assert.False(restarted.Reserve(c.Id,"ana",new(c.Version,r.Message.Id,"Teste")).Created);
     }
-    [Fact] public void ProviderFormatAcceptsCompactTimezoneAndUserIdWithoutPhone()
-    {
-        using var json=JsonDocument.Parse("""{"results":[{"from":"AR.123456","to":"447860088970","integrationType":"WHATSAPP","receivedAt":"2026-01-01T12:00:00.000+0000","messageId":"wamid-1","message":{"type":"TEXT","text":"Olá"},"contact":{"name":"Exemplo"}}]}""");
-        var item=Webhooks.ParseIncoming(json.RootElement).Single();Assert.Equal("AR.123456",item.Contact);Assert.Equal(TimeSpan.Zero,item.At.Offset);
-    }
-    [Fact] public async Task ProviderTimeoutRemainsUncertainWithoutRetry()
-    {
-        var handler=new Handler(_=>throw new TaskCanceledException());
-        var sender=new InfobipSender(new Settings{SendEnabled=true,TestRecipient="contact",BaseUrl="https://test.api.infobip.com",ApiKey="fake"},new HttpClient(handler));
-        var result=await sender.Send(new Conversation{Contact="contact",Sender="sender"},new Message{Id="id",Text="Teste"});
-        Assert.Equal("uncertain",result.Status);Assert.Equal(1,handler.Calls);
-    }
-    [Fact] public async Task DemoDoesNotCallProviderAndAcceptedIsNotDelivered()
-    {
-        var handler=new Handler(_=>new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent("""{"messageId":"id","status":{"groupName":"PENDING"}}""",Encoding.UTF8,"application/json")});
-        var demo=new InfobipSender(settings,new HttpClient(handler));Assert.Equal("simulated",(await demo.Send(new(),new())).Status);Assert.Equal(0,handler.Calls);
-        var real=new InfobipSender(new Settings{SendEnabled=true,TestRecipient="contact",BaseUrl="https://test.api.infobip.com",ApiKey="fake"},new HttpClient(handler));
-        Assert.Equal("accepted",(await real.Send(new Conversation{Contact="contact"},new Message{Id="id"})).Status);
-    }
     sealed class Handler(Func<HttpRequestMessage,HttpResponseMessage> response) : HttpMessageHandler
     { public int Calls; protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct){Calls++;return Task.FromResult(response(request));} }
     public void Dispose(){Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();Directory.Delete(dir,true);}

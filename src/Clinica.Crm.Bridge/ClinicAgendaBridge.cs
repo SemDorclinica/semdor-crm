@@ -54,8 +54,8 @@ public sealed class ClinicAgendaBridge(ClinicaDbContext db,AgendaService agenda)
         if(input.Decision=="notified")
         {
             if(contact.Status==StatusContato.Pendente)contact.Status=StatusContato.Enviado;
-            contact.EnviadoEm??=Now();contact.EnviadoPor="CRM · Infobip";contact.Canal=CanalContato.WhatsApp;
-            db.Auditoria.Add(new(){Acao="CrmLembrete",Operador="CRM · Infobip",PacienteId=ap.PacienteId,Detalhe=marker,DataHora=Now()});
+            contact.EnviadoEm??=Now();contact.EnviadoPor="CRM · WhatsApp";contact.Canal=CanalContato.WhatsApp;
+            db.Auditoria.Add(new(){Acao="CrmLembrete",Operador="CRM · WhatsApp",PacienteId=ap.PacienteId,Detalhe=marker,DataHora=Now()});
             await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);return Result(input.Decision);
         }
         contact.Status=StatusContato.Respondido;contact.RespondidoEm=Now();contact.EnviadoEm??=Now();contact.Canal=CanalContato.WhatsApp;

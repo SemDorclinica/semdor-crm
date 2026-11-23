@@ -79,7 +79,7 @@ public static class SmsChannel
 
 // Provider settings. Zenvia, Twilio and the generic JSON API are the same choices the Clinica
 // SMS reminders offer, so the clinic can use one provider (one account, one sender the patient
-// recognises) for both systems. Infobip was offered once and is NOT used by the clinic (out/2026).
+// recognises) for both systems.
 public sealed record SmsOptions(string Provider, string From = "", string Token = "", string Account = "", string Endpoint = "",
     string AuthHeader = "Authorization", string BodyTemplate = SmsOptions.DefaultBody)
 {
@@ -177,14 +177,15 @@ public sealed class SmsSender(Settings settings, HttpClient client)
 
 // Sends by the conversation's channel. Everything that already sends (replies, menus,
 // acknowledgements, recall, AI) keeps one IMessageSender and gains SMS for free.
-public sealed class ChannelSender(Settings settings, InfobipSender whatsapp, MetaCloudSender meta, SmsSender sms) : IMessageSender
+public sealed class ChannelSender(Settings settings, MetaCloudSender meta, SmsSender sms) : IMessageSender
 {
     public Task<SendResult> Send(Conversation c, Message m) => Send(c, m, default);
     public Task<SendResult> Send(Conversation c, Message m, CancellationToken ct)
     {
         if (SmsChannel.Is(c)) return sms.Send(c, m, ct);
-        var assinada = AssinaturaDaEquipe.Assinar(settings, c, m);
-        return settings.Meta.Enabled ? meta.Send(c, assinada, ct) : whatsapp.Send(c, assinada, ct);
+        // O WhatsApp é só a API oficial da Meta; sem ela (e fora da demonstração) não há por onde mandar.
+        if (!settings.Demo && !settings.Meta.Enabled) return Task.FromResult(new SendResult("failed", "O WhatsApp não está ligado nesta instalação. Fale por SMS."));
+        return meta.Send(c, AssinaturaDaEquipe.Assinar(settings, c, m), ct);
     }
 }
 
@@ -203,19 +204,11 @@ public static class SmsWebhooks
         raw = Regex.Replace(raw, @"([+-]\d{2})(\d{2})$", "$1:$2");
         return DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : DateTimeOffset.UtcNow;
     }
-    // Infobip SMS MO: {"results":[{"messageId","from","to","text","receivedAt"}]}.
     // Zenvia: {"type":"MESSAGE","message":{"id","from","contents":[{"type":"text","text"}]}}.
     // Generic: {"id","from","text","receivedAt"?} or a list of those.
     public static List<Incoming> Parse(JsonElement root)
     {
         var batch = new List<Incoming>();
-        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("results", out var results) && results.ValueKind == JsonValueKind.Array)
-        {
-            if (results.GetArrayLength() is 0 or > 100) throw new CrmException(400, "Esperado lote de 1 a 100 SMS.");
-            foreach (var r in results.EnumerateArray())
-                batch.Add(Item(Str(r, "messageId"), Str(r, "from"), "", Str(r, "cleanText") is { Length: > 0 } clean ? clean : Str(r, "text"), When(Str(r, "receivedAt"))));
-            return batch;
-        }
         if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("message", out var zm) && zm.ValueKind == JsonValueKind.Object)
         {
             if (Str(zm, "direction") is { Length: > 0 } d && d != "IN") return batch;
@@ -231,10 +224,9 @@ public static class SmsWebhooks
     // Twilio posts a form: From, Body, MessageSid.
     public static List<Incoming> ParseForm(IFormCollection form) =>
         [Item(form["MessageSid"].ToString(), form["From"].ToString(), "", form["Body"].ToString(), DateTimeOffset.UtcNow)];
-    // Generic delivery report: {"id":"<our message id>","status":"delivered|failed"} (Infobip uses Webhooks.ParseReceipts).
+    // Generic delivery report: {"id":"<our message id>","status":"delivered|failed"}.
     public static List<Receipt> ParseReports(JsonElement root)
     {
-        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("results", out _)) return Webhooks.ParseReceipts(root);
         var items = root.ValueKind == JsonValueKind.Array ? root.EnumerateArray().ToArray() : [root];
         return items.Where(i => i.ValueKind == JsonValueKind.Object).Select(i => (id: Str(i, "id"), status: Str(i, "status").ToLowerInvariant()))
             .Where(x => x.id.Length > 0 && x.status is "delivered" or "failed").Select(x => new Receipt(x.id, x.status)).ToList();

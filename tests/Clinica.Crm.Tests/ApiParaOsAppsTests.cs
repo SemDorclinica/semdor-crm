@@ -47,7 +47,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     {
         // A instalação da clínica: login do sistema (bilhete da Recepção), envio ligado ao destinatário
         // de teste do piloto, anexos ligados (CRM_PUBLIC_URL https do fixture). O provedor é falso.
-        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["INFOBIP_TEST_RECIPIENT"] = Paciente;
+        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["META_WA_WABA_ID"] = "1234567890"; fixture.Values["META_WA_TEST_RECIPIENT"] = Paciente;
         fixture.Values["AllowedHosts"] = "localhost"; fixture.Values["CRM_WEBHOOK_PORT"] = "5188";
         fixture.Values["CRM_CLINIC_LOGIN"] = "true"; fixture.Values["CRM_SEND_ENABLED"] = "true";
         fixture.Values["CRM_CLINIC_URL"] = "http://10.8.0.1:5190"; fixture.Values["CRM_CLINIC_KEY"] = new string('k', 48);
@@ -61,7 +61,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
                 s.RemoveAll<IClinicConnector>(); s.AddSingleton<IClinicConnector>(clinic);
                 s.RemoveAll<IMessageSender>(); s.AddSingleton<IMessageSender>(new ProvedorAceita());
                 s.RemoveAll<RichMessaging>();
-                s.AddSingleton(sp => new RichMessaging(sp.GetRequiredService<Settings>(), new HttpClient(new ModelosDaInfobip())));
+                s.AddSingleton(sp => new RichMessaging(sp.GetRequiredService<Settings>(), new HttpClient(new ModelosDaMeta())));
                 s.RemoveAll<ISemDorSecretaria>(); s.AddSingleton<ISemDorSecretaria>(semdor);
             });
         });
@@ -691,21 +691,21 @@ public sealed class ApiParaOsAppsTests : IDisposable
         public Task<TriagemDoSemDor?> TriarAsync(string mensagem, CancellationToken ct) => demo.TriarAsync(mensagem, ct);
     }
 
-    /// <summary>O provedor aceita tudo: o contrato é do CRM, não da Infobip.</summary>
+    /// <summary>O provedor aceita tudo: o contrato é do CRM, não da Meta.</summary>
     sealed class ProvedorAceita : IMessageSender
     {
         public Task<SendResult> Send(Conversation conversation, Message message) => Task.FromResult(new SendResult("accepted"));
     }
 
-    /// <summary>A lista de modelos da Infobip com um modelo aprovado de um parâmetro e dois botões de resposta simples
+    /// <summary>A lista de modelos da Meta (Graph: message_templates) com um modelo aprovado de um parâmetro e dois botões de resposta simples
     /// (os de Confirmar/Remarcar/Cancelar só saem pela automação da agenda).</summary>
-    sealed class ModelosDaInfobip : HttpMessageHandler
+    sealed class ModelosDaMeta : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""
-                {"templates":[{"name":"semdor_confirmacao","language":"pt_BR","status":"APPROVED","category":"UTILITY",
-                  "structure":{"body":{"text":"Olá, {{1}}! A clínica pode falar com você por aqui?"},
-                  "buttons":[{"type":"QUICK_REPLY","text":"Sim, pode falar"},{"type":"QUICK_REPLY","text":"Agora não"}]}}]}
+                {"data":[{"name":"semdor_confirmacao","language":"pt_BR","status":"APPROVED","category":"UTILITY",
+                  "components":[{"type":"BODY","text":"Olá, {{1}}! A clínica pode falar com você por aqui?"},
+                  {"type":"BUTTONS","buttons":[{"type":"QUICK_REPLY","text":"Sim, pode falar"},{"type":"QUICK_REPLY","text":"Agora não"}]}]}]}
                 """, Encoding.UTF8, "application/json") });
     }
 }

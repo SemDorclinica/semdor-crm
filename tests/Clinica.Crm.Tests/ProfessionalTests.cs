@@ -19,7 +19,7 @@ public sealed class ProfessionalTests : IDisposable
     public ProfessionalTests()
     {
         Directory.CreateDirectory(dir);
-        settings = new Settings { Demo = true, Database = Path.Combine(dir, "crm.db"), BaseUrl = "https://example.api.infobip.com",
+        settings = new Settings { Demo = true, Database = Path.Combine(dir, "crm.db"),
             Inboxes = [new("5511000000001", "Clínica")], Agents = [new("ana", "Ana"), new("bia", "Bia")] };
         store = new(settings); workspace = new(settings);
         media = new(settings, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["CRM_PUBLIC_URL"] = "https://clinic.example" }).Build(), protection, new NoClients());
@@ -97,9 +97,9 @@ public sealed class ProfessionalTests : IDisposable
     }
     [Theory]
     [InlineData("https://attacker.example/whatsapp/1/senders/123/media/1")]
-    [InlineData("http://example.api.infobip.com/whatsapp/1/senders/123/media/1")]
-    [InlineData("https://example.api.infobip.com:444/whatsapp/1/senders/123/media/1")]
-    [InlineData("https://example.api.infobip.com/account")]
+    [InlineData("http://lookaside.fbsbx.com/whatsapp/1/senders/123/media/1")]
+    [InlineData("meta-media:123456")]
+    [InlineData("meta-media:../conta")]
     public void RemoteMediaCannotSendCredentialsToAnotherOrigin(string url) => Assert.False(media.TrustedIncomingUrl(url));
     [Fact] public void ActiveHtmlIsRejectedEvenWhenClaimedToBeAnImage()
     { Assert.Throws<CrmException>(() => MediaStore.Identify(Encoding.UTF8.GetBytes("<html><script>alert(1)</script>"))); }
@@ -119,28 +119,6 @@ public sealed class ProfessionalTests : IDisposable
         workspace.SaveRule(new RoutingRule { Id = Guid.NewGuid().ToString(), Name = "Triagem", Enabled = true, Assignment = "balanced", Queue = "Agendamento" }, "ana");
         store.Receive([new("in1", settings.Inboxes[0].Sender, "5511999990001", "Exemplo", "Olá", "TEXT", DateTimeOffset.UtcNow)]);
         Assert.Null(store.List().Single().AgentId); Assert.Equal("Agendamento", store.List().Single().Queue);
-    }
-    [Fact] public async Task ProviderUsesDocumentContextAndTemplateEnvelope()
-    {
-        var handler = new CaptureHandler(); var sender = new InfobipSender(new Settings { SendEnabled = true, TestRecipient = "contact", BaseUrl = "https://example.api.infobip.com", ApiKey = "fake" }, new HttpClient(handler));
-        var c = new Conversation { Sender = "sender", Contact = "contact" };
-        Assert.Equal("accepted", (await sender.Send(c, new Message { Id = "id", Type = "DOCUMENT", Text = "Legenda", AttachmentId = "a", MediaUrl = "https://clinic.example/file", FileName = "arquivo.pdf", ReplyToId = "incoming" })).Status);
-        Assert.EndsWith("/document", handler.Path); using var document = JsonDocument.Parse(handler.Body!);
-        Assert.Equal("incoming", document.RootElement.GetProperty("context").GetProperty("replyToMessageId").GetString());
-        Assert.Equal("arquivo.pdf", document.RootElement.GetProperty("content").GetProperty("filename").GetString());
-        Assert.Equal("accepted", (await sender.Send(c, new Message { Id = "id", Type = "TEMPLATE", Template = new("modelo", "pt_BR", ["Exemplo"]) })).Status);
-        Assert.EndsWith("/template", handler.Path); using var template = JsonDocument.Parse(handler.Body!);
-        Assert.Equal("Exemplo", template.RootElement.GetProperty("messages")[0].GetProperty("content").GetProperty("templateData").GetProperty("body").GetProperty("placeholders")[0].GetString());
-    }
-    [Fact] public async Task ProviderCancellationReachesTheRequestAndKeepsAnAmbiguousOutcome()
-    {
-        var handler = new CancellationHandler(); using var client = new HttpClient(handler);
-        var sender = new InfobipSender(new Settings { SendEnabled = true, TestRecipient = "contact", BaseUrl = "https://example.api.infobip.com", ApiKey = "fake" }, client);
-        using var cancel = new CancellationTokenSource();
-        var pending = sender.Send(new Conversation { Sender = "sender", Contact = "contact" }, new Message { Id = "id", Text = "Mensagem fictícia" }, cancel.Token);
-        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(5)); cancel.Cancel();
-        Assert.Equal("uncertain", (await pending.WaitAsync(TimeSpan.FromSeconds(5))).Status);
-        Assert.True(handler.ObservedCancellation); Assert.Equal(1, handler.Calls);
     }
     sealed class CancellationHandler : HttpMessageHandler
     {

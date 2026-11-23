@@ -81,8 +81,8 @@ public sealed partial class Store
             if(reason==""&&FlowRead<RecallOptOut>(db,"recall-optout",candidate.Phone) is not null)reason="Paciente pediu para parar";
             if(reason==""&&candidate.NextContact>today)reason="Próximo contato ainda não venceu";
             if(reason==""&&candidate.LastContact>now.AddDays(-config.CooldownDays))reason="Contato recente no sistema da clínica";
-            if(reason==""&&jobs.Any(j=>j.Kind=="recall"&&j.State=="uncertain"&&(j.Recall?.PatientId==candidate.PatientId||j.Recall?.Phone==candidate.Phone)))reason="Envio incerto: conferir na Infobip";
-            if(reason==""&&prior is not null&&(prior.State is "queued" or "processing" or "uncertain"||prior.At>now.AddDays(-config.CooldownDays)))reason=prior.State=="uncertain"?"Envio incerto: conferir na Infobip":"Recall já planejado ou contatado recentemente";
+            if(reason==""&&jobs.Any(j=>j.Kind=="recall"&&j.State=="uncertain"&&(j.Recall?.PatientId==candidate.PatientId||j.Recall?.Phone==candidate.Phone)))reason="Envio incerto: conferir no provedor";
+            if(reason==""&&prior is not null&&(prior.State is "queued" or "processing" or "uncertain"||prior.At>now.AddDays(-config.CooldownDays)))reason=prior.State=="uncertain"?"Envio incerto: conferir no provedor":"Recall já planejado ou contatado recentemente";
             if(reason==""&&prior?.RespondedAt is {} answered&&DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(answered,RecallZone).DateTime)>=candidate.Reference)reason="Paciente respondeu neste ciclo; equipe acompanha";
             if(reason==""&&c is {Closed:false}&&c.LastIncoming>now.AddHours(-24))reason="Paciente em conversa recente com a equipe";
             if(reason==""&&now-snapshot.SyncedAt>TimeSpan.FromMinutes(5))reason="Aguardando sincronização atualizada";

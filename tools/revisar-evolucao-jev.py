@@ -34,7 +34,7 @@ DOMAINS={
  'nota':'A composição distingue claramente nota interna de mensagem enviada ao paciente?',
  'fechamento':'O atendimento encerrado apresenta resultado, resumo e retorno agendado quando existente?',
  })}
-DOMAINS['verification']=(['Program.cs','AccessPolicy.cs','ServiceWorkflow.cs','Infobip.cs','../../tests/Clinica.Crm.Tests/AccessHttpTests.cs','../../tests/Clinica.Crm.Tests/ServiceWorkflowTests.cs'],{
+DOMAINS['verification']=(['Program.cs','AccessPolicy.cs','ServiceWorkflow.cs','MetaCloud.cs','../../tests/Clinica.Crm.Tests/AccessHttpTests.cs','../../tests/Clinica.Crm.Tests/ServiceWorkflowTests.cs'],{
  'filtro_rota':'O filtro do grupo /api executa AccessPolicy.Require para cada rota /conversations/{id}, antes do handler, inclusive leitura, anexos, mídia e mutações?',
  'anexo':'GET /api/attachments/{id} verifica a conversa associada com AccessPolicy.Require antes de retornar o arquivo?',
  'agenda_filtrada':'/api/clinic restringe appointments aos telefones de conversas acessíveis para atendentes, mantendo visão global somente para a gestão?',
@@ -44,7 +44,7 @@ DOMAINS['verification']=(['Program.cs','AccessPolicy.cs','ServiceWorkflow.cs','I
  'regressao_acesso':'Os testes HTTP cobrem tentativa de ler/alterar conversa de outra fila, anexos, agenda, contatos, tarefas e revogação durante sessão?',
  'regressao_retorno':'Os testes de workflow cobrem atomicidade, ausência de tarefa em falha, concorrência, reabertura e espera humana?'
 })
-DOMAINS['automation']=(['ClinicFlow.cs','RecallFlow.cs','Infobip.cs','RichMessaging.cs','InteractiveMenu.cs'],{
+DOMAINS['automation']=(['ClinicFlow.cs','RecallFlow.cs','MetaCloud.cs','RichMessaging.cs','InteractiveMenu.cs'],{
  'limite':'O sender mantém a restrição do destinatário de teste mesmo para rotinas automáticas?',
  'sem_cancelamento_silencio':'As rotinas não cancelam consulta apenas por falta de resposta?',
  'confirmacao':'O processamento de decisões usa token vinculado à conversa e ao lembrete?',

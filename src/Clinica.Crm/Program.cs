@@ -78,8 +78,6 @@ builder.Services.AddHttpClient<RichMessaging>(c => c.Timeout = TimeSpan.FromSeco
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("media", c => c.Timeout = TimeSpan.FromSeconds(30))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddHttpClient<InfobipSender>(c => c.Timeout = TimeSpan.FromSeconds(20))
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 // Menor que o prazo do envio da recepção (20 s): assim quem responde é o próprio envio, com a
 // frase certa, e não o prazo cortando a resposta no meio (21/10/2026).
 builder.Services.AddHttpClient<MetaCloudSender>(c => c.Timeout = TimeSpan.FromSeconds(15))
@@ -140,7 +138,7 @@ app.Use(async (ctx, next) =>
     // The tunnel serves only authenticated webhooks and expiring file capabilities.
     // UI, session and CRM data endpoints stay on the local listener.
     if (app.Configuration.GetValue<int?>("CRM_WEBHOOK_PORT") is int webhookPort && ctx.Connection.LocalPort == webhookPort
-        && !(ctx.Request.Method == "POST" && ctx.Request.Path.Value is "/webhooks/infobip/incoming" or "/webhooks/infobip/reports" or "/webhooks/sms/incoming" or "/webhooks/sms/reports" or "/webhooks/leads" or "/webhooks/meta")
+        && !(ctx.Request.Method == "POST" && ctx.Request.Path.Value is "/webhooks/sms/incoming" or "/webhooks/sms/reports" or "/webhooks/leads" or "/webhooks/meta")
         && !(ctx.Request.Method == "GET" && ctx.Request.Path.Value == "/webhooks/meta")
         && !(ctx.Request.Method is "GET" or "HEAD" && ctx.Request.Path.StartsWithSegments("/media-delivery")))
     { ctx.Response.StatusCode = 404; return; }
@@ -348,7 +346,7 @@ api.MapGet("/conversations/{id}/media/{messageId}", async (string id, string mes
         ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, id);
         return Results.File(media.FilePath(a.Id), a.Mime, fileDownloadName: download == true ? a.Name : null, enableRangeProcessing: true);
     }
-    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new CrmException(502, "Não foi possível carregar a mídia da Infobip."); }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new CrmException(502, "Não foi possível carregar a mídia do WhatsApp."); }
 });
 app.MapMethods("/media-delivery/{id}/{token}", ["GET", "HEAD"], (string id, string token, MediaStore media) =>
 {
@@ -572,14 +570,6 @@ bool AuthorizedWebhook(HttpContext ctx)
     var expected = "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes(settings.WebhookUser + ":" + settings.WebhookPassword));
     return CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(expected)), SHA256.HashData(Encoding.UTF8.GetBytes(ctx.Request.Headers.Authorization.ToString())));
 }
-app.MapPost("/webhooks/infobip/{kind}", async (string kind, HttpContext ctx, Store store) =>
-{
-    if (!AuthorizedWebhook(ctx)) return Results.Unauthorized();
-    using var json = await JsonDocument.ParseAsync(ctx.Request.Body);
-    if (kind == "incoming") return Results.Ok(new { received = store.Receive(Webhooks.ParseIncoming(json.RootElement)) });
-    if (kind == "reports") { store.Receipts(Webhooks.ParseReceipts(json.RootElement)); return Results.Ok(); }
-    return Results.NotFound();
-});
 // A API OFICIAL da Meta (Cloud API). O GET é a verificação do "Verificar e salvar" do painel;
 // o POST é autenticado pela ASSINATURA do corpo (X-Hub-Signature-256 com o segredo do app),
 // não pela senha Basic: a Meta não manda cabeçalho de autorização.
@@ -645,8 +635,8 @@ app.MapPost("/webhooks/leads", async (HttpContext ctx, Store store) =>
     var item = store.CaptureLead(input);
     return Results.Ok(new { received = true, id = item.Id });
 });
-// SMS replies and delivery reports. Same Basic credentials as the WhatsApp webhooks:
-// Infobip and the generic API send the header; Twilio uses https://user:pass@host/...;
+// SMS replies and delivery reports, with the Basic webhook credentials:
+// the generic API (Brevo) sends the header; Twilio uses https://user:pass@host/...;
 // Zenvia accepts a custom Authorization header in its subscription.
 app.MapPost("/webhooks/sms/{kind}", async (string kind, HttpContext ctx, Store store) =>
 {

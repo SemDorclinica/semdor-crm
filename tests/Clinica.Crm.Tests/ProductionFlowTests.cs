@@ -24,7 +24,7 @@ public sealed class ProductionFlowTests : IDisposable {
     [Fact] public void ImportedActiveBaseCannotStartAsProductionAndIsNotSilentlyDeleted() {
         // Historical observer mode is available only through explicit opt-in.
         fixture.Values["CRM_AI_SUSPENDED"] = "false";
-        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
+        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["META_WA_TEST_RECIPIENT"] = "5511999990001";
         var pilot = Settings.Read(fixture.Config(), fixture.Environment()); var store = new Store(pilot); var workspace = new WorkspaceStore(pilot);
         var knowledge = store.SaveKnowledge(new() { Title = "Fonte fictícia", Question = "Como consultar horários?", Answer = "A recepção confirma a disponibilidade.", Status = "published" }, "ana", workspace);
         var config = store.AiConfiguration(); config.Mode = "observer"; config.Enabled = true; store.SaveAiConfig(config, "ana", workspace);
@@ -36,7 +36,7 @@ public sealed class ProductionFlowTests : IDisposable {
     }
     [Fact] public void SuspendedProductionPreservesImportedKnowledgeWithoutActivatingIt() {
         fixture.Values["CRM_AI_SUSPENDED"] = "false";
-        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
+        fixture.Values["CRM_PROFILE"] = "pilot"; fixture.Values["META_WA_TEST_RECIPIENT"] = "5511999990001";
         var pilot = Settings.Read(fixture.Config(), fixture.Environment()); var store = new Store(pilot); var workspace = new WorkspaceStore(pilot);
         var knowledge = store.SaveKnowledge(new() { Title = "Fonte fictícia", Question = "Como consultar horários?", Answer = "A recepção confirma a disponibilidade.", Status = "published" }, "ana", workspace);
         fixture.Values.Remove("CRM_AI_SUSPENDED"); fixture.Values["CRM_PROFILE"] = "production";
@@ -47,7 +47,7 @@ public sealed class ProductionFlowTests : IDisposable {
     }
     [Theory][InlineData("pilot", 1)][InlineData("production", 2)]
     public void ReminderPlanningUsesProfilePolicyAndPauseBlocksDelivery(string profile, int expected) {
-        fixture.Values["CRM_PROFILE"] = profile; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
+        fixture.Values["CRM_PROFILE"] = profile; fixture.Values["META_WA_TEST_RECIPIENT"] = "5511999990001";
         var settings = Settings.Read(fixture.Config(), fixture.Environment()); var store = new Store(settings); var workspace = new WorkspaceStore(settings);
         var config = store.FlowConfig(); config.RemindersEnabled = true; config.ReminderHour = 0; config.TemplateName = "semdor_ficticio"; store.SaveFlow(config, "ana", workspace);
         var now = DateTimeOffset.UtcNow;
@@ -64,14 +64,14 @@ public sealed class ProductionFlowTests : IDisposable {
     public async Task ProductionProviderUsesOneSenderAndRefusesInvalidOrPausedRequestsBeforeHttp(string contact, string source, bool enabled, bool allowed) {
         fixture.Values["CRM_SEND_ENABLED"] = enabled ? "true" : "false";
         var settings = Settings.Read(fixture.Config(), fixture.Environment()); var handler = new Handler();
-        var sender = new InfobipSender(settings, new HttpClient(handler)); var message = new Message { Id = Guid.NewGuid().ToString(), Text = "Orientação fictícia" };
+        var sender = new MetaCloudSender(settings, new HttpClient(handler)); var message = new Message { Id = Guid.NewGuid().ToString(), Text = "Orientação fictícia" };
         var result = await sender.Send(new() { Contact = contact, Sender = source }, message);
         Assert.Equal(allowed ? "accepted" : "failed", result.Status); Assert.Equal(allowed ? 1 : 0, handler.Calls);
-        if (allowed) { Assert.Equal(contact, handler.Last.GetProperty("to").GetString()); Assert.Equal(source, handler.Last.GetProperty("from").GetString()); }
+        if (allowed) Assert.Equal(contact, handler.Last.GetProperty("to").GetString()); // a Meta manda pelo número do PHONE_NUMBER_ID, sem "from"
     }
     [Theory][InlineData("pilot", false)][InlineData("production", true)]
     public void NewConversationUsesSameRecipientPolicy(string profile, bool allowed) {
-        fixture.Values["CRM_PROFILE"] = profile; fixture.Values["INFOBIP_TEST_RECIPIENT"] = "5511999990001";
+        fixture.Values["CRM_PROFILE"] = profile; fixture.Values["META_WA_TEST_RECIPIENT"] = "5511999990001";
         var settings = Settings.Read(fixture.Config(), fixture.Environment()); var store = new Store(settings);
         var input = new NewConversation(settings.Inboxes[0].Sender, "5511999990002", "Pessoa fictícia");
         if (allowed) Assert.Equal(input.Contact, store.Start("ana", input).Contact);
@@ -82,7 +82,7 @@ public sealed class ProductionFlowTests : IDisposable {
         public int Calls; public JsonElement Last;
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) {
             Calls++; Last = await request.Content!.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
-            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { messageId = Last.GetProperty("messageId").GetString(), status = new { groupName = "PENDING" } }) };
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { messages = new[] { new { id = "wamid.ficticio" } } }) };
         }
     }
     public void Dispose() => fixture.Dispose();

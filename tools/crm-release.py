@@ -166,11 +166,11 @@ def configuration(path, installation):
         private = backup.safe_path(values[key])
         if private.is_relative_to(root) or root.is_relative_to(private): raise ReleaseError('Dados, chaves e contas devem ficar fora da instalação.')
         paths.append(os.path.normcase(str(private)))
-    for key in ('CRM_INFOBIP_ENV','CRM_KEY_CERTIFICATE_FILE'):
+    for key in ('CRM_KEY_CERTIFICATE_FILE',):
         if values.get(key):
             private = backup.regular(values[key])
             if not Path(values[key]).is_absolute() or private.is_relative_to(root): raise ReleaseError('Arquivos privados devem ficar fora da instalação.')
-    env = {k:v for k,v in os.environ.items() if not k.upper().startswith(('CRM_', 'INFOBIP_', 'ASPNETCORE_')) and k not in ('DOTNET_STARTUP_HOOKS', 'AllowedHosts')}
+    env = {k:v for k,v in os.environ.items() if not k.upper().startswith(('CRM_', 'META_WA_', 'INFOBIP_', 'ASPNETCORE_')) and k not in ('DOTNET_STARTUP_HOOKS', 'AllowedHosts')}
     env.update(values); env['CRM_REQUIRE_EXISTING_DATABASE'] = 'true'
     return env, digest_value(paths)
 

@@ -19,7 +19,7 @@ public sealed class StaffWhatsAppTests : IDisposable {
     const string Clinica = "552225000002";
     public StaffWhatsAppTests() {
         Directory.CreateDirectory(dir);
-        settings = new() { BaseUrl = "https://test.api.infobip.com", ApiKey = "fake", Database = Path.Combine(dir, "crm.db"), SendEnabled = true,
+        settings = new() { Database = Path.Combine(dir, "crm.db"), SendEnabled = true,
             AiSuspended = true, Inboxes = [new(Clinica, "Clínica")], Agents = [new("ana", "Ana")],
             Meta = new(true, "token", "123", Clinica, "verificacao", "segredo", "v25.0") };
         store = new(settings);

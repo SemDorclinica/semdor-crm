@@ -60,7 +60,7 @@ class ReleaseTests(unittest.TestCase):
                 with self.assertRaises(release.ReleaseError): release.pack(self.published,self.package,'a'*40)
                 path.unlink(); self.assertFalse(self.package.exists())
     def test_secrets_in_appsettings_are_not_packaged(self):
-        path=self.published/'appsettings.json'; path.write_text(json.dumps({'AllowedHosts':'*','INFOBIP_API_KEY':'CANARY-PRIVATE'}))
+        path=self.published/'appsettings.json'; path.write_text(json.dumps({'AllowedHosts':'*','META_WA_TOKEN':'CANARY-PRIVATE'}))
         with self.assertRaises(release.ReleaseError): release.pack(self.published,self.package,'a'*40)
         self.assertFalse(self.package.exists())
     def test_integrity_rejects_tampering_missing_and_extra_files(self):

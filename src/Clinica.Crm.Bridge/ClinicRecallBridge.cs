@@ -78,12 +78,12 @@ public sealed class ClinicRecallBridge(ClinicaDbContext db)
         }
         if(!await db.Pacientes.AnyAsync(p=>p.Id==input.PatientId,ct))throw new InvalidOperationException("Paciente não encontrado.");
         var at=TimeZoneInfo.ConvertTime(input.SentAt,Zone).DateTime;
-        db.Contatos.Add(new(){PacienteId=input.PatientId,Tipo=TipoContato.Recall,Origem=origin,Referencia=DateOnly.FromDateTime(at),Status=StatusContato.Enviado,Canal=input.Channel=="sms"?CanalContato.Telefone:CanalContato.WhatsApp,EnviadoEm=at,EnviadoPor=input.Channel=="sms"?"CRM · SMS":"CRM · Infobip",Comentario=marker});
+        db.Contatos.Add(new(){PacienteId=input.PatientId,Tipo=TipoContato.Recall,Origem=origin,Referencia=DateOnly.FromDateTime(at),Status=StatusContato.Enviado,Canal=input.Channel=="sms"?CanalContato.Telefone:CanalContato.WhatsApp,EnviadoEm=at,EnviadoPor=input.Channel=="sms"?"CRM · SMS":"CRM · WhatsApp",Comentario=marker});
         if(input.CaseId is {} caseId) {
             var c=await db.Acompanhamentos.SingleOrDefaultAsync(c=>c.Id==caseId&&c.PacienteId==input.PatientId&&c.Tipo==TipoAcompanhamento.Recall,ct)??throw new InvalidOperationException("Recall não encontrado.");
-            db.ContatosAcompanhamento.Add(new(){AcompanhamentoPacienteId=c.Id,Idempotencia=command,Em=at,Operador=input.Channel=="sms"?"CRM · SMS":"CRM · Infobip",Canal=input.Channel=="sms"?CanalContato.Telefone:CanalContato.WhatsApp,Resultado=input.Channel=="sms"?"SMS de recall aceito pelo provedor":"Mensagem de recall aceita pela Infobip",Observacao="Envio automático registrado. Aceite não comprova entrega ou resposta. ID: "+input.MessageId});
+            db.ContatosAcompanhamento.Add(new(){AcompanhamentoPacienteId=c.Id,Idempotencia=command,Em=at,Operador=input.Channel=="sms"?"CRM · SMS":"CRM · WhatsApp",Canal=input.Channel=="sms"?CanalContato.Telefone:CanalContato.WhatsApp,Resultado=input.Channel=="sms"?"SMS de recall aceito pelo provedor":"Mensagem de recall aceita pelo WhatsApp",Observacao="Envio automático registrado. Aceite não comprova entrega ou resposta. ID: "+input.MessageId});
         }
-        db.Auditoria.Add(new(){PacienteId=input.PatientId,Acao="CrmRecall",Operador="CRM · Infobip",DataHora=at,Detalhe=origin});
+        db.Auditoria.Add(new(){PacienteId=input.PatientId,Acao="CrmRecall",Operador="CRM · WhatsApp",DataHora=at,Detalhe=origin});
         await db.SaveChangesAsync(ct);await tx.CommitAsync(ct);
         return new("recorded","Envio de recall registrado na clínica");
     }

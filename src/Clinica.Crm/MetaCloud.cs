@@ -7,13 +7,10 @@ using System.Text.Json;
 namespace Clinica.Crm;
 
 /// <summary>
-/// A API OFICIAL do WhatsApp direto da Meta (Cloud API), ao lado da Infobip. Um provedor por
-/// instalação: as variáveis META_WA_* ligam este, as INFOBIP_* ligam o outro, e as duas juntas
-/// são recusadas na partida (dois provedores para o mesmo número dariam duas verdades sobre o
-/// mesmo envio).
+/// A API OFICIAL do WhatsApp direto da Meta (Cloud API), o único provedor de WhatsApp do CRM
+/// (nov/2026: a Infobip saiu). As variáveis META_WA_* ligam o canal.
 ///
-/// Diferença que decide o desenho: a Infobip aceita o NOSSO id de mensagem; a Meta gera o dela
-/// (wamid). Para o relatório de entrega casar com a mensagem certa, o nosso id viaja em
+/// O que decide o desenho: a Meta gera o id dela (wamid), não aceita o nosso. Para o relatório de entrega casar com a mensagem certa, o nosso id viaja em
 /// <c>biz_opaque_callback_data</c>, que a Meta devolve em cada status.
 /// </summary>
 public sealed record MetaCloudOptions(bool Enabled, string Token, string PhoneNumberId, string Sender,
@@ -30,7 +27,7 @@ public sealed record MetaCloudOptions(bool Enabled, string Token, string PhoneNu
 
     /// <summary>
     /// Desligado = NENHUMA variável META_WA_*. Basta uma preenchida para todas passarem a ser
-    /// exigidas: um erro de digitação não pode desligar o canal em silêncio (a regra da Infobip).
+    /// exigidas: um erro de digitação não pode desligar o canal em silêncio.
     /// </summary>
     public static MetaCloudOptions Read(Func<string, string> get)
     {

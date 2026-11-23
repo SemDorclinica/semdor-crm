@@ -62,7 +62,7 @@ public sealed class TelefoneBrasileiroTests : IDisposable
         var rede = new Contador(); using var http = new HttpClient(rede);
         var whatsapp = new Conversation { Sender = "5522000000001", Contact = "022998999334" };
         var sms = new Conversation { Sender = SmsChannel.Sender, Contact = "022998999334" };
-        foreach (var r in new[] { await new MetaCloudSender(s, http).Send(whatsapp, new Message { Text = "Oi" }), await new InfobipSender(s, http).Send(whatsapp, new Message { Text = "Oi" }), await new SmsSender(s, http).Send(sms, new Message { Text = "Oi" }) })
+        foreach (var r in new[] { await new MetaCloudSender(s, http).Send(whatsapp, new Message { Text = "Oi" }), await new SmsSender(s, http).Send(sms, new Message { Text = "Oi" }) })
         {
             Assert.Equal("failed", r.Status); Assert.Equal(Store.ZeroNaFrente, r.Error);
         }

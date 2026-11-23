@@ -21,7 +21,16 @@ if ($env:CRM_CLINIC_URL -eq 'http://127.0.0.1:5190' -and $env:CRM_CLINIC_KEY) {
 $env:ASPNETCORE_ENVIRONMENT = 'Development'
 $env:CRM_DEMO = 'false'
 $env:CRM_PROFILE = 'pilot'
-$env:CRM_INFOBIP_ENV = Join-Path $crmSecrets 'clinica-infobip.env'
+# Segredos do WhatsApp (META_WA_*) e do SMS: KEY=VALOR, um por linha, fora do repositório.
+# nov/2026: a Infobip saiu do CRM e o CRM não lê mais arquivo de segredos sozinho.
+$crmEnv = Join-Path $crmSecrets 'clinica-crm.env'
+if (Test-Path -LiteralPath $crmEnv) {
+    foreach ($linha in Get-Content -LiteralPath $crmEnv) {
+        if ($linha -match '^\s*([A-Z][A-Z0-9_]*)\s*=(.*)$' -and $Matches[1] -notlike 'INFOBIP_*') {
+            Set-Item -Path ("env:" + $Matches[1]) -Value $Matches[2].Trim()
+        }
+    }
+}
 $env:CRM_AGENTS_FILE = Join-Path $crmSecrets 'clinica-crm-agents.json'
 $env:CRM_WEBHOOK_PORT = '5188'
 $env:CRM_SEND_ENABLED = 'true'

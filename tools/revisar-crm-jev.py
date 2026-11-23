@@ -29,9 +29,9 @@ def main():
     if args.audit:
         files = [p for p in files if p.name in ['QualityAudit.cs', 'Models.cs', 'WorkspaceStore.cs', 'Program.cs', 'Store.cs']]
     if args.clinic:
-        files = [root / ('src/Clinica.Crm/' + n) for n in ['ClinicFlow.cs','ClinicConnector.cs','ClinicContracts.cs','Store.cs','Models.cs','QualityAudit.cs','Infobip.cs']] + [root / 'src/Clinica.Crm.Bridge/ClinicAgendaBridge.cs',root / 'src/Clinica.Crm.Bridge/Program.cs']
+        files = [root / ('src/Clinica.Crm/' + n) for n in ['ClinicFlow.cs','ClinicConnector.cs','ClinicContracts.cs','Store.cs','Models.cs','QualityAudit.cs','MetaCloud.cs']] + [root / 'src/Clinica.Crm.Bridge/ClinicAgendaBridge.cs',root / 'src/Clinica.Crm.Bridge/Program.cs']
     if args.recall:
-        files = [root / ('src/Clinica.Crm/' + n) for n in ['RecallFlow.cs','Operations.cs','ClinicFlow.cs','ClinicConnector.cs','ClinicContracts.cs','Infobip.cs','RichMessaging.cs','Store.cs']] + [root / 'src/Clinica.Crm.Bridge/ClinicRecallBridge.cs']
+        files = [root / ('src/Clinica.Crm/' + n) for n in ['RecallFlow.cs','Operations.cs','ClinicFlow.cs','ClinicConnector.cs','ClinicContracts.cs','MetaCloud.cs','RichMessaging.cs','Store.cs']] + [root / 'src/Clinica.Crm.Bridge/ClinicRecallBridge.cs']
     state = {'objetivo': 'Piloto de CRM com WhatsApp Infobip, fila, resposta humana e transferência. Demo local, envio real restrito a um telefone de teste. Não está em produção.',
              'arquivos': {p.name: p.read_text(encoding='utf-8') for p in files}}
     questions = {}

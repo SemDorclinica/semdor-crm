@@ -106,7 +106,7 @@ public sealed class OperationalHealthTests : IDisposable {
         Job(new() { Id = Guid.NewGuid().ToString(), Kind = "menu", State = "uncertain", ConversationId = c.Id, MessageId = reply.Id, Description = "CANARY-PRIVATE-JOB" });
         var report = health.Inspect(); Assert.Equal(1, Assert.Single(report.Alerts.Where(a => a.Code == "DELIVERY_UNCERTAIN")).Count);
         var json = JsonSerializer.Serialize(report);
-        foreach (var secret in new[] { "CANARY", c.Contact, c.Id, c.Sender, settings.ApiKey, settings.Database, settings.BaseUrl }) Assert.DoesNotContain(secret, json);
+        foreach (var secret in new[] { "CANARY", c.Contact, c.Id, c.Sender, settings.Database }) Assert.DoesNotContain(secret, json);
         Assert.Equal("uncertain", store.Get(c.Id).Messages.Last().Status);
     }
     [Fact] public async Task UncertainJobsWithoutRecordedMessagesAndOverdueSendsRemainVisible() {

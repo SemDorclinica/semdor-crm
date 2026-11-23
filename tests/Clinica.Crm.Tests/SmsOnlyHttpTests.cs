@@ -20,7 +20,7 @@ public sealed class SmsOnlyHttpTests : IDisposable
 
     public SmsOnlyHttpTests()
     {
-        foreach (var k in new[] { "INFOBIP_BASE_URL", "INFOBIP_API_KEY", "INFOBIP_WHATSAPP_SENDER" }) fixture.Values.Remove(k);
+        foreach (var k in new[] { "META_WA_TOKEN", "META_WA_PHONE_NUMBER_ID", "META_WA_SENDER", "META_WA_VERIFY_TOKEN", "META_WA_APP_SECRET" }) fixture.Values.Remove(k);
         fixture.Values["CRM_SMS_PROVIDER"] = "zenvia"; fixture.Values["CRM_SMS_TOKEN"] = "synthetic-zenvia-token"; fixture.Values["CRM_SMS_FROM"] = "SemDor";
         _ = new Store(Settings.Read(fixture.Config(), fixture.Environment()));
     }

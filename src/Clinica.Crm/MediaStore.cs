@@ -106,9 +106,7 @@ public sealed class MediaStore(Settings settings, IConfiguration configuration, 
         // Mídia da Meta: o webhook traz só o ID; o endereço temporário é pedido à Graph API na hora.
         if (settings.Meta.Enabled && url is not null && url.StartsWith(MetaMidia, StringComparison.Ordinal))
             return url.Length is > 11 and <= 111 && url[MetaMidia.Length..].All(char.IsAsciiDigit);
-        return Uri.TryCreate(url, UriKind.Absolute, out var uri) && Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var origin)
-            && uri.Scheme == "https" && uri.Host == origin.Host && uri.IsDefaultPort && uri.UserInfo == "" && uri.Fragment == ""
-            && uri.AbsolutePath.StartsWith("/whatsapp/1/senders/", StringComparison.Ordinal) && uri.AbsolutePath.Contains("/media/", StringComparison.Ordinal);
+        return false; // só a mídia da Meta (nov/2026: a Infobip saiu)
     }
     public async Task<Attachment> Incoming(Conversation c, Message message, CancellationToken ct)
     {
@@ -160,11 +158,10 @@ public sealed class MediaStore(Settings settings, IConfiguration configuration, 
     }
 
     async Task<Attachment> Download(Conversation c, Message message, string mapping, CancellationToken ct) {
-        var meta = message.MediaUrl!.StartsWith(MetaMidia, StringComparison.Ordinal);
-        using var request = new HttpRequestMessage(HttpMethod.Get, meta ? await EnderecoMeta(message.MediaUrl[MetaMidia.Length..], ct) : message.MediaUrl);
-        request.Headers.Authorization = meta ? new AuthenticationHeaderValue("Bearer", settings.Meta.Token) : new AuthenticationHeaderValue("App", settings.ApiKey);
+        using var request = new HttpRequestMessage(HttpMethod.Get, await EnderecoMeta(message.MediaUrl![MetaMidia.Length..], ct));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", settings.Meta.Token);
         using var response = await clients.CreateClient("media").SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
-        if (!response.IsSuccessStatusCode) throw new CrmException(502, "Não foi possível recuperar o arquivo. A mídia pode ter expirado na Infobip.");
+        if (!response.IsSuccessStatusCode) throw new CrmException(502, "Não foi possível recuperar o arquivo. A mídia pode ter expirado na Meta.");
         if (response.Content.Headers.ContentLength > Limit) throw new CrmException(400, "Este arquivo excede 16 MB.");
         await using var stream = await response.Content.ReadAsStreamAsync(ct);
         var saved = await Save(c.Id, "incoming", message.FileName ?? "arquivo", stream, ct);
