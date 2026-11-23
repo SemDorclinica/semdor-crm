@@ -20,7 +20,7 @@ public sealed class AccessPolicy(WorkspaceStore workspace, Store store)
         var profile = workspace.Team().FirstOrDefault(t => t.Id == actor);
         if (profile is null) return [];
         var specialtyRouting = store.FlowConfig().RouteBySpecialty;
-        return (snapshot ?? store.List()).Where(c => profile.Role is "admin" or "supervisor"
+        return (snapshot ?? store.List()).Where(c => store.NaCaixa(c.Sender)).Where(c => profile.Role is "admin" or "supervisor"
             || c.AgentId == actor && specialtyRouting || profile.Queues.Contains(c.Queue)).ToList();
     }
     public List<ContactCard> Contacts(string actor)

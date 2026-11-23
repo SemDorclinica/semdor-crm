@@ -225,6 +225,7 @@ public static class HistoryImport
         var de = Digitos(Str(m, "from"));
         var daClinica = de.Length > 0 && (de == numeroDaClinica || de == sender) && !m.TryGetProperty("from_user_id", out _);
         var tipo = Str(m, "type");
+        if (MetaWebhooks.NaoEConteudo.Contains(tipo)) return null; // aviso de sistema da Meta: não é conversa
         string texto, tipoCrm = "TEXT"; string? midia = null, arquivo = null; var semMidia = false;
         switch (tipo)
         {
@@ -239,7 +240,7 @@ public static class HistoryImport
             default:
                 texto = ""; break;
         }
-        if (texto.Length == 0 && midia is null) texto = "Mensagem de um tipo que o CRM ainda não mostra — veja no celular da clínica.";
+        if (texto.Length == 0 && midia is null) texto = $"Mensagem de um tipo que o CRM ainda não mostra ({MetaWebhooks.NomeDoTipo(tipo)}) — veja no celular da clínica.";
         if (texto.Length > 16000) texto = texto[..16000];
         return new(id, contato, daClinica, texto, tipoCrm, em, midia, arquivo, semMidia);
     }
