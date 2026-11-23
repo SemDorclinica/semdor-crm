@@ -42,6 +42,20 @@ public sealed class OrdemDaListaETipoTests : IDisposable
 
     (string Contato, DateTimeOffset UpdatedAt)[] Ordem() => store.List().Select(c => (c.Contact, c.UpdatedAt)).ToArray();
 
+    // Número aposentado (23/11/2026): em produção, só os números configurados aparecem na caixa.
+    [Fact]
+    public void Em_producao_a_caixa_mostra_so_os_numeros_configurados()
+    {
+        var producao = new Store(new Settings
+        {
+            Production = true, Database = Path.Combine(directory, "crm-prod.db"), Agents = [new("ana", "Ana Souza")],
+            Inboxes = [new(Oficial, "WhatsApp oficial")], Meta = Opcoes
+        });
+        Assert.True(producao.NaCaixa(Oficial));
+        Assert.False(producao.NaCaixa(Antigo));
+        Assert.True(store.NaCaixa(Antigo)); // fora de produção nada some
+    }
+
     // ---------- (1) a ordem da lista ----------
 
     [Fact]

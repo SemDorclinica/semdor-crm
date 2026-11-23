@@ -66,6 +66,10 @@ public sealed partial class Store
         cmd.Parameters.AddWithValue("$id", c.Id); cmd.Parameters.AddWithValue("$sender", c.Sender);
         cmd.Parameters.AddWithValue("$contact", c.Contact); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(c)); cmd.ExecuteNonQuery();
     }
+    /// <summary>NÚMERO APOSENTADO FORA DA TELA (23/11/2026, troca para o número oficial): em produção, a caixa de entrada
+    /// mostra só as conversas dos números configurados (inboxes e SMS). As do número antigo continuam no banco, encerradas,
+    /// para auditoria e backup, mas não aparecem para a equipe.</summary>
+    public bool NaCaixa(string sender) => !settings.Production || settings.KnownSender(sender);
     public List<Conversation> List() { using var db = Open(); using var tx = db.BeginTransaction(deferred:true); return All(db).OrderByDescending(c => c.UpdatedAt).ToList(); }
     public Conversation Get(string id) { using var db = Open(); using var tx = db.BeginTransaction(deferred:true); return Read(db, id); }
     public Dictionary<string,int> ReadMarkers(string actor)
