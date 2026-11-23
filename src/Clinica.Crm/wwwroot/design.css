@@ -664,3 +664,8 @@ body:has(#login:not([hidden])) { background: var(--ground) !important; }
 .composer.is-start #replyText, .composer.is-start .composer-tools, .composer.is-start .composer-tabs, .composer.is-start #send, .composer.is-start .quick-chips, .composer.is-start #replyHint { display: none !important; }
 @media (max-width: 760px) { .composer { grid-template-areas: "start start start" "quick quick quick" "draft draft draft" "tabs tabs tabs" "tools text send" "hint hint hint"; } .start-acts { width: 100%; } .start-acts .primary { flex: 1; justify-content: center; } }
 .start-head.is-waiting strong { color: var(--ok); } .start-fail { display: block; color: var(--stop); margin-top: 4px; }
+
+/* Equipe › Editar perfil e folgas: as filas (inclusive Retenção) em linha, quebrando no celular. */
+#teamQueues { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+#teamQueues .team-queue { margin: 6px 0; min-height: 32px; align-items: center; }
+@media (max-width: 760px) { #teamQueues { flex-direction: column; gap: 0; } #teamQueues .team-queue { min-height: 40px; margin: 0; } }
