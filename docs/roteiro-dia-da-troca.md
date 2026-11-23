@@ -54,14 +54,16 @@ risco ao número da clínica.
 | 1 | servidor | Cópia do banco do CRM (`crm.db`) e do diretório de chaves | arquivo com a hora de hoje |
 | 2 | dono | Abre `https://<endereço do CRM>/coexistencia` logado como administrador, com o celular da clínica na mão | botão "Conectar o WhatsApp Business do celular" ativo |
 | 3 | dono | Na janela da Meta: escolhe **conectar o app WhatsApp Business existente**, digita o número oficial, recebe a mensagem no celular, toca **Conectar** e **Conectar à Plataforma Business**, aceita compartilhar o histórico, cola o código e termina | a página mostra "Número oficial conectado" e "Coexistência: confirmada" |
-| 4 | dono | Logo em seguida (a Meta dá **24 horas** e só uma vez): **Pedir contatos e histórico à Meta** | data do pedido na página; conversas antigas chegando ao CRM aos poucos |
-| 5 | dono | **Ver o que migra** e depois **Migrar os modelos** | tabela: cada modelo "migrado"; os "falhou" e "não migra" dizem por quê |
-| 6 | dono | No Gerenciador do WhatsApp, forma de pagamento na conta nova | conta sem aviso de pagamento |
-| 7 | servidor | Dar ao usuário do sistema (o do `META_WA_TOKEN`) acesso à conta nova, no Business Suite › Usuários do sistema › Atribuir ativos | o token atual lista os modelos da conta nova |
-| 8 | servidor | Trocar no `production.env` as três variáveis que a página mostra: `META_WA_PHONE_NUMBER_ID`, `META_WA_SENDER`, `META_WA_WABA_ID`; se houver, `CRM_CLINICAL_SENDER` também | página e `production.env` com os mesmos valores |
-| 9 | servidor | Rodar o comando de migração do remetente do PR (junta as conversas do número atual no oficial), depois reiniciar o CRM | `/health/ready` ok; conversas antigas abertas no CRM, uma por paciente |
+| 4 | servidor | Dar ao usuário do sistema (o do `META_WA_TOKEN`) acesso à conta nova, no Business Suite › Usuários do sistema › Atribuir ativos | o token atual lista os modelos da conta nova |
+| 5 | servidor | Trocar no `production.env` as três variáveis que a página mostra: `META_WA_PHONE_NUMBER_ID`, `META_WA_SENDER`, `META_WA_WABA_ID`; se houver, `CRM_CLINICAL_SENDER` também | página e `production.env` com os mesmos valores |
+| 6 | servidor | Rodar o comando de migração do remetente do PR (junta as conversas do número atual no oficial), depois reiniciar o CRM | `/health/ready` ok; conversas antigas abertas no CRM, uma por paciente |
+| 7 | dono | Logo em seguida (a Meta dá **24 horas** e só uma vez): **Pedir contatos e histórico à Meta** | data do pedido na página; conversas antigas chegando ao CRM aos poucos |
+| 8 | dono | **Ver o que migra** e depois **Migrar os modelos** | tabela: cada modelo "migrado"; os "falhou" e "não migra" dizem por quê |
+| 9 | dono | No Gerenciador do WhatsApp, forma de pagamento na conta nova | conta sem aviso de pagamento |
 | 10 | dono | Teste real: mandar do celular pessoal ao número oficial, responder pelo CRM e depois pelo celular | as duas respostas no CRM e no celular |
 | 11 | dono | Um médico manda uma pergunta ao número oficial | a resposta do sistema chega a ele, e a conversa **não** aparece na caixa de entrada de pacientes |
+
+> ⚠️ **Ordem (corrigida em 23/11/2026):** a importação do histórico só aceita webhooks cujo `phone_number_id` é o `META_WA_PHONE_NUMBER_ID` configurado (`HistoryImport.cs:114`). Por isso o número oficial precisa estar nas variáveis (passos 4 a 6) **antes** de pedir contatos e histórico (passo 7) — pedido antes da troca, o histórico chega e é descartado, e a Meta só o envia uma vez. Os passos 4 a 7 cabem com folga nas 24 h. `CRM_IMPORTAR_HISTORICO_CELULAR=true` já precisa estar no `production.env`; no passo 5, inclua também `META_WA_REMETENTE_ANTERIOR` (número atual, só dígitos) para a migração do passo 6.
 
 ### Aposentar o número atual
 
