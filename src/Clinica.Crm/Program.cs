@@ -123,6 +123,8 @@ RecoveryGuard.ValidateStartup(settings, app.Configuration);
 using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 DeploymentCheck.RequireExisting(settings, app.Configuration);
 app.Services.GetRequiredService<Store>();
+// O tipo de mensagem do WhatsApp que o CRM não mostra (ou descarta por não ser conteúdo) vai ao log: só o NOME do tipo.
+MetaWebhooks.AoTipoNaoMostrado = tipo => app.Logger.LogWarning("WhatsApp: tipo de mensagem não mostrado na conversa: {Tipo}", tipo);
 // TROCA PARA O NÚMERO OFICIAL (nov/2026): com META_WA_REMETENTE_ANTERIOR (o número aposentado, só dígitos), as
 // conversas dele passam para o META_WA_SENDER atual, juntando as que já existirem lá. Idempotente: depois da
 // primeira partida não há mais nada no número anterior. Sem a variável, nada acontece.
