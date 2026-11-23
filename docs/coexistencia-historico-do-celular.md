@@ -36,7 +36,7 @@ https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/smb_a
 | Mensagem sem telefone (só BSUID) fica de fora e é contada (`SemTelefone`) | `HistoryImport.Ler` |
 | Resumo só com contagens (nunca texto, nome ou telefone) | `Store.ResumoDaImportacao` |
 
-## Integração no `Program.cs` (frente A, Raio-X)
+## Integração no `Program.cs` (frente A, Raio-X) — itens 1 e 2 já ligados (commit ad7250e)
 
 1. Registro: `if (HistoryImport.Ligado(builder.Configuration)) builder.Services.AddHostedService<HistoryImportWorker>();`
 2. Webhook POST: quando `HistoryImport.Ligado(...)` e `HistoryImport.TemHistorico(raiz)`, chamar
@@ -58,9 +58,9 @@ https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks/reference/smb_a
 
 ## O que NÃO foi feito (e por quê)
 
-- **Ligação no `Program.cs`** (rota e registro): é arquivo da frente A; os três pontos estão acima.
+- **Ligação no `Program.cs`**: registro e rota já ligados pela frente A; falta o item 3 (não lidas).
 - **Selo visual** "importada do celular" e a exclusão das não lidas: dependem do `Program.cs`/telas.
-- **BSUID sem telefone**: as mensagens sem telefone são contadas e ficam de fora; quando a frente A definir a
-  chave por BSUID, a importação pode passar a usá-la.
+- **BSUID sem telefone**: as mensagens do histórico sem telefone são contadas e ficam de fora. A frente A
+  já abre conversa pelo BSUID no tempo real; levar isso à importação fica para depois.
 - **Estatísticas por dia** (resumo diário, métricas) contam as mensagens antigas no dia original delas.
 - **Fases e `progress`** não são mostrados na tela; o resumo (`ResumoDaImportacao`) é só para conferir.
