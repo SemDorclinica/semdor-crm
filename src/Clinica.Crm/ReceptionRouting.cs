@@ -131,6 +131,7 @@ public sealed partial class Store {
                 if (option.AgentId is {} id && EligibleTeam(db,c).Any(p => p.Id == id)) { c.AgentId = id; MarkHumanTaken(db, c); }
             }
             if (group.Length > 0) c.ServiceGroup = group;
+            EtiquetarSetor(db, c, option.Label);
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", config.RouteBySpecialty
                 ? $"Escolheu {option.Label}; " + (c.AgentId is null ? "aguardando responsável disponível" : "encaminhado ao responsável")
                 : $"Escolheu {c.ServiceGroup} / {option.Label}; aguardando a equipe em {c.Queue}"));

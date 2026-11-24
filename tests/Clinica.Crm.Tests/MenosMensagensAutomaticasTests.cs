@@ -82,6 +82,32 @@ public sealed class MenosMensagensAutomaticasTests : IDisposable {
         Assert.DoesNotContain(Saidas(Conversa(phone)), j => j.State == "queued");
     }
 
+    // Nov/2026: a escolha do menu vira a etiqueta do setor na conversa (uma de setor por vez; as manuais ficam).
+    [Fact] public void Escolha_do_menu_vira_etiqueta_do_setor_e_troca_sem_tirar_as_manuais() {
+        var (phone, menu) = Saudacao();
+        store.Etiquetar(Conversa(phone).Id, "ana", ["convenio"], workspace.Etiquetas().Select(e => e.Id).ToHashSet());
+        store.Receive([Input(phone, menu.Interactive!.Choices[1].Id)]);
+        var c = Conversa(phone);
+        var setor = Store.IdDaEtiquetaDoSetor(c.ReceptionTopic);
+        Assert.Equal(["convenio", setor], c.Labels);
+        var etiquetas = workspace.Etiquetas();
+        Assert.Equal(c.ReceptionTopic, etiquetas.Single(e => e.Id == setor).Name);
+        Assert.Contains(etiquetas, e => e.Id == "agendar"); // as de partida não somem ao criar a do setor
+        Assert.DoesNotContain(Saidas(c), j => j.State == "queued" && j.Kind != "route");
+        // A equipe tira à mão e a etiqueta não volta sozinha numa mensagem qualquer.
+        c = store.Etiquetar(c.Id, "ana", ["convenio"], etiquetas.Select(e => e.Id).ToHashSet());
+        store.Receive([Input(phone, "obrigada")]);
+        Assert.Equal(["convenio"], Conversa(phone).Labels);
+    }
+
+    [Fact] public void Escrever_numa_conversa_encerrada_reabre() {
+        var (phone, menu) = Saudacao(); store.Receive([Input(phone, "acupuntura")]);
+        var c = Conversa(phone); c = store.Change(c.Id, "ana", "claim", new(c.Version, null, null));
+        c = store.Change(c.Id, "ana", "close", new(c.Version, null, null)); Assert.True(c.Closed);
+        var r = store.Reserve(c.Id, "ana", new Reply(c.Version, Guid.NewGuid().ToString(), "Olá, voltamos a falar", null, null));
+        Assert.False(r.Conversation.Closed); Assert.Equal("ana", r.Conversation.AgentId);
+    }
+
     [Fact] public void Primeira_mensagem_que_ja_e_pedido_pula_o_menu_e_recebe_uma_mensagem_so() {
         var phone = Telefone();
         store.Receive([Input(phone, "Oi, gostaria de marcar fisioterapia da mão, meu plano é fictício"), Input(phone, "pode ser de tarde")]);

@@ -54,5 +54,5 @@ test('retorno vencido e espera em expediente permanecem visíveis na fila',()=>{
  const urgentAi=row({attendanceMode:'ai',priority:'Urgente'});
  assert.ok(urgentAi.includes('Aguardando responsável')&&!urgentAi.includes('IA'));
  assert.ok(urgentAi.includes('Urgente'));
- assert.ok(row({closed:true,resolution:{outcome:'scheduled'}}).includes('Consulta agendada'));
+ assert.ok(!row({closed:true,resolution:{outcome:'scheduled'}}).includes('Consulta agendada')) // nov/2026: a lista não marca encerrada;
 });

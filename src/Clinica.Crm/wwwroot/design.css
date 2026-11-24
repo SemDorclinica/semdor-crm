@@ -290,7 +290,6 @@ body:has(#navigation[hidden]) .app-header .brand { position: static !important; 
 .inbox-tabs button::after { display: none !important; }
 .inbox-tabs button b { font-size: 11px; min-width: 18px; height: 18px; border-radius: 99px; background: #dfe4ee; color: var(--ink-2); display: inline-grid; place-items: center; padding: 0 5px; }
 .inbox-tabs button.selected b { background: var(--brand); color: #fff; }
-.inbox-tabs button[data-filter="closed"] { flex: 0 0 38px; }
 .list-filters { padding: 10px 16px 0 !important; }
 .search-field { position: relative; display: flex; align-items: center; }
 .search-field > span[data-icon] { position: absolute; left: 12px; color: var(--ink-3); pointer-events: none; display: inline-flex; z-index: 1; }
