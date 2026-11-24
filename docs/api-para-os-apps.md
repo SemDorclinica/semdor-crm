@@ -430,3 +430,46 @@ desligado até a clínica decidir, porque ele marca a mensagem como lida.
 - **★ por pessoa.** A ★ é da conversa, para toda a equipe, porque ajuda quem pega a conversa depois.
 - **"Escrevendo" no CRM web.** Fica para a F4.
 - **"Marcar como não lida".** Já existia (§13); nada mudou.
+
+## 16. "CRM com cara de WhatsApp", parte 2: endereço, contato do médico, serviços e enviar mais tarde (24/11/2026)
+
+Frente F2 do mesmo plano (§15). Na documentação oficial da Meta, conferida em 24/11/2026:
+- `.../messages/location-messages`: latitude e longitude obrigatórias; nome e endereço opcionais.
+- `.../messages/contacts-messages`: só `name.formatted_name` é obrigatório; com `wa_id`, o cartão mostra "Conversar".
+- `.../messages/send-messages`: localização e contato são mensagens de atendimento, ou seja, **só dentro da janela de 24 h**; fora dela, só modelo.
+
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `GET /api/share` | — | `AppShareOptions(Location?, Contacts, Services)`: o que o clipe oferece |
+| `POST /api/share/location` · `/contacts` · `/services` (só a gestão) | `AppLocation` · `AppContactCard` · `AppService` (Id vazio cria) | `AppShareOptions` · `400` campo inválido, telefone fora do formato ou **preço no texto do serviço** |
+| `POST /api/share/services/{id}/image` (multipart, só a gestão; `remove=true` tira) · `GET …/image` | um arquivo de imagem | `AppShareOptions` · a imagem |
+| `POST /api/conversations/{id}/share` | `AppShare(Version, Id, Kind = "location" \| "contact" \| "service", ItemId?)` | `AppConversation`; a mensagem vem com `Type` `LOCATION`/`CONTACTS` (e `Location`/`SharedContact`), `IMAGE` (serviço com imagem) ou `TEXT` · `409` não configurado ou fora da janela |
+| `POST /api/conversations/{id}/scheduled` | `AppSchedule(Id, Text, At, AttachmentId?, Template?)` | `AppConversation` com `Scheduled` · `400` horário fora de 1 min a 30 dias · `409` texto livre depois do fim da janela (a frase diz até que horas) ou 20 agendadas |
+| `POST /api/conversations/{id}/scheduled/{scheduleId}/cancel` | — | `AppConversation` · `403` quem não agendou e não é da gestão · `409` já saiu |
+
+**Campos novos:** `AppMessage.Location` e `SharedContact` e `AppConversation.Scheduled` (`AppScheduledMessage`: `State` "agendada" | "enviando" | "enviada" | "cancelada" | "falhou", com `Error` e `MessageId`).
+Records novos: `AppLocation`, `AppContactCard`, `AppSharedContact`, `AppService`, `AppShareOptions`, `AppShare`, `AppSchedule`, `AppScheduledMessage`.
+O app antigo mostra a mensagem de localização ou de contato pelo `Text` ("📍 Nome — endereço", "👤 Nome — Acupuntura").
+
+**Como sai:**
+- **Endereço, contato e serviço** saem como RESPOSTA de quem clicou, pelo mesmo `Store.Reserve/Complete` do Enviar. Valem a janela de 24 h, a idempotência pelo `Id`, o "todos escrevem" e a trilha.
+- **O serviço** vai como imagem com legenda (`*Título*` + texto) ou só como texto, sem preço (decisão do dono). O CRM recusa "R$ 150" no cartão.
+- **O agendado** sai a cada volta de 30 s (`EnviosAgendadosWorker`), como RESPOSTA de quem agendou, pelo mesmo `RichMessaging.Prepare` → `Reserve` → envio → `Complete`. Recusa do provedor ou da regra vira **"falhou"**, com a frase na conversa e na trilha, e nunca é repetida sozinha.
+- **A janela de 24 h é conferida duas vezes:** ao agendar, porque a recusa às 3 da manhã ninguém veria, e de novo ao enviar.
+
+Testes: `EnviosDaClinicaTests` e `ApiParaOsAppsTests.Endereco_contato_servico_e_agendamento_seguem_o_contrato`.
+SHA-256 do contrato com estes records: `ea2746491e5018a0ee4649210dc94ebb69ca8201a080335327e3831b82f869c0`.
+
+🧑‍💻 **UX** — o clipe ganha Endereço, Contato e Serviços: um clique e o paciente recebe o mapa, o cartão do médico ou o
+serviço, sem a secretária digitar endereço. "Enviar mais tarde" fica visível na conversa, com quem agendou e um "Cancelar".
+🛠️ **DX** — um arquivo (`EnviosDaClinica.cs`: configuração, envio, agendamento e o trabalhador) e duas linhas no
+`Program.cs`. Nenhuma regra de envio nova: tudo passa por `Reserve/Complete`. Sem tabela nova: configuração e índice dos
+agendamentos ficam na `workspace` (`share-*`, `scheduled`); o detalhe do agendamento, na conversa.
+🤝 **CX** — nada é cobrado à parte: endereço, contato e serviço são mensagens de atendimento, grátis dentro da janela. O
+modelo agendado é cobrado como qualquer modelo. Sem a gestão configurar, o clipe não mostra endereço, contato nem serviços.
+
+**O que NÃO foi feito:**
+- **Agendar endereço, contato ou serviço.** Só texto, anexo ou modelo; os outros saem na hora.
+- **Repetir um agendado que falhou.** A pessoa vê a frase e envia ou reagenda.
+- **Agendamento recorrente.** Não foi pedido; os lembretes da agenda continuam na automação.
+- **Localização pelo endereço digitado.** O CRM não consulta mapa: a gestão informa latitude e longitude.

@@ -81,6 +81,8 @@ public sealed class Conversation
     public PendingMenu? Menu { get; set; }
     /// <summary>As etiquetas da conversa (ids de <see cref="EtiquetaDaConversa"/>, nov/2026): ficam no CRM, não usam as do celular.</summary>
     public List<string> Labels { get; set; } = [];
+    /// <summary>"Enviar mais tarde" (§16): as mensagens agendadas desta conversa, de todas as pessoas, com a situação de cada uma.</summary>
+    public List<EnvioAgendado> Scheduled { get; set; } = [];
     /// <summary>Quem da equipe está escrevendo nesta conversa agora (ids de agente; <see cref="QuemEscreve"/>). Calculado: não se grava.</summary>
     public string[] Typing => QuemEscreve.Agora(Id);
     public string AttendanceMode { get; set; } = "assisted";
@@ -127,6 +129,10 @@ public sealed class Message
     /// <summary>Esta mensagem É uma reação (do paciente, recebida): aponta a mensagem reagida (o nosso Id). A tela nova a esconde e
     /// mostra o emoji no balão; a antiga continua mostrando o texto "Reagiu com 👍".</summary>
     public string? ReactionTo { get; set; }
+    /// <summary>Mensagem de LOCALIZAÇÃO enviada (Type "LOCATION"): o endereço da clínica (§16).</summary>
+    public LocalizacaoEnviada? Location { get; set; }
+    /// <summary>Cartão de CONTATO enviado (Type "CONTACTS"): o profissional (§16).</summary>
+    public ContatoEnviado? SharedContact { get; set; }
     /// <summary>★ Mensagem importante (marcada pela equipe; vale para todos da conversa).</summary>
     public bool Starred { get; set; }
     public string? StarredBy { get; set; }
