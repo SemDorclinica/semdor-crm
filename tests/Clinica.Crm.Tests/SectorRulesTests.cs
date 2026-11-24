@@ -179,10 +179,11 @@ public sealed class SectorRulesTests : IDisposable {
         Assert.Contains(sent.Audit, a => a.Action == "Reabriu ao escrever para o paciente");
     }
 
-    [Fact] public void Conversa_de_outra_pessoa_continua_pedindo_transferencia() {
+    [Fact] public void Conversa_de_outra_pessoa_aceita_a_resposta_e_continua_com_ela() {
+        // Todos escrevem (nov/2026, decisão da direção): antes pedia transferência.
         var c = Answer("acupuntura"); c = store.TakeHuman(c.Id, "bia", c.Version);
-        var e = Assert.Throws<CrmException>(() => store.Reserve(c.Id, "caio", new(c.Version, Guid.NewGuid().ToString(), "Oi")));
-        Assert.Equal(409, e.Status); Assert.Contains("Bia", e.Message); Assert.Equal("bia", store.Get(c.Id).AgentId);
+        var (depois, _, criada) = store.Reserve(c.Id, "caio", new(c.Version, Guid.NewGuid().ToString(), "Oi"));
+        Assert.True(criada); Assert.Equal("bia", depois.AgentId); Assert.Contains(depois.Audit, a => a.Action.Contains("Bia"));
     }
 
     public void Dispose() { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(dir, true); }

@@ -31,7 +31,7 @@ public sealed class WorkspaceTests : IDisposable
         Assert.Single(store.AddNote(c.Id,"ana",input).Notes);
         Assert.Throws<CrmException>(()=>store.AddNote(c.Id,"bia",input));
         c=store.Change(c.Id,"ana","transfer",new(c.Version,"bia","Agendamento"));
-        Assert.Single(c.Notes); Assert.Throws<CrmException>(()=>store.AddNote(c.Id,"ana",new(c.Version,Guid.NewGuid().ToString(),"Bloqueada")));
+        Assert.Single(c.Notes); Assert.Equal(2, store.AddNote(c.Id,"ana",new(c.Version,Guid.NewGuid().ToString(),"Todos escrevem (nov/2026)")).Notes.Count);
     }
     [Fact] public void ReopeningRetainsHistoryAndCannotResetWhatsAppWindow()
     {

@@ -359,7 +359,7 @@ public sealed partial class Store
         if(ack is not null)EnqueueText(db,c,"ack",ack);Save(db,c);return true;
     });
     public Conversation SetSpecialty(string id,string actor,int version,string code,WorkspaceStore workspace) => Write(db=>
-    {var c=Read(db,id);Check(c,version);if(c.AgentId!=actor&&!workspace.Manager(actor))throw new CrmException(403,"Somente o responsável ou a gestão pode alterar a especialidade.");
+    {var c=Read(db,id);CheckTeam(c,version);if(c.AgentId!=actor&&!workspace.Manager(actor))throw new CrmException(403,"Somente o responsável ou a gestão pode alterar a especialidade.");
         if(code is null)throw new CrmException(400,"Especialidade inválida.");
         if(code.Length>0&&!Specialties().Any(s=>s.Code==code&&s.Active))throw new CrmException(400,"Especialidade não disponível no catálogo.");
         c.SpecialtyCode=code;c.Audit.Add(new(DateTimeOffset.UtcNow,actor,"Especialidade do atendimento: "+code));Save(db,c);return c;});

@@ -94,14 +94,15 @@ public sealed class MediaHttpTests : IDisposable {
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode); Assert.DoesNotContain("%PDF", await response.Content.ReadAsStringAsync());
         Assert.Equal(1, handler.Calls);
     }
-    [Fact] public async Task SlowConversionCannotReturnAFileAfterOwnershipChanges() {
+    // Todos escrevem (nov/2026): a conversa mudar de dono durante a conversão não recusa mais o arquivo.
+    [Fact] public async Task SlowConversionStillReturnsTheFileAfterOwnershipChanges() {
         using var client = await Client("ana"); using var form = new MultipartFormDataContent();
         form.Add(new ByteArrayContent("OggS synthetic source"u8.ToArray()), "file", "Gravação.ogg"); form.Add(new StringContent("true"), "recording");
         var responseTask = client.PostAsync($"/api/conversations/{conversation.Id}/attachments", form);
         await converter.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
         var c = store.Get(conversation.Id); store.Change(c.Id, "ana", "transfer", new(c.Version, "admin", "Recepção"));
         converter.Release.TrySetResult(); using var response = await responseTask;
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode); Assert.DoesNotContain("audio/ogg", await response.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
     [Fact] public async Task UnassignedConversationAcceptsTheFileAndSendingTakesIt() {
         // Uma conversa nova, sem responsável: é o caso da recepção (o clipe aceso, ninguém assumiu).
@@ -117,12 +118,13 @@ public sealed class MediaHttpTests : IDisposable {
         store.Reserve(nova.Id, "ana", reply, prepared);
         Assert.Equal("ana", store.Get(nova.Id).AgentId);
     }
-    [Fact] public async Task ConversationOfAnotherAgentStillRefusesTheFile() {
+    // Todos escrevem (nov/2026): quem vê a fila anexa na conversa de outra pessoa.
+    [Fact] public async Task ConversationOfAnotherAgentAcceptsTheFile() {
         var p = workspace.Team().Single(x => x.Id == "bia"); p.Queues = ["Recepção"]; workspace.SaveTeam(p, "admin");
         using var client = await Client("bia"); using var form = new MultipartFormDataContent();
         form.Add(new ByteArrayContent("%PDF-1.4 synthetic"u8.ToArray()), "file", "Laudo.pdf");
         var status = (await client.PostAsync($"/api/conversations/{conversation.Id}/attachments", form)).StatusCode;
-        Assert.True(status is HttpStatusCode.Conflict or HttpStatusCode.Forbidden, status.ToString());
+        Assert.Equal(HttpStatusCode.OK, status);
     }
     [Fact] public async Task UploadRequiresCsrfAndRejectsAmbiguousRecordingFlag() {
         using var client = await Client("ana");

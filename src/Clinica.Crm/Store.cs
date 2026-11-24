@@ -57,15 +57,16 @@ public sealed partial class Store
         var c = cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<Conversation>(json)! : throw new CrmException(404, "Conversa não encontrada.");
         c.ServiceClock = FlowRead<ServiceClock>(db, "service-clock", id) ?? new(); return c;
     }
-    /// <summary>A <c>Version</c> é o "alguém da equipe mexeu" (nov/2026, pedido da direção): só sobe com ação de
-    /// gente ou da automação (assumir, transferir, encerrar, responder, nota…). Mensagem do paciente que só chega,
-    /// "entregue", "lido" e a conclusão de um envio não sobem a versão (<paramref name="bump"/> falso): antes, cada
-    /// recibo da Meta derrubava o clique da secretária com "Alguém mexeu nesta conversa". A tela continua
-    /// percebendo a novidade pelo <c>UpdatedAt</c>, que muda sempre.</summary>
+    /// <summary>A <c>Version</c> sobe a cada gravação (a IA e a automação usam isso para não aprovar rascunho velho). O
+    /// "alguém da equipe mexeu" (nov/2026, pedido da direção) é a <c>TeamVersion</c>: só ação de gente ou da automação
+    /// (assumir, transferir, encerrar, responder, nota…) a move. Mensagem do paciente que só chega, "entregue", "lido",
+    /// a conclusão de um envio e o eco do celular gravam com <paramref name="bump"/> falso: antes, cada recibo da Meta
+    /// derrubava o clique da secretária com "Alguém mexeu nesta conversa".</summary>
     private static void Save(SqliteConnection db, Conversation c, bool bump = true)
     {
         NormalizeConversationWorkflow(c);
-        if (bump) c.Version++;
+        c.Version++;
+        if (bump) c.TeamVersion = c.Version;
         c.UpdatedAt = DateTimeOffset.UtcNow;
         using var cmd = db.CreateCommand();
         cmd.CommandText = "INSERT INTO conversations VALUES($id,$sender,$contact,$data) ON CONFLICT(id) DO UPDATE SET data=$data";
@@ -148,7 +149,7 @@ public sealed partial class Store
     public static readonly string[] Priorities = ["Normal", "Alta", "Urgente"];
     public Conversation Details(string id, string actor, ConversationDetails input) => Write(db =>
     {
-        var c = Read(db, id); Check(c, input.Version); Owner(c, actor);
+        var c = Read(db, id); CheckTeam(c, input.Version); Owner(c, actor);
         if (!Stages.Contains(input.Stage) || !Priorities.Contains(input.Priority)) throw new CrmException(400, "Etapa ou prioridade inválida.");
         c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name,
             $"Etapa: {c.Stage} → {input.Stage}. Prioridade: {c.Priority} → {input.Priority}."));
@@ -165,7 +166,7 @@ public sealed partial class Store
             if (previous.AgentId != actor || previous.Text != input.Text) throw new CrmException(409, "Identificador de nota já utilizado.");
             return c;
         }
-        Check(c, input.Version); // Todos escrevem (nov/2026): nota interna também não pede ser o responsável.
+        CheckTeam(c, input.Version); // Todos escrevem (nov/2026): nota interna também não pede ser o responsável.
         c.Notes.Add(new(input.Id, input.Text, actor, DateTimeOffset.UtcNow));
         c.Audit.Add(new(DateTimeOffset.UtcNow, settings.Agents.Single(a => a.Id == actor).Name, "Adicionou uma nota interna"));
         Save(db, c); return c;
@@ -234,11 +235,18 @@ public sealed partial class Store
     }
     private static void Check(Conversation c, int version)
     { if (c.Version != version) throw new CrmException(409, "A conversa mudou. Atualize e tente novamente."); }
+    /// <summary>O 409 das ações da equipe: passa se quem clica já via a última ação de gente, mesmo que depois dela
+    /// tenham chegado mensagem do paciente ou recibos. A IA e a automação continuam no <see cref="Check"/> estrito.</summary>
+    private static void CheckTeam(Conversation c, int version)
+    {
+        var piso = c.TeamVersion == 0 ? c.Version : c.TeamVersion;
+        if (version < piso || version > c.Version) throw new CrmException(409, "A conversa mudou. Atualize e tente novamente.");
+    }
     private static void Owner(Conversation c, string actor)
     { if (c.Closed || c.AgentId != actor) throw new CrmException(409, "Assuma uma conversa aberta antes de alterar ou responder."); }
     public Conversation Change(string id, string actor, string action, Change input) => Write(db =>
     {
-        var c = Read(db, id); Check(c, input.Version);
+        var c = Read(db, id); CheckTeam(c, input.Version);
         if(!new AccessPolicy(new WorkspaceStore(settings),this).CanRead(actor,c))throw new CrmException(403,"Atendimento fora das suas filas.");
         if (c.Messages.Any(m => m.Status == "sending")) throw new CrmException(409, "Aguarde o envio em andamento.");
         string note;
@@ -286,7 +294,7 @@ public sealed partial class Store
             if (old.AgentId != actor || old.Text != (input.Template is not null ? prepared?.Text : text) || old.AttachmentId != input.AttachmentId || old.ReplyToId != input.ReplyToId || JsonSerializer.Serialize(old.Template) != JsonSerializer.Serialize(input.Template)) throw new CrmException(409, "Identificador de envio já utilizado.");
             return (c, old, false);
         }
-        Check(c, input.Version); TakeForSending(db, c, actor);
+        CheckTeam(c, input.Version); TakeForSending(db, c, actor);
         if(prepared?.TemplateCategory=="MARKETING" && FlowRead<RecallOptOut>(db,"recall-optout",c.Contact) is not null)
             throw new CrmException(409,"Este contato pediu para não receber marketing e convites de retorno. Mensagens de atendimento continuam disponíveis.");
         if (prepared?.Template is null && !sms && DateTimeOffset.UtcNow - c.LastIncoming >= TimeSpan.FromHours(24))

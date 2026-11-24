@@ -50,7 +50,9 @@ public sealed class TodosEscrevemTests : IDisposable
         store.Complete(c.Id, enviada.Id, new SendResult("accepted", null));
         store.Receipts([new Receipt(enviada.Id, "delivered"), new Receipt(enviada.Id, "seen")]);
         store.Receive([Entrada("Obrigada!")]);
-        Assert.Equal(tela, store.Get(c.Id).Version);
+        var agora = store.Get(c.Id);
+        Assert.True(agora.Version > tela);          // a versão técnica andou (a IA usa isso)…
+        Assert.Equal(tela, agora.TeamVersion);       // …mas a da equipe, não
         // E o próximo passo dela passa, sem "Alguém mexeu nesta conversa".
         store.Reserve(c.Id, "ana", new Reply(tela, Guid.NewGuid().ToString(), "Disponha!"));
     }

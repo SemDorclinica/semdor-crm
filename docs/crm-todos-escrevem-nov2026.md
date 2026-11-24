@@ -27,10 +27,13 @@ Decisão da direção (entre três opções: todos escrevem, só a direção fur
   - a conclusão do próprio envio;
   - o eco do celular, na coexistência.
 - Numa conversa ativa, quase todo clique da secretária levava o 409.
-- Agora a versão sobe só com ação da equipe ou da automação: assumir, transferir, encerrar, responder, nota, roteamento.
-- Ela também sobe quando a mensagem do paciente **muda o estado** da conversa: reabre, troca de dono, de fila ou de modo.
-- O `UpdatedAt` continua mudando sempre, e é por ele que a tela percebe a mensagem nova (`ConversasDoWhatsApp.razor`, releitura por `Version` **ou** `UpdatedAt`).
-- Onde está: `Store.Save(db, c, bump)`. `Receive`, `Receipts`, `Complete`, o eco da coexistência e a recuperação de envio interrompido gravam com `bump: false`.
+- Agora há duas versões. A `Version` continua subindo a cada gravação, porque a IA e a automação dependem dela para não aprovar um rascunho velho. O aviso de conflito das ações da equipe passou a comparar com a nova `TeamVersion`, que só muda com ação de gente ou da automação: assumir, transferir, encerrar, responder, nota, roteamento.
+- A `TeamVersion` também muda quando a mensagem do paciente **muda o estado** da conversa: reabre, troca de dono, de fila ou de modo.
+- Onde está:
+  - `Store.Save(db, c, bump)`. `Receive`, `Receipts`, `Complete`, o eco da coexistência e a recuperação de envio interrompido gravam com `bump: false`;
+  - `Store.CheckTeam` é o 409 das ações da equipe e passa se quem clica já via a última ação de gente;
+  - `Check` continua estrito para a IA (`AiReception`, `AiAutomation`).
+- Conversas antigas começam com `TeamVersion` zero e usam a versão inteira até a primeira ação nova.
 
 ## UX
 - A secretária e a direção respondem a qualquer conversa sem pedir transferência e sem esperar quem assumiu.

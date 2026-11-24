@@ -61,7 +61,7 @@ public sealed partial class Store {
         }
         if (All(db).Any(other => other.Id != id && other.Transfers.Any(t => t.Id == input.Id)))
             throw new CrmException(409, "Identificador de transferência já utilizado em outra conversa.");
-        Check(c, input.Version);
+        CheckTeam(c, input.Version);
         if (c.Closed || c.AgentId is null) throw new CrmException(409, "A conversa precisa estar aberta e ter responsável.");
         if (c.AgentId != actor && !TeamProfiles(db).Any(p => p.Id == actor && p.Role is "admin" or "supervisor"))
             throw new CrmException(403, "Somente o responsável ou a gestão pode solicitar a transferência.");
@@ -139,7 +139,7 @@ public sealed partial class Store {
         Save(db, c); return c.Id;
     });
     public Conversation Followup(string id, string actor, FollowupChange input) => Write(db => {
-        var c = Read(db, id); WorkflowAccess(db, actor, c); Check(c, input.Version); Owner(c, actor);
+        var c = Read(db, id); WorkflowAccess(db, actor, c); CheckTeam(c, input.Version); Owner(c, actor);
         var now = presenceClock.GetUtcNow();
         if (!FollowupStates.ContainsKey(input.State) || input.State == "later" && (input.ResumeAt is null || input.ResumeAt <= now || input.ResumeAt > now.AddYears(1))
             || input.State != "later" && input.ResumeAt is not null) throw new CrmException(400, "Escolha o acompanhamento e um horário futuro de até um ano para retomar.");
@@ -148,7 +148,7 @@ public sealed partial class Store {
         Save(db, c); return c;
     });
     public Conversation PinNote(string id, string actor, PinNoteChange input) => Write(db => {
-        var c = Read(db, id); WorkflowAccess(db, actor, c); Check(c, input.Version); Owner(c, actor);
+        var c = Read(db, id); WorkflowAccess(db, actor, c); CheckTeam(c, input.Version); Owner(c, actor);
         if (!c.Notes.Any(n => n.Id == input.NoteId)) throw new CrmException(404, "Nota não encontrada.");
         if (input.Pinned && !c.PinnedNoteIds.Contains(input.NoteId)) {
             if (c.PinnedNoteIds.Count >= 5) throw new CrmException(409, "Mantenha até cinco notas fixadas por conversa.");

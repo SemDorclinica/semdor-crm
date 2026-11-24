@@ -29,7 +29,7 @@ public sealed partial class Store
     public BookingOfferView[] BookingHistory(string id) { using var db = Open(); return AiItems<BookingOffer>(db, "booking")
         .Where(o => o.ConversationId == id && o.Command is not null).OrderByDescending(o => o.CreatedAt).Take(40).Select(o => o.View()).ToArray(); }
     internal void SaveBookingOffer(BookingOffer offer, int version) => Write(db => {
-        var c = Read(db, offer.ConversationId); Check(c, version); Owner(c, offer.Actor);
+        var c = Read(db, offer.ConversationId); CheckTeam(c, version); Owner(c, offer.Actor);
         FlowPut(db, "booking", offer.Id, offer); return true;
     });
     internal BookingOffer ReserveBooking(string id, string actor, BookingHoldRequest input) => Write(db => {

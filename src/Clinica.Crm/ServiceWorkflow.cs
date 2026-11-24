@@ -31,7 +31,7 @@ public sealed partial class Store
 
     public Conversation CloseService(string id, string actor, ServiceClose input) => Write(db =>
     {
-        var c = Read(db, id); Check(c, input.Version); Owner(c, actor);
+        var c = Read(db, id); CheckTeam(c, input.Version); Owner(c, actor);
         var workspace = new WorkspaceStore(settings);
         if (!new AccessPolicy(workspace, this).CanRead(actor,c)) throw new CrmException(403,"Atendimento fora do seu acesso.");
         if (c.Messages.Any(m => m.Status == "sending")) throw new CrmException(409, "Aguarde o envio em andamento.");

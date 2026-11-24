@@ -107,7 +107,8 @@ public sealed class ReceptionRoutingTests : IDisposable {
         var owner = Assert.Single(attempts.Where(x => x is not null)); c = store.Get(c.Id);
         var other = owner == "ana" ? "bia" : "ana"; c = store.Change(c.Id, owner!, "transfer", new(c.Version, other, "Recepção", "Continuar o atendimento de acupuntura"));
         Assert.Equal("sender", c.Sender); Assert.Equal("Acupuntura", c.SpecialtyCode); Assert.Equal("Acupuntura", c.ReceptionTopic); Assert.Equal(other, c.AgentId);
-        Assert.Equal(409, Assert.Throws<CrmException>(() => store.Reserve(c.Id, owner!, new(c.Version, Guid.NewGuid().ToString(), "Resposta concorrente"))).Status);
+        // Todos escrevem (nov/2026): quem transferiu ainda responde, e a conversa continua com quem recebeu.
+        Assert.True(store.Reserve(c.Id, owner!, new(c.Version, Guid.NewGuid().ToString(), "Resposta de quem transferiu")).Created); Assert.Equal(other, store.Get(c.Id).AgentId);
     }
     [Theory] [InlineData("cycle")][InlineData("missing")][InlineData("overflow")][InlineData("duplicate")]
     public void InvalidGraphAndListLimitsAreRejected(string problem) {
