@@ -60,10 +60,16 @@ for(const [mode,eligible,excluded] of [
  const h=harness([record('outside',{...excluded,lastIncoming:new Date(now-3600000).toISOString()}),record('inside',eligible)]);h.elements.responseFilter.value=mode;
  assert.equal(h.context.nextInboxConversation().id,'inside');
 });
-test('Meus e Encerrados não avançam para uma conversa aberta sem responsável',()=>{
+test('Meus não avança para uma conversa aberta sem responsável',()=>{
  const h=harness([record('mine',{agentId:'ana'}),record('closed',{closed:true}),record('waiting')]);
  h.context.filter='mine';assert.equal(h.context.nextInboxConversation(),null);
- h.context.filter='closed';assert.equal(h.context.nextInboxConversation(),null);
+ h.context.filter='all';assert.equal(h.context.nextInboxConversation().id,'waiting');
+});
+test('nov/2026: Todos e a busca mostram as encerradas; Novos e Meus só as abertas',()=>{
+ const h=harness([record('aberta'),record('antiga',{closed:true,name:'Paciente Fictícia Antiga'})]);
+ h.context.filter='all';assert.deepEqual(h.context.inboxSelection().map(c=>c.id).sort(),['aberta','antiga']);
+ h.context.filter='waiting';assert.deepEqual(h.context.inboxSelection().map(c=>c.id),['aberta']);
+ h.elements.search.value='Fictícia Antiga';assert.deepEqual(h.context.inboxSelection().map(c=>c.id),['antiga']);
 });
 test('fila ignora conversa atual, responsável, IA e escolha de menu em andamento',()=>{
  const h=harness([record('current'),record('owned',{agentId:'bia'}),record('ai',{attendanceMode:'ai'}),record('menu',{awaitingMenu:true}),record('next')]);

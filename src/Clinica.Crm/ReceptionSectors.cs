@@ -129,7 +129,7 @@ public sealed partial class Store {
     /// disponível agora. Sem ninguém, a conversa espera e o <see cref="ReceptionFlowWorker"/> tenta de novo.</summary>
     void RouteToSector(SqliteConnection db, Conversation c, MenuOption option, string reason, string? except = null, string? prefer = null) {
         c.Queue = option.Queue; c.AgentId = null; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label;
-        c.ServiceGroup = SectorGroup(option);
+        c.ServiceGroup = SectorGroup(option); EtiquetarSetor(db, c, option.Label);
         c.Menu = null; c.AttendanceMode = "waiting-human"; c.HandoffReason = reason;
         StartHumanWait(db, c, presenceClock.GetUtcNow(), true);
         if (prefer is not null && Available(db, prefer, c)) {
@@ -164,6 +164,7 @@ public sealed partial class Store {
         var name = Rules(db).DefaultSector;
         if (name.Length == 0 || Sectors(FlowConfig(db)).FirstOrDefault(o => o.Label == name) is not { } sector) return;
         c.Queue = sector.Queue; c.SpecialtyCode = sector.SpecialtyCode; c.ReceptionTopic = sector.Label; c.ServiceGroup = SectorGroup(sector);
+        EtiquetarSetor(db, c, sector.Label);
         c.Audit.Add(new(presenceClock.GetUtcNow(), "Menu de atendimento", "Sem setor escolhido: encaminhado ao setor padrão " + sector.Label));
         AssignSpecialtyOwner(db, c, sector);
     }

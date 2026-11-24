@@ -541,6 +541,7 @@ api.MapPost("/tasks", (CrmTask input, HttpContext ctx, WorkspaceStore workspace,
 api.MapPost("/quick-replies", (QuickReply input, HttpContext ctx, WorkspaceStore workspace) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;workspace.RequireManager(actor);return workspace.SaveQuickReply(input,actor);});
 api.MapPost("/conversations/{id}/{action:regex(^(claim|transfer|reopen)$)}", (string id, string action, Change change, HttpContext ctx, Store store) => action == "transfer" ? store.RequestTransfer(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, new(change.Version, Guid.NewGuid().ToString(), change.AgentId, change.Queue ?? "", change.Note)) : store.Change(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, action, change));
 api.MapPost("/conversations/{id}/reassign", (string id, Change change, HttpContext ctx, Store store) => store.Reassign(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, change));
+// Nov/2026: o encerramento saiu das telas (só automático: inatividade e fim do dia). A rota fica para os apps antigos ainda instalados.
 api.MapPost("/conversations/{id}/close", (string id, ServiceClose input, HttpContext ctx, Store store) => store.CloseService(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input));
 api.MapPost("/conversations/{id}/reply", async (string id, Reply reply, HttpContext ctx, Store store, IMessageSender sender, RichMessaging rich, MediaStore media) =>
 {
