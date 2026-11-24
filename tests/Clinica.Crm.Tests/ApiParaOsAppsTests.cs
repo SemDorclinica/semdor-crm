@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "b8d15aecf5df03b6e99351d04ff9d2a5a5a1a50c6474e4ab13ff3bc4fe131fcb";
+    const string HashDoContrato = "8ed3df138fb5676e92e83b758da83726f5632558a361bb0429692f729e819bef";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);

@@ -6,10 +6,11 @@ namespace Clinica.Crm;
 
 /// <summary>Uma mensagem antiga do celular (webhook <c>history</c>), já com o sentido: da clínica ou do paciente.</summary>
 public sealed record MensagemDoHistorico(string Id, string Contato, bool DaClinica, string Texto, string Tipo, DateTimeOffset Em,
-    string? MediaUrl = null, string? Arquivo = null, bool SemMidia = false);
+    string? MediaUrl = null, string? Arquivo = null, bool SemMidia = false, bool Figurinha = false, bool Animada = false, string? Citada = null);
 
 /// <summary>A mídia de uma mensagem do histórico (só a dos últimos 14 dias), que a Meta manda num webhook à parte.</summary>
-public sealed record MidiaDoHistorico(string Id, string Tipo, string MediaUrl, string Texto, string? Arquivo, DateTimeOffset Em);
+public sealed record MidiaDoHistorico(string Id, string Tipo, string MediaUrl, string Texto, string? Arquivo, DateTimeOffset Em,
+    bool Figurinha = false, bool Animada = false);
 
 /// <summary>Um contato da agenda do app do celular (webhook <c>smb_app_state_sync</c>).</summary>
 public sealed record ContatoDoCelular(string Telefone, string Nome, bool Removido);
@@ -226,7 +227,10 @@ public static class HistoryImport
         var daClinica = de.Length > 0 && (de == numeroDaClinica || de == sender) && !m.TryGetProperty("from_user_id", out _);
         var tipo = Str(m, "type");
         if (MetaWebhooks.NaoEConteudo.Contains(tipo)) return null; // aviso de sistema da Meta: não é conversa
-        string texto, tipoCrm = "TEXT"; string? midia = null, arquivo = null; var semMidia = false;
+        string texto, tipoCrm = "TEXT"; string? midia = null, arquivo = null; var semMidia = false; var figurinha = false; var animada = false;
+        // A citação, se a Meta a mandar no histórico (a doc da coexistência não a mostra; lida onde vier).
+        var citada = m.TryGetProperty("context", out var contexto) && contexto.ValueKind == JsonValueKind.Object
+            && Str(contexto, "id") is { Length: > 0 and <= 300 } idCitado ? idCitado : null;
         switch (tipo)
         {
             case "text": texto = m.TryGetProperty("text", out var t) ? Str(t, "body") : ""; break;
@@ -234,6 +238,8 @@ public static class HistoryImport
                 var mediaId = Str(md, "id");
                 if (mediaId.Length is > 0 and <= 100 && mediaId.All(char.IsAsciiDigit)) midia = "meta-media:" + mediaId;
                 texto = Str(md, "caption"); arquivo = Str(md, "filename") is { Length: > 0 } f ? f : null;
+                figurinha = tipo == "sticker";
+                animada = tipo is "sticker" or "video" && md.TryGetProperty("animated", out var an) && an.ValueKind == JsonValueKind.True;
                 tipoCrm = tipo == "sticker" ? "IMAGE" : tipo.ToUpperInvariant(); break;
             case "media_placeholder":
                 texto = "📎 Mídia enviada pelo celular (só as dos últimos 14 dias vêm para o CRM)."; semMidia = true; break;
@@ -242,7 +248,7 @@ public static class HistoryImport
         }
         if (texto.Length == 0 && midia is null) texto = $"Mensagem de um tipo que o CRM ainda não mostra ({MetaWebhooks.NomeDoTipo(tipo)}) — veja no celular da clínica.";
         if (texto.Length > 16000) texto = texto[..16000];
-        return new(id, contato, daClinica, texto, tipoCrm, em, midia, arquivo, semMidia);
+        return new(id, contato, daClinica, texto, tipoCrm, em, midia, arquivo, semMidia, figurinha, animada, citada);
     }
 
     static MidiaDoHistorico? Midia(JsonElement m, DateTimeOffset agora)
@@ -255,7 +261,8 @@ public static class HistoryImport
         var mediaId = Str(md, "id");
         if (mediaId.Length is 0 or > 100 || !mediaId.All(char.IsAsciiDigit)) return null;
         return new(id, tipo == "sticker" ? "IMAGE" : tipo.ToUpperInvariant(), "meta-media:" + mediaId, Str(md, "caption"),
-            Str(md, "filename") is { Length: > 0 } f ? f : null, em);
+            Str(md, "filename") is { Length: > 0 } f ? f : null, em, tipo == "sticker",
+            tipo is "sticker" or "video" && md.TryGetProperty("animated", out var an) && an.ValueKind == JsonValueKind.True);
     }
 
     static bool TelefoneValido(string s) => s.Length is >= 10 and <= 15 && s.All(char.IsAsciiDigit);

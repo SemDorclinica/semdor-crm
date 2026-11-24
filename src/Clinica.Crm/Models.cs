@@ -9,6 +9,10 @@ public sealed record Incoming(string Id, string Sender, string Contact, string N
 {
     /// <summary>O BSUID do paciente, quando a Meta manda (nov/2026). Junta a conversa do BSUID com a do telefone.</summary>
     public string? UserId { get; init; }
+    /// <summary>A mensagem citada (o <c>context.id</c> da Meta, um wamid): o paciente respondeu a ela. Vira <see cref="Message.ReplyToId"/>.</summary>
+    public string? ReplyTo { get; init; }
+    /// <summary>Animada: a figurinha animada ou o GIF (quando a Meta manda a marca <c>animated</c>). A tela toca em laço, mudo, sem controles.</summary>
+    public bool Animated { get; init; }
     /// <summary>Reação do paciente (Meta, type "reaction"): o id da mensagem reagida (wamid) e o emoji; emoji vazio = tirou a reação.</summary>
     public string? ReactionTo { get; init; }
     public string ReactionEmoji { get; init; } = "";
@@ -57,6 +61,12 @@ public sealed class Conversation
     public string Stage { get; set; } = "Novo contato";
     public string Priority { get; set; } = "Normal";
     public List<Note> Notes { get; set; } = [];
+    /// <summary>
+    /// A LINHA DO TEMPO da conversa (24/11/2026, pedido do dono: "ordem cronológica certinha de cada mensagem, tanto
+    /// mensagens, notas, bugs e afins"): mensagens, notas e eventos numa ordem só, calculada por
+    /// <see cref="OrdemDaConversa.LinhaDoTempo"/>. Sai na API; NÃO é gravada no banco (<see cref="Store.ArmazenamentoJson"/>).
+    /// </summary>
+    public IReadOnlyList<ItemDaLinhaDoTempo> Timeline => OrdemDaConversa.LinhaDoTempo(this);
     public List<ConversationTransfer> Transfers { get; set; } = [];
     /// <summary>O pedido de transferência que espera o aceite, para os apps (AppConversation.PendingTransfer). Calculado: lido do Transfers.</summary>
     public Clinica.Crm.Contracts.AppPendingTransfer? PendingTransfer => Store.PendingTransferOf(this);
@@ -114,6 +124,8 @@ public sealed class Message
     public bool ContactRecordedByApp { get; set; }
     /// <summary>Figurinha do WhatsApp (Type IMAGE): a tela a desenha pequena, sem moldura, e a lista diz "Figurinha".</summary>
     public bool Sticker { get; set; }
+    /// <summary>Figurinha animada ou GIF (24/11/2026): a tela toca em laço, mudo e sem controles. Só vem quando a Meta marca.</summary>
+    public bool Animated { get; set; }
     /// <summary>Coexistência (nov/2026): a mensagem foi editada no WhatsApp; o texto anterior fica em <see cref="TextoAntesDaEdicao"/>.</summary>
     public DateTimeOffset? EditadaEm { get; set; }
     public string? TextoAntesDaEdicao { get; set; }

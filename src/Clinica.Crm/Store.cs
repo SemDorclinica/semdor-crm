@@ -55,7 +55,9 @@ public sealed partial class Store
     {
         using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT data FROM conversations WHERE id=$id"; cmd.Parameters.AddWithValue("$id", id);
         var c = cmd.ExecuteScalar() is string json ? JsonSerializer.Deserialize<Conversation>(json)! : throw new CrmException(404, "Conversa não encontrada.");
-        c.ServiceClock = FlowRead<ServiceClock>(db, "service-clock", id) ?? new(); return c;
+        c.ServiceClock = FlowRead<ServiceClock>(db, "service-clock", id) ?? new();
+        OrdemDaConversa.Ordenar(c.Messages); // a regra única da ordem (também na gravação)
+        return c;
     }
     /// <summary>A <c>Version</c> sobe a cada gravação (a IA e a automação usam isso para não aprovar rascunho velho). O
     /// "alguém da equipe mexeu" (nov/2026, pedido da direção) é a <c>TeamVersion</c>: só ação de gente ou da automação
@@ -65,13 +67,14 @@ public sealed partial class Store
     private static void Save(SqliteConnection db, Conversation c, bool bump = true)
     {
         NormalizeConversationWorkflow(c);
+        OrdemDaConversa.Ordenar(c.Messages); // a regra única da ordem (também na leitura)
         c.Version++;
         if (bump) c.TeamVersion = c.Version;
         c.UpdatedAt = DateTimeOffset.UtcNow;
         using var cmd = db.CreateCommand();
         cmd.CommandText = "INSERT INTO conversations VALUES($id,$sender,$contact,$data) ON CONFLICT(id) DO UPDATE SET data=$data";
         cmd.Parameters.AddWithValue("$id", c.Id); cmd.Parameters.AddWithValue("$sender", c.Sender);
-        cmd.Parameters.AddWithValue("$contact", c.Contact); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(c)); cmd.ExecuteNonQuery();
+        cmd.Parameters.AddWithValue("$contact", c.Contact); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(c, ArmazenamentoJson)); cmd.ExecuteNonQuery();
     }
     /// <summary>NÚMERO APOSENTADO FORA DA TELA (23/11/2026, troca para o número oficial): em produção, a caixa de entrada
     /// mostra só as conversas dos números configurados (inboxes e SMS). As do número antigo continuam no banco, encerradas,
@@ -201,6 +204,7 @@ public sealed partial class Store
                 c.Audit.Add(new(presenceClock.GetUtcNow(), "Sistema", "Nova mensagem do paciente: acompanhamento retomado"));
             }
             c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName, Sticker = item.Sticker,
+                Animated = item.Animated, ReplyToId = OrdemDaConversa.Citacao(c, item.ReplyTo),
                 ReactionTo = item.ReactionTo is null ? null : ReagirDoPaciente(c, item) });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);

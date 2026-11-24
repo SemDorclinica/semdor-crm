@@ -136,6 +136,12 @@ if (settings.Meta.Enabled && app.Configuration["META_WA_REMETENTE_ANTERIOR"] is 
     var migradas = app.Services.GetRequiredService<Store>().MigrarRemetente(remetenteAnterior.Trim(), settings.Meta.Sender);
     app.Logger.LogInformation("Troca de número: {Migradas} conversa(s) passaram para o número oficial", migradas);
 }
+// A ORDEM DAS CONVERSAS (24/11/2026, OrdemDaConversa): o relógio da VPS estava atrasado e as respostas da clínica ficaram
+// com hora anterior à pergunta do paciente. Corrige o que já estava gravado, uma vez (idempotente).
+{
+    var (conversas, mensagens) = app.Services.GetRequiredService<Store>().CorrigirOrdemDasConversas();
+    if (conversas > 0) app.Logger.LogInformation("Ordem das conversas: {Conversas} conversa(s), {Mensagens} mensagem(ns) com a hora ajustada", conversas, mensagens);
+}
 app.Services.GetRequiredService<ReceptionSessions>().ResetPresence();
 if (settings.Production) app.UseForwardedHeaders(ProductionSetup.ProxyOptions(app.Configuration));
 app.Use(async (ctx, next) =>

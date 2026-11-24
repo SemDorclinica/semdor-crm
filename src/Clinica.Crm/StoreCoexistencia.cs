@@ -37,7 +37,8 @@ public sealed partial class Store
             c.Messages.Add(new Message
             {
                 Id = e.Id, Direction = "out", AgentId = AgenteCelular, Status = "accepted", Text = e.Text, Type = e.Type, At = e.At,
-                MediaUrl = e.MediaUrl, FileName = e.FileName, Sticker = e.Sticker
+                MediaUrl = e.MediaUrl, FileName = e.FileName, Sticker = e.Sticker,
+                Animated = e.Animated, ReplyToId = OrdemDaConversa.Citacao(c, e.ReplyTo)
             });
             // Respondida pelo celular: sai de "precisa de resposta" (só se o eco é posterior à última mensagem do paciente).
             if (e.At >= c.LastIncoming && c.FollowupState == "needs-reply")
