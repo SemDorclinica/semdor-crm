@@ -41,7 +41,9 @@ public sealed class FlowTests : IDisposable
         c=store.Change(c.Id,"ana","transfer",new(c.Version,"bia","Agendamento"));
         Assert.Equal(2,c.Messages.Count);Assert.Equal("bia",c.AgentId);
         Assert.Contains("Recepção / Ana para Agendamento / Bia",c.Audit.Last().Action);
-        Assert.Throws<CrmException>(()=>store.Reserve(c.Id,"ana",new(c.Version,Guid.NewGuid().ToString(),"Não autorizado")));
+        // Todos escrevem (nov/2026): quem transferiu ainda responde; a conversa continua com quem recebeu.
+        var r2=store.Reserve(c.Id,"ana",new(c.Version,Guid.NewGuid().ToString(),"Complemento de quem transferiu."));Assert.True(r2.Created);Assert.Equal("bia",store.Get(c.Id).AgentId);
+        store.Complete(c.Id,r2.Message.Id,new("simulated"));c=store.Get(c.Id);
         Assert.True(store.Reserve(c.Id,"bia",new(c.Version,Guid.NewGuid().ToString(),"Vamos agendar.")).Created);
     }
     [Fact] public void RepeatedSendIdDoesNotReserveAgain()
