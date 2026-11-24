@@ -71,7 +71,8 @@ public sealed class RetentionRoutingTests : IDisposable {
         var first = c.Menu!.Options[0];
         Assert.Equal((Store.RetentionMenuKey, "Falar com Patrycia", "pat"), (first.Key, first.Label, first.AgentId));
         Assert.Equal(5, c.Menu.Options.Length);
-        Assert.Contains("0. Falar com Patrycia", Jobs(c, "menu").MaxBy(j => j.At)!.Text);
+        var menu = Jobs(c, "menu").MaxBy(j => j.At)!;
+        Assert.Equal("Falar com Patrycia", (menu.Interactive?.Choices[0].Title) ?? (menu.Text.Contains("0. Falar com Patrycia") ? "Falar com Patrycia" : ""));
     }
 
     [Fact] public void Escolher_a_opcao_0_entrega_a_ela_e_avisa_o_paciente() {

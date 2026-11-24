@@ -31,24 +31,41 @@ public sealed class EncerramentoEAssinaturaTests : IDisposable
         store.Reserve(c.Id, "ana", reply); store.Complete(c.Id, reply.Id, new("accepted"));
         return store.Get(c.Id);
     }
-    void AvisoSaiu(string kind) { var job = store.Jobs().Single(j => j.Kind == kind && j.State == "queued"); store.FinishJob(job.Id, "accepted", "Mensagem accepted"); }
+    /// <summary>Nov/2026, pedido do dono: o encerramento é SILENCIOSO — nem aviso nem despedida ao paciente.</summary>
+    void NenhumaMensagemDeEncerramento(Conversation c)
+    {
+        Assert.DoesNotContain(store.Jobs(), j => j.ConversationId == c.Id && j.Kind is "idle-warn" or "idle-close" or "ack" or "human-ack");
+        Assert.DoesNotContain(store.Get(c.Id).Messages, m => m.Direction == "out" && m.AgentId == "automation");
+    }
 
-    [Fact] public void PacienteSomeRecebeAvisoEDepoisEncerraComDespedida()
+    [Fact] public void PacienteSomeEncerraEmSilencioDepoisDeTresHorasUteis()
     {
         var c = Responde(Recebe("Oi, queria marcar", DateTimeOffset.UtcNow.AddMinutes(-5)));
         var agora = DateTimeOffset.UtcNow;
         Assert.Equal(0, store.EncerrarInativas(agora.AddHours(1), Corrido));
-        Assert.Equal(1, store.EncerrarInativas(agora.AddHours(2.5), Corrido));
-        var avisada = store.Get(c.Id);
-        Assert.False(avisada.Closed); Assert.NotNull(avisada.IdleWarnedAt);
-        Assert.Equal(EncerramentoPorInatividade.Aviso, store.Jobs().Single(j => j.Kind == "idle-warn").Text);
-        AvisoSaiu("idle-warn");
-        Assert.Equal(0, store.EncerrarInativas(agora.AddHours(3), Corrido));
-        Assert.Equal(1, store.EncerrarInativas(agora.AddHours(4), Corrido));
+        Assert.Equal(0, store.EncerrarInativas(agora.AddHours(2.5), Corrido));
+        Assert.False(store.Get(c.Id).Closed);
+        Assert.Equal(1, store.EncerrarInativas(agora.AddHours(3.1), Corrido));
         var fechada = store.Get(c.Id);
         Assert.True(fechada.Closed);
         Assert.Equal("no_response", Assert.Single(fechada.Resolutions).Outcome);
-        Assert.Equal(EncerramentoPorInatividade.Despedida, store.Jobs().Single(j => j.Kind == "idle-close").Text);
+        NenhumaMensagemDeEncerramento(fechada);
+    }
+
+    [Fact] public void AvisoEDespedidaQueFicaramNaFilaNaoSaemENaoTravamOEncerramento()
+    {
+        var c = Responde(Recebe("Oi", DateTimeOffset.UtcNow.AddMinutes(-5)));
+        // Um aviso da versão anterior, parado na fila desta conversa (o banco de produção pode ter um).
+        using (var db = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + settings.Database))
+        {
+            db.Open(); using var cmd = db.CreateCommand();
+            cmd.CommandText = "INSERT INTO workspace VALUES('flowjob','velho',json_object('Id','velho','Kind','idle-warn','State','queued','ConversationId',$c,'Text','Ainda podemos ajudar?','At',$at))";
+            cmd.Parameters.AddWithValue("$c", c.Id); cmd.Parameters.AddWithValue("$at", DateTimeOffset.UtcNow.ToString("O")); cmd.ExecuteNonQuery();
+        }
+        Assert.Equal(1, store.EncerrarInativas(DateTimeOffset.UtcNow.AddHours(4), Corrido));
+        Assert.True(store.Get(c.Id).Closed);
+        Assert.Equal("skipped", store.Jobs().Single(j => j.Id == "velho").State);
+        Assert.False(ReceptionFlowWorker.Handles("idle-warn")); Assert.False(ReceptionFlowWorker.Handles("idle-close"));
     }
 
     [Fact] public void UltimaMensagemDoPacienteNuncaEncerra()
@@ -59,22 +76,21 @@ public sealed class EncerramentoEAssinaturaTests : IDisposable
         Assert.False(store.Get(c.Id).Closed);
     }
 
-    [Fact] public void RespostaDoPacienteDepoisDoAvisoMantemAberta()
+    [Fact] public void RespostaDoPacienteAntesDoPrazoMantemAberta()
     {
         var c = Responde(Recebe("Oi", DateTimeOffset.UtcNow.AddMinutes(-10)));
-        store.EncerrarInativas(DateTimeOffset.UtcNow.AddHours(3), Corrido); AvisoSaiu("idle-warn");
+        Assert.Equal(0, store.EncerrarInativas(DateTimeOffset.UtcNow.AddHours(2), Corrido));
         Recebe("Preciso sim, um momento", DateTimeOffset.UtcNow.AddSeconds(1));
         Assert.Equal(0, store.EncerrarInativas(DateTimeOffset.UtcNow.AddHours(6), Corrido));
         Assert.False(store.Get(c.Id).Closed);
     }
 
-    [Fact] public void ForaDaJanelaDoWhatsAppEncerraSemMensagem()
+    [Fact] public void ForaDaJanelaDoWhatsAppTambemEncerraSemMensagem()
     {
-        // O paciente escreveu há 20 h; quando as 2 h úteis passarem, a janela de 24 h já fechou.
         var c = Responde(Recebe("Oi", DateTimeOffset.UtcNow.AddHours(-20)));
         Assert.Equal(1, store.EncerrarInativas(DateTimeOffset.UtcNow.AddHours(5), Corrido));
         Assert.True(store.Get(c.Id).Closed);
-        Assert.DoesNotContain(store.Jobs(), j => j.Kind is "idle-warn" or "idle-close");
+        NenhumaMensagemDeEncerramento(c);
     }
 
     [Fact] public void SoConfirmacaoEncerraNoFimDoDiaESemMensagem()

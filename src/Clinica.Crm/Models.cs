@@ -44,8 +44,6 @@ public sealed class Conversation
     public string Queue { get; set; } = "Recepção";
     /// <summary>Quem atendeu no ciclo anterior (gravado ao reabrir), para a regra de retorno.</summary>
     public string? ReturnAgentId { get; set; }
-    /// <summary>Quando saiu o aviso "ainda podemos ajudar?" deste ciclo (<see cref="EncerramentoPorInatividade"/>).</summary>
-    public DateTimeOffset? IdleWarnedAt { get; set; }
     public string? AgentId { get; set; }
     public bool Closed { get; set; }
     public int Version { get; set; }

@@ -46,9 +46,10 @@ public sealed class SectorRulesTests : IDisposable {
     }
 
     [Theory] [InlineData("dor ou acupuntura?")] [InlineData("tudo bem")] [InlineData("99")]
-    public void Resposta_ambigua_ou_sem_setor_mostra_o_menu_de_novo(string text) {
+    public void Resposta_ambigua_ou_sem_setor_vai_para_a_recepcao_sem_mensagem(string text) {
         var c = Answer(text);
-        Assert.NotNull(c.Menu); Assert.Equal(1, c.Menu!.InvalidAttempts); Assert.Equal("", c.ReceptionTopic);
+        Assert.Null(c.Menu); Assert.Equal("waiting-human", c.AttendanceMode); Assert.Equal("", c.ReceptionTopic);
+        Assert.DoesNotContain(store.Jobs(), j => j.ConversationId == c.Id && j.State == "queued");
     }
 
     [Fact] public void Responsavel_conectada_recebe_e_o_paciente_ainda_ouve_que_foi_encaminhado() {
