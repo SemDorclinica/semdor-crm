@@ -190,7 +190,8 @@ app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media
     // O pedido de confirmação automático da agenda (Automação → Agenda e lembretes): sem ele, os apps não prometem lembrete ao paciente.
     remindersEnabled = ctx.User.Identity?.IsAuthenticated == true && store.FlowConfig().RemindersEnabled,
     sms = ctx.User.Identity?.IsAuthenticated == true ? new { enabled = settings.Sms.Enabled, provider = settings.Sms.Label } : null,
-    leads = ctx.User.Identity?.IsAuthenticated == true && settings.LeadToken.Length > 0
+    leads = ctx.User.Identity?.IsAuthenticated == true && settings.LeadToken.Length > 0,
+    patientTyping = ctx.User.Identity?.IsAuthenticated == true && settings.PatientTyping
 }));
 app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions, IClinicConnector clinic) =>
 {
@@ -232,6 +233,7 @@ app.MapPost("/api/login/ticket", async (Clinica.Crm.Contracts.ClinicTicketLogin 
 }).RequireRateLimiting("login");
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapConversationWorkflow();
+api.MapRecursosDaConversa(); // F2a "cara de WhatsApp": reações, etiquetas, ★, fixar, escrevendo (RecursosDaConversa.cs)
 api.AddEndpointFilter(async (context, next) =>
 {
     // Antiforgery can read multipart data, so raise this bound before validation.
@@ -264,6 +266,7 @@ api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
 api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     DateTimeOffset? since = desde is null ? null : ListaDesde.Ler(desde) ?? throw new CrmException(400, "Parâmetro \"desde\" inválido. Use data e hora ISO-8601, como 2026-10-24T12:00:00Z.");
     var now = DateTimeOffset.UtcNow; // ANTES de ler: o que mudar durante a leitura volta na próxima releitura.
+    var fixadas = store.Fixadas(actor).ToHashSet();
     var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); var triagens = store.Triagens(); var visiveis = access.Conversations(actor,snapshot.Conversations);
     object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
@@ -277,7 +280,9 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
         ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null,
     previewDirection = c.Messages.LastOrDefault()?.Direction ?? "in", previewStatus = c.Messages.LastOrDefault()?.Status ?? "",
     // O pedido para uma pessoa que espera o aceite (a tela dos apps mostra Aceitar/Recusar a quem recebe e Cancelar a quem pediu).
-    pendingTransfer = Store.PendingTransferOf(c) }; }
+    pendingTransfer = Store.PendingTransferOf(c),
+    // F2a (§15): as etiquetas da conversa e se QUEM pede a fixou no topo.
+    labels = c.Labels, pinned = fixadas.Contains(c.Id) }; }
     if (since is not { } d) return Results.Ok(visiveis.Select(Linha));
     // A etiqueta do @SemDor chega DEPOIS da mensagem (a leitura roda a cada 20 s) e fica fora da conversa: sem
     // olhar a hora dela, o app só a veria na próxima lista inteira (minutos depois).

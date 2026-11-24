@@ -9,18 +9,23 @@ public sealed record Incoming(string Id, string Sender, string Contact, string N
 {
     /// <summary>O BSUID do paciente, quando a Meta manda (nov/2026). Junta a conversa do BSUID com a do telefone.</summary>
     public string? UserId { get; init; }
+    /// <summary>Reação do paciente (Meta, type "reaction"): o id da mensagem reagida (wamid) e o emoji; emoji vazio = tirou a reação.</summary>
+    public string? ReactionTo { get; init; }
+    public string ReactionEmoji { get; init; } = "";
 }
 /// <summary>Edição ou apagar de uma mensagem no WhatsApp (coexistência, nov/2026). <paramref name="PeloCelular"/>: veio do eco (a clínica editou/apagou no app).</summary>
 public sealed record AlteracaoNoWhatsApp(string Sender, string Contact, string MensagemId, string? NovoTexto, bool Apagada, DateTimeOffset At, bool PeloCelular);
 /// <summary>Relatório de entrega do provedor. Reason: o motivo da falha, em português, quando o provedor diz (out/2026).</summary>
-public sealed record Receipt(string Id, string Status, string? Reason = null);
+/// <para>ProviderId: o id da Meta (wamid) da mensagem, que a reação e a citação de mensagem da clínica precisam (nov/2026).</para>
+public sealed record Receipt(string Id, string Status, string? Reason = null, string? ProviderId = null);
 public sealed record Change(int Version, string? AgentId, string? Queue, string? Note = null);
 public sealed record Reply(int Version, string Id, string Text, string? AttachmentId = null, TemplateSelection? Template = null, string? ReplyToId = null, bool HumanChoice = false, bool ContactRecordedByApp = false);
 public sealed record TemplateSelection(string Name, string Language, string[] Parameters, string[]? ButtonPayloads = null);
 public sealed record NewConversation(string Sender, string Contact, string Name);
 public sealed record ReadMarker(int IncomingCount);
 public sealed record Login(string AgentId, string Password);
-public sealed record SendResult(string Status, string? Error = null);
+/// <summary>ProviderId: o id que o provedor deu à mensagem (wamid na Meta), quando ele devolve.</summary>
+public sealed record SendResult(string Status, string? Error = null, string? ProviderId = null);
 public sealed record ConversationDetails(int Version, string Stage, string Priority);
 public sealed record InternalNote(int Version, string Id, string Text);
 public sealed record Note(string Id, string Text, string AgentId, DateTimeOffset At);
@@ -74,6 +79,10 @@ public sealed class Conversation
     /// <summary>Até quando o caso de retenção vale para a distribuição; cada mensagem de quem cuida renova (<see cref="Store.RetentionCaseDays"/>).</summary>
     public DateTimeOffset? RetentionUntil { get; set; }
     public PendingMenu? Menu { get; set; }
+    /// <summary>As etiquetas da conversa (ids de <see cref="EtiquetaDaConversa"/>, nov/2026): ficam no CRM, não usam as do celular.</summary>
+    public List<string> Labels { get; set; } = [];
+    /// <summary>Quem da equipe está escrevendo nesta conversa agora (ids de agente; <see cref="QuemEscreve"/>). Calculado: não se grava.</summary>
+    public string[] Typing => QuemEscreve.Agora(Id);
     public string AttendanceMode { get; set; } = "assisted";
     public DateTimeOffset? HumanRequestedAt { get; set; }
     public DateTimeOffset? HumanTakenAt { get; set; }
@@ -110,6 +119,17 @@ public sealed class Message
     public string? TextoAntesDaEdicao { get; set; }
     /// <summary>Coexistência: apagada no WhatsApp. O texto continua no registro do CRM; a tela mostra o selo.</summary>
     public DateTimeOffset? ApagadaEm { get; set; }
+    /// <summary>O id que a Meta deu à mensagem (wamid). Na recebida é o próprio <see cref="Id"/>; na enviada chega na resposta do
+    /// envio ou no recibo. É o que a reação e a citação precisam para apontar a mensagem certa no WhatsApp do paciente.</summary>
+    public string? ProviderId { get; set; }
+    /// <summary>As reações a esta mensagem: no máximo uma do paciente e uma da clínica (a regra do WhatsApp).</summary>
+    public List<MessageReaction> Reactions { get; set; } = [];
+    /// <summary>Esta mensagem É uma reação (do paciente, recebida): aponta a mensagem reagida (o nosso Id). A tela nova a esconde e
+    /// mostra o emoji no balão; a antiga continua mostrando o texto "Reagiu com 👍".</summary>
+    public string? ReactionTo { get; set; }
+    /// <summary>★ Mensagem importante (marcada pela equipe; vale para todos da conversa).</summary>
+    public bool Starred { get; set; }
+    public string? StarredBy { get; set; }
     /// <summary>Uma cópia rasa: o que sai ao provedor muda sem mexer no que a conversa guarda (<see cref="AssinaturaDaEquipe"/>).</summary>
     public Message Copia() => (Message)MemberwiseClone();
 }
@@ -118,3 +138,6 @@ public sealed class CrmException(int status, string message) : Exception(message
 {
     public int Status { get; } = status;
 }
+
+/// <summary>Uma reação a uma mensagem. FromPatient: do paciente; senão, da clínica, com quem reagiu (AgentId).</summary>
+public sealed record MessageReaction(string Emoji, string? AgentId, bool FromPatient, DateTimeOffset At);

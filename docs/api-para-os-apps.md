@@ -364,3 +364,69 @@ O app do Gerente lê e grava a auditoria (`docs/auditoria-do-atendimento.md`). S
 
 Teste: `ApiParaOsAppsTests.Auditoria_painel_fila_detalhe_e_avaliacao_seguem_o_contrato`. SHA-256 do contrato com estes records:
 `f21ecf2fce1ce31fe4f6ee465f35b25fa277f68fa74b9146ddb942f237d7ffae`.
+
+## 15. "CRM com cara de WhatsApp", parte 1: reações, etiquetas, ★, fixar e "escrevendo" (24/11/2026)
+
+Aprovado pelo dono em 24/11 (propostas v3 e v4; plano em `Shared/Clinica/crm-ux/IMPLEMENTACAO.md`, frente F2). O que
+depende da Meta foi conferido na documentação oficial da Cloud API em 24/11/2026:
+`.../messages/reaction-messages`, `.../webhooks/reference/messages/reaction` e `.../typing-indicators`
+(`developers.facebook.com/documentation/business-messaging/whatsapp/`).
+
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `POST /api/conversations/{id}/react` | `AppReact(MessageId, Emoji)` — emoji vazio tira | `AppConversation` · `400` não é emoji ou é reação · `404` mensagem · `409` fora da janela de 24 h, mais de 30 dias, importada do celular ou enviada ainda sem confirmação da Meta · `502` a Meta não confirmou |
+| `GET /api/labels` | — | `AppLabel[]` (as quatro de partida — Agendar, Convênio, Retorno, Novo paciente — enquanto a gestão não salvar nenhuma) |
+| `POST /api/labels` | `AppLabelSave(Id?, Name, Archived, Version)` — só a gestão (`403`) | `AppLabel[]` · `409` nome repetido / 20 ativas / outra pessoa mudou |
+| `POST /api/conversations/{id}/labels` | `AppConversationLabels(Labels)` — exatamente estas, até 10 | `AppConversation` · `400` etiqueta desconhecida |
+| `POST /api/conversations/{id}/messages/{messageId}/star` | `AppStar(Starred)` | `AppConversation` |
+| `GET /api/pins` · `POST /api/conversations/{id}/pin` | — · `AppPin(Pinned)` | `AppPins(ConversationIds, Max = 3)` · `409` já tem 3 |
+| `POST /api/conversations/{id}/typing` (`{}`) · `GET …/typing` · `POST …/typing/stop` | — | `AppTyping(Agents)` — quem MAIS escreve agora · stop: 200 sem corpo |
+
+**Campos novos** (todos no FIM do record, com padrão — o app antigo e o CRM antigo convivem):
+
+- `AppSession.PatientTyping`: o "digitando…" ao paciente está ligado (`CRM_WA_TYPING_INDICATOR=true` com a Meta ligada).
+- `AppConversationSummary.Labels` (ids de `AppLabel`) e `Pinned` (QUEM pede fixou).
+- `AppMessage.Reactions` (`AppReaction(Emoji, AgentId, FromPatient, At)`), `ReactionTo` e `Starred`.
+- `AppConversation.Labels` e `Typing` (ids de quem escreve, inclusive quem pediu — a tela tira a si mesma).
+
+**Como as reações funcionam:**
+- **Do paciente.** Chegam pelo webhook (`type: reaction`; sem o campo `emoji` = tirou) e entram em `Reactions` da mensagem
+  reagida, uma por paciente. A mensagem "Reagiu com 👍" continua na conversa, com `ReactionTo` apontando a reagida: o app
+  ANTIGO mostra o texto como hoje; o novo a esconde e desenha o emoji no balão.
+- **Da clínica.** Uma por mensagem (a regra do WhatsApp): reagir de novo troca, e o emoji vazio tira. Não vira mensagem na
+  conversa nem conta como resposta. Pela Meta, só sai **dentro da janela de 24 h** (é mensagem de atendimento) e em mensagem
+  de **até 30 dias** (erro `131009` depois disso). A reação só gera o status `sent`: não há "entregue" nem "lida".
+- **O id da Meta (wamid).** O CRM agora guarda o id que a Meta dá a cada mensagem enviada (`Message.ProviderId`, da resposta
+  do envio ou do recibo). A reação e a CITAÇÃO precisam dele: antes desta mudança, citar uma mensagem da própria clínica
+  mandava à Meta o nosso id, que ela não conhece. Mensagens enviadas antes desta versão ganham o wamid no próximo recibo; as
+  que já não recebem recibo ficam sem ele, e reagir a elas responde `409`.
+
+**"Escrevendo" e "digitando…":**
+- **Para a equipe ("Fulana está escrevendo…").** O app pulsa `POST …/typing` a cada ~3 s enquanto a pessoa digita; cada pulso
+  vale 6 s, em memória (reiniciar o CRM esquece). `GET …/typing` e `AppConversation.Typing` dizem quem escreve.
+- **Para o paciente ("digitando…").** Com `CRM_WA_TYPING_INDICATOR=true`, o pulso também pede à Meta o indicador, no máximo
+  uma vez a cada 20 s por conversa, com o id da última mensagem do paciente dentro da janela de 24 h. ⚠️ A Meta faz isso
+  **marcando a mensagem do paciente como lida** (ele vê os ✓✓ azuis) e o indicador some com a resposta ou em 25 s. Por isso
+  vem **desligado**: ligar é decisão da clínica.
+
+**Ordem de publicação:** o CRM primeiro. O app novo com o CRM antigo recebe `404` nas rotas novas (esconda o recurso) e os
+campos novos com o valor padrão; o app antigo ignora os campos novos.
+
+Testes: `RecursosDaConversaTests` (Meta e Store) e `ApiParaOsAppsTests.Reacao_etiquetas_estrela_fixar_e_escrevendo_seguem_o_contrato`.
+SHA-256 do contrato com estes records: `36d80c379a762579ef51d83780fcbdec2a3bedf2969889bdf4244036c1d717b6`.
+
+🧑‍💻 **UX** — a secretária reage, etiqueta, marca ★ e fixa sem sair da conversa, e vê quando uma colega já está escrevendo
+para o mesmo paciente (evita duas respostas). Recusa da Meta vira frase que diz o que fazer.
+🛠️ **DX** — um arquivo novo (`RecursosDaConversa.cs`: `Store` e `WorkspaceStore` parciais e as rotas, ligadas por UMA linha
+no `Program.cs`). Sem tabela nem coluna nova: etiquetas da conversa e ★ ficam no documento da conversa; as etiquetas da
+clínica e as fixadas, na tabela `workspace` (`label`, `pins`). Etiqueta, ★ e fixar não sobem a `TeamVersion`: não
+derrubam o envio de quem está escrevendo.
+🤝 **CX** — nada é cobrado: reação, indicador de digitação e leitura são grátis na Meta. O "digitando…" ao paciente fica
+desligado até a clínica decidir, porque ele marca a mensagem como lida.
+
+**O que NÃO foi feito:**
+- **Reagir a mensagem importada do celular.** Ela não tem o envio da Meta pelo CRM; reaja pelo celular.
+- **Etiquetas do WhatsApp Business do celular.** A coexistência não as sincroniza.
+- **★ por pessoa.** A ★ é da conversa, para toda a equipe, porque ajuda quem pega a conversa depois.
+- **"Escrevendo" no CRM web.** Fica para a F4.
+- **"Marcar como não lida".** Já existia (§13); nada mudou.

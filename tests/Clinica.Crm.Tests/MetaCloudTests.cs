@@ -77,8 +77,9 @@ public class MetaCloudTests
             "{\"id\":\"wamid.Y\",\"status\":\"read\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\",\"biz_opaque_callback_data\":\"nosso-2\"}," +
             "{\"id\":\"wamid.Z\",\"status\":\"failed\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\",\"biz_opaque_callback_data\":\"nosso-3\"}," +
             "{\"id\":\"wamid.W\",\"status\":\"delivered\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\"}]}")), Opcoes);
-        // out/2026: a falha traz o motivo; sem "errors" no status, a frase genérica do WhatsApp.
-        Assert.Equal(new[] { new Receipt("nosso-1", "delivered"), new Receipt("nosso-2", "seen"), new Receipt("nosso-3", "failed", "O WhatsApp informou falha na entrega.") }, rel);
+        // out/2026: a falha traz o motivo; sem "errors" no status, a frase genérica do WhatsApp. nov/2026: e o wamid da mensagem.
+        Assert.Equal(new[] { new Receipt("nosso-1", "delivered", null, "wamid.X"), new Receipt("nosso-2", "seen", null, "wamid.Y"),
+            new Receipt("nosso-3", "failed", "O WhatsApp informou falha na entrega.", "wamid.Z") }, rel);
     }
 
     [Fact]

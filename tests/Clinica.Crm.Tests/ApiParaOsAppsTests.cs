@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "f21ecf2fce1ce31fe4f6ee465f35b25fa277f68fa74b9146ddb942f237d7ffae";
+    const string HashDoContrato = "36d80c379a762579ef51d83780fcbdec2a3bedf2969889bdf4244036c1d717b6";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -558,6 +558,63 @@ public sealed class ApiParaOsAppsTests : IDisposable
         Assert.Equal((4, 100m), (evolucao.Weeks.Length, Assert.Single(evolucao.Agents).Weeks[^1].AverageScore));
     }
 
+    // ---------- §15: "cara de WhatsApp" (F2a) ----------
+
+    [Fact] public async Task Reacao_etiquetas_estrela_fixar_e_escrevendo_seguem_o_contrato()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Bom dia");
+        using var ana = await PeloBilhete();
+        using var direcao = await PelaSenha("direcao");
+        var recebida = store.Get(id).Messages.Single().Id;
+
+        // Reação da clínica: vai à Meta e fica no balão.
+        var c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/react", new AppReact(recebida, "👍"))));
+        var reacao = Assert.Single(c.Messages.Single(m => m.Id == recebida).Reactions!);
+        Assert.Equal(("👍", "ana", false), (reacao.Emoji, reacao.AgentId, reacao.FromPatient));
+        var naoEmoji = await Postar(ana, $"/api/conversations/{id}/react", new AppReact(recebida, "legal"));
+        Assert.Equal(HttpStatusCode.BadRequest, naoEmoji.StatusCode);
+        Assert.Equal("Escolha um emoji para reagir.", Contrato<AppError>(await Json(naoEmoji, aceitarErro: true)).Error);
+
+        // A reação do paciente à resposta da clínica: o wamid veio no envio; a mensagem "Reagiu com" aponta a reagida.
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/reply", new AppReply(c.Version, Guid.NewGuid().ToString("D"), "Olá!"))));
+        var resposta = c.Messages.Last();
+        store.Receive([new Incoming("wamid.reacao", Remetente, Paciente, "Paciente fictício", "Reagiu com ❤️", "TEXT", DateTimeOffset.UtcNow) { ReactionTo = "wamid.teste." + resposta.Id, ReactionEmoji = "❤️" }]);
+        c = Contrato<AppConversation>(await Json(await ana.GetAsync($"/api/conversations/{id}")));
+        Assert.Equal("❤️", Assert.Single(c.Messages.Single(m => m.Id == resposta.Id).Reactions!).Emoji);
+        Assert.Equal(resposta.Id, c.Messages.Single(m => m.Id == "wamid.reacao").ReactionTo);
+
+        // Etiquetas: as quatro de partida; só a gestão cria; a conversa leva os ids; a lista mostra.
+        var etiquetas = Contrato<AppLabel[]>(await Json(await ana.GetAsync("/api/labels")));
+        Assert.Equal(["Agendar", "Convênio", "Novo paciente", "Retorno"], etiquetas.Select(e => e.Name).Order().ToArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await Postar(ana, "/api/labels", new AppLabelSave(null, "Urgente", false, 0))).StatusCode);
+        etiquetas = Contrato<AppLabel[]>(await Json(await Postar(direcao, "/api/labels", new AppLabelSave(null, "Urgente", false, 0))));
+        var urgente = etiquetas.Single(e => e.Name == "Urgente");
+        Assert.Equal(5, etiquetas.Length);
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/labels", new AppConversationLabels(["agendar", urgente.Id]))));
+        Assert.Equal(["agendar", urgente.Id], c.Labels);
+        Assert.Equal(["agendar", urgente.Id], Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Labels);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Postar(ana, $"/api/conversations/{id}/labels", new AppConversationLabels(["inventada"]))).StatusCode);
+
+        // ★ importante.
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/messages/{recebida}/star", new AppStar(true))));
+        Assert.True(c.Messages.Single(m => m.Id == recebida).Starred);
+
+        // Fixar: de quem pede.
+        var fixadas = Contrato<AppPins>(await Json(await Postar(ana, $"/api/conversations/{id}/pin", new AppPin(true))));
+        Assert.Equal([id], fixadas.ConversationIds); Assert.Equal(3, fixadas.Max);
+        Assert.True(Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Pinned);
+        Assert.False(Assert.Single(Contrato<AppConversationSummary[]>(await Json(await direcao.GetAsync("/api/conversations")))).Pinned);
+        Assert.Equal([id], Contrato<AppPins>(await Json(await ana.GetAsync("/api/pins"))).ConversationIds);
+
+        // Escrevendo: a Ana pulsa; a direção a vê, na rota e na conversa; a Ana não vê a si mesma.
+        Assert.Empty(Contrato<AppTyping>(await Json(await Postar(ana, $"/api/conversations/{id}/typing", new { }))).Agents);
+        Assert.Equal(["ana"], Contrato<AppTyping>(await Json(await direcao.GetAsync($"/api/conversations/{id}/typing"))).Agents);
+        Assert.Contains("ana", Contrato<AppConversation>(await Json(await direcao.GetAsync($"/api/conversations/{id}"))).Typing!);
+        Assert.Equal(HttpStatusCode.OK, (await Postar(ana, $"/api/conversations/{id}/typing/stop", new { })).StatusCode);
+        Assert.Empty(Contrato<AppTyping>(await Json(await direcao.GetAsync($"/api/conversations/{id}/typing"))).Agents);
+        Assert.False(Contrato<AppSession>(await Json(await ana.GetAsync("/api/session"))).PatientTyping);
+    }
+
     // ---------- A identidade do contrato ----------
 
     [Fact] public void O_contrato_e_o_mesmo_arquivo_nos_dois_repositorios()
@@ -694,7 +751,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     /// <summary>O provedor aceita tudo: o contrato é do CRM, não da Meta.</summary>
     sealed class ProvedorAceita : IMessageSender
     {
-        public Task<SendResult> Send(Conversation conversation, Message message) => Task.FromResult(new SendResult("accepted"));
+        public Task<SendResult> Send(Conversation conversation, Message message) => Task.FromResult(new SendResult("accepted", null, "wamid.teste." + message.Id));
     }
 
     /// <summary>A lista de modelos da Meta (Graph: message_templates) com um modelo aprovado de um parâmetro e dois botões de resposta simples

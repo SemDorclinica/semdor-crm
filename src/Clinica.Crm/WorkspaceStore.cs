@@ -64,7 +64,7 @@ public sealed record Availability(bool Available);
 
 // Team-shared CRM records. Each update is version checked inside an immediate
 // transaction and audited. No record in this store can trigger a provider send.
-public sealed class WorkspaceStore(Settings settings)
+public sealed partial class WorkspaceStore(Settings settings)
 {
     readonly object teamLock = new();
     public List<TeamProfile> Team()
