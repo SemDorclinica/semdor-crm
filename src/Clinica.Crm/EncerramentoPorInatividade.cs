@@ -8,9 +8,9 @@ namespace Clinica.Crm;
 /// WhatsApp. Sem ele as conversas ficavam abertas para sempre, e a mensagem seguinte do paciente
 /// caía na conversa velha: sem menu, sem setor, sem distribuição. Três regras:
 /// <list type="number">
-/// <item>A equipe respondeu e o paciente sumiu: depois de <see cref="AvisoApos"/> úteis sai o aviso
-/// "ainda podemos ajudar?"; sem resposta <see cref="EncerraAposAviso"/> úteis depois, encerra com a
-/// despedida. Fora da janela de 24 h do WhatsApp nada pode sair: encerra sem mensagem.</item>
+/// <item>A equipe respondeu e o paciente sumiu: depois de <see cref="EncerraApos"/> úteis, encerra EM SILÊNCIO.
+/// Nov/2026, pedido do dono: o aviso "Ainda podemos ajudar?" e a despedida "Atendimento encerrado…" saíram por inteiro
+/// (docs/menos-mensagens-automaticas.md). Quem escrever depois abre um atendimento novo, como sempre.</item>
 /// <item>A conversa só teve mensagens automáticas da clínica (lembrete, horário marcado) e, do
 /// paciente, no máximo o toque em Confirmar e agradecimentos ("ok", "obrigada", 👍 —
 /// <see cref="Cortesia"/>): encerra sem mensagem no fim do dia. "Sim"/"confirmo" digitado só conta
@@ -23,12 +23,10 @@ namespace Clinica.Crm;
 /// </summary>
 public static class EncerramentoPorInatividade
 {
-    public static readonly TimeSpan AvisoApos = TimeSpan.FromHours(2);
-    public static readonly TimeSpan EncerraAposAviso = TimeSpan.FromHours(1);
+    /// <summary>A equipe respondeu e o paciente não voltou: encerra depois deste tanto de expediente (as 2 h + 1 h de antes, sem as mensagens).</summary>
+    public static readonly TimeSpan EncerraApos = TimeSpan.FromHours(3);
     /// <summary>A partir desta hora (Brasília) a conversa só automática do dia é encerrada.</summary>
     public const int FimDoDia = 20;
-    public const string Aviso = "Ainda podemos ajudar em algo? Se não precisar de mais nada, este atendimento será encerrado em breve.";
-    public const string Despedida = "Atendimento encerrado. Quando precisar, é só mandar uma mensagem por aqui. A Clínica SemDor agradece o contato!";
 
     /// <summary>Segunda a sexta das 7h às 19h e sábado das 7h às 13h, no horário de Brasília.</summary>
     static readonly ReceptionCalendarRevision[] Expediente = [new() {
@@ -82,6 +80,7 @@ public sealed partial class Store
     /// <summary>Aplica as regras de <see cref="EncerramentoPorInatividade"/>. Devolve quantas conversas mudaram.</summary>
     public int EncerrarInativas(DateTimeOffset agora, Func<DateTimeOffset, DateTimeOffset, TimeSpan> uteis) => Write(db =>
     {
+        DescartarAvisosAntigos(db);
         var comEnvio = ConversasComEnvioNaFila(db);
         var mudou = 0;
         foreach (var c in All(db).Where(c => !c.Closed && !comEnvio.Contains(c.Id) && !c.Messages.Any(m => m.Status == "sending")))
@@ -96,26 +95,9 @@ public sealed partial class Store
             {
                 // Regra 3: a última palavra é do paciente — a clínica deve a resposta.
                 if (ultimaDoPaciente >= equipe || c.AttendanceMode == "ai") continue;
-                var janelaAberta = whatsApp && agora - c.LastIncoming < TimeSpan.FromHours(23);
-                if (c.IdleWarnedAt is not { } aviso || aviso < equipe)
-                {
-                    if (uteis(equipe, agora) < EncerramentoPorInatividade.AvisoApos) continue;
-                    if (janelaAberta)
-                    {
-                        var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "idle-warn", Text = EncerramentoPorInatividade.Aviso, At = agora };
-                        FlowPut(db, "flowjob", job.Id, job);
-                        c.IdleWarnedAt = agora;
-                        c.Audit.Add(new(agora, "Sistema", "Sem resposta do paciente: aviso de encerramento enviado"));
-                        Save(db, c);
-                    }
-                    else EncerrarSozinha(db, c, agora, "no_response", "Encerrado automaticamente: o paciente não respondeu e a janela de 24 h do WhatsApp já fechou.", false);
-                    mudou++;
-                }
-                else if (uteis(aviso, agora) >= EncerramentoPorInatividade.EncerraAposAviso)
-                {
-                    EncerrarSozinha(db, c, agora, "no_response", "Encerrado automaticamente: o paciente não respondeu ao aviso de encerramento.", janelaAberta);
-                    mudou++;
-                }
+                if (uteis(equipe, agora) < EncerramentoPorInatividade.EncerraApos) continue;
+                EncerrarSozinha(db, c, agora, "no_response", "Encerrado automaticamente, sem mensagem ao paciente: a equipe respondeu e ele não voltou em 3 h de expediente.");
+                mudou++;
                 continue;
             }
             // Regra 2: só a clínica falou (automático) e o paciente, no máximo, confirmou.
@@ -126,22 +108,33 @@ public sealed partial class Store
             var hoje = ReceptionSchedule.LocalDate(agora);
             if (agora - ultima < TimeSpan.FromHours(1)
                 || ReceptionSchedule.LocalDate(ultima) == hoje && ReceptionSchedule.Local(agora).Hour < EncerramentoPorInatividade.FimDoDia) continue;
-            EncerrarSozinha(db, c, agora, "resolved", "Encerrado automaticamente no fim do dia: só mensagens automáticas da clínica.", false);
+            EncerrarSozinha(db, c, agora, "resolved", "Encerrado automaticamente no fim do dia: só mensagens automáticas da clínica.");
             mudou++;
         }
         return mudou;
     });
 
-    void EncerrarSozinha(SqliteConnection db, Conversation c, DateTimeOffset agora, string resultado, string resumo, bool despedida)
+    /// <summary>Encerra sem mandar nada ao paciente (nov/2026: nenhuma mensagem de encerramento).</summary>
+    void EncerrarSozinha(SqliteConnection db, Conversation c, DateTimeOffset agora, string resultado, string resumo)
     {
-        // A despedida sai depois do encerramento (a fila não confere se a conversa está aberta para este tipo).
-        if (despedida) { var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "idle-close", Text = EncerramentoPorInatividade.Despedida, At = agora }; FlowPut(db, "flowjob", job.Id, job); }
         c.Resolutions.Add(new(resultado, resumo, "automation", agora, null));
         RecordServiceClosure(db, c, agora);
-        c.Closed = true; c.ClosedAt = agora; c.Menu = null; c.IdleWarnedAt = null;
+        c.Closed = true; c.ClosedAt = agora; c.Menu = null;
         CancelAi(db, c);
         c.Audit.Add(new(agora, "Sistema", resumo));
         Save(db, c);
+    }
+
+    /// <summary>
+    /// Aviso ("Ainda podemos ajudar?") e despedida que a versão anterior deixou NA FILA não saem mais: viram "skipped". Sem isto,
+    /// a conversa com um deles parado nunca encerraria (ela tem envio na fila) e a fila nunca os mandaria (o tipo saiu).
+    /// </summary>
+    static void DescartarAvisosAntigos(SqliteConnection db)
+    {
+        using var cmd = db.CreateCommand();
+        cmd.CommandText = "UPDATE workspace SET data=json_set(data,'$.State','skipped','$.Description','Mensagem de encerramento retirada (nov/2026): não sai mais') "
+            + "WHERE kind='flowjob' AND json_extract(data,'$.Kind') IN ('idle-warn','idle-close') AND json_extract(data,'$.State') IN ('queued','processing')";
+        cmd.ExecuteNonQuery();
     }
 
     static HashSet<string> ConversasComEnvioNaFila(SqliteConnection db)

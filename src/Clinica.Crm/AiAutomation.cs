@@ -51,7 +51,8 @@ public sealed partial class Store
         c.Menu = null; CancelReceptionAutomation(db, c); CancelAi(db, c); AddAiHandoffContext(c, reason);
         c.Audit.Add(new(DateTimeOffset.UtcNow, "Assistente virtual", "Encaminhou para atendimento humano: " + reason));
         RouteDefaultSector(db, c);
-        if (notify) EnqueueHumanAcknowledgement(db, c, AutomaticHandoffMessage(reason), reason != "Mensagem menciona possível emergência");
+        // Com a IA suspensa (CRM_AI_SUSPENDED), a IA não fala com o paciente — nem para dizer que passou adiante (nov/2026).
+        if (notify && !settings.AiSuspended) EnqueueHumanAcknowledgement(db, c, AutomaticHandoffMessage(reason), reason != "Mensagem menciona possível emergência");
     }
     internal static string ReceptionAnswerKey(string answer) => Regex.Replace(NormalizeReceptionText(answer), @"[^a-z0-9]+", " ").Trim();
     internal static bool RepeatsReceptionAnswer(string answer, string previous) {

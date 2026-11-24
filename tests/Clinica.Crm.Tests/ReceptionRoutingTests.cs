@@ -35,8 +35,10 @@ public sealed class ReceptionRoutingTests : IDisposable {
         Assert.All(config.Options, option => Assert.Null(option.SubmenuId));
         store.Receive([Input("Gostaria de saber os horários.")]); var menu = SendNext();
         Assert.True(menu.Interactive!.UsesList); Assert.Equal(4, menu.Interactive.Choices.Length);
-        Assert.Contains("3. Clínica Mater Yang\n_Infertilidade e suplementação para gestação._", menu.Text);
-        Assert.Contains("1. Clínica SemDor\n_Clínica da dor, bloqueio simpático venoso e infiltrações._", menu.Text);
+        // Nov/2026: no menu com botões o corpo é curto — a lista numerada saía repetida em cima dos botões.
+        Assert.EndsWith(Store.MenuCurto, menu.Text);
+        Assert.DoesNotContain("3. Clínica Mater Yang", menu.Text);
+        Assert.Contains(menu.Interactive.Choices, o => o.Description.StartsWith("Infertilidade"));
         Assert.DoesNotContain("HUMANO", menu.Text);
         var selected = config.Options.Single(option => option.Key == key);
         var choice = Input(menu.Interactive.Choices[Array.IndexOf(config.Options, selected)].Id);
@@ -78,11 +80,12 @@ public sealed class ReceptionRoutingTests : IDisposable {
         store.Receive([Input(child.Interactive!.Choices.Last().Id)]); SendNext();
         Assert.Equal("root", store.List().Single().Menu!.PageId); Assert.Equal("", store.List().Single().ServiceGroup);
     }
-    [Fact] public void InvalidChoiceOffersRecoveryOnceThenReceptionTakesOver() {
-        Configure(); store.Receive([Input("Oi")]); SendNext(); store.Receive([Input("99")]); SendNext(); store.Receive([Input("Não sei escolher")]);
+    [Fact] public void EscolhaInvalidaPassaParaARecepcaoEmSilencio() {
+        // Nov/2026: nada de repetir o menu nem de "Vou encaminhar…": a recepção vê a conversa e responde.
+        Configure(); store.Receive([Input("Oi")]); SendNext(); store.Receive([Input("99")]);
         var c = store.List().Single(); Assert.Null(c.Menu); Assert.Equal("waiting-human", c.AttendanceMode);
-        Assert.Single(store.Jobs().Where(j => j.Kind == "human-ack"));
-        store.Receive([Input("99")]); Assert.Single(store.Jobs().Where(j => j.Kind == "human-ack"));
+        Assert.Empty(store.Jobs().Where(j => j.State == "queued"));
+        store.Receive([Input("Não sei escolher")]); Assert.Empty(store.Jobs().Where(j => j.State == "queued"));
     }
     [Fact] public void ConfigurationChangeInvalidatesSendingAndSelectionsBeforeApplyingOldDestinations() {
         var config = Configure(); store.Receive([Input("Oi")]); var job = store.TakeFlowJob(store.Jobs().Single().Id)!;

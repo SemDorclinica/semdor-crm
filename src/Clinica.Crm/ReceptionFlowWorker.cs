@@ -26,7 +26,7 @@ public sealed class ReceptionFlowWorker : BackgroundService {
         this.store = store; this.sender = sender; this.logger = logger; this.options = options ?? new(); this.pulse = pulse;
         if (this.options.Concurrency is < 1 or > 16 || this.options.DeadlineSeconds is < 1 or > 30) throw new ArgumentOutOfRangeException(nameof(options));
     }
-    public static bool Handles(string kind) => kind is "menu" or "route" or "human-ack" or "ack" or "ai-reply" or "idle-warn" or "idle-close";
+    public static bool Handles(string kind) => kind is "menu" or "route" or "human-ack" or "ack" or "ai-reply";
     protected override async Task ExecuteAsync(CancellationToken ct) {
         try {
             while (!ct.IsCancellationRequested) {
@@ -101,7 +101,7 @@ public sealed partial class Store {
     }
     private bool FlowMessageInFlight(SqliteConnection db, string conversationId, string exceptId) {
         using var cmd = db.CreateCommand();
-        cmd.CommandText = "SELECT COUNT(*) FROM workspace WHERE kind='flowjob' AND id<>$id AND json_extract(data,'$.ConversationId')=$conversation AND json_extract(data,'$.State')='processing' AND json_extract(data,'$.Kind') IN ('menu','route','human-ack','ack','ai-reply','reminder','recall','idle-warn','idle-close')";
+        cmd.CommandText = "SELECT COUNT(*) FROM workspace WHERE kind='flowjob' AND id<>$id AND json_extract(data,'$.ConversationId')=$conversation AND json_extract(data,'$.State')='processing' AND json_extract(data,'$.Kind') IN ('menu','route','human-ack','ack','ai-reply','reminder','recall')";
         cmd.Parameters.AddWithValue("$id", exceptId); cmd.Parameters.AddWithValue("$conversation", conversationId);
         return (long)cmd.ExecuteScalar()! > 0;
     }
@@ -114,7 +114,7 @@ public sealed partial class Store {
             SELECT data FROM (
                 SELECT data,ROW_NUMBER() OVER(PARTITION BY json_extract(data,'$.ConversationId') ORDER BY json_extract(data,'$.At'),id) AS position
                 FROM workspace WHERE kind='flowjob' AND json_extract(data,'$.State')='queued'
-                AND json_extract(data,'$.Kind') IN ('menu','route','human-ack','ack','ai-reply','idle-warn','idle-close')
+                AND json_extract(data,'$.Kind') IN ('menu','route','human-ack','ack','ai-reply')
             """ + (parameters.Length > 0 ? " AND json_extract(data,'$.ConversationId') NOT IN (" + string.Join(',', parameters) + ")" : "") + "\n) WHERE position=1 ORDER BY json_extract(data,'$.At') LIMIT 25";
         using var reader = cmd.ExecuteReader(); var jobs = new List<ClinicFlowJob>();
         while (reader.Read()) jobs.Add(System.Text.Json.JsonSerializer.Deserialize<ClinicFlowJob>(reader.GetString(0))!);

@@ -57,6 +57,9 @@ public sealed partial class Store {
             foreach (var option in pages[id].Where(o => o.SubmenuId is not null)) Visit(option.SubmenuId!, new(ancestors));
         }
     }
+    /// <summary>A linha que fecha o corpo do menu com botões (as opções estão nos botões, não no texto).</summary>
+    public const string MenuCurto = "Escolha uma opção abaixo.";
+
     ClinicFlowJob ShowReceptionMenu(SqliteConnection db, Conversation c, ClinicFlowConfig config, string pageId, string? hint = null) {
         CancelReceptionAutomation(db, c);
         var page = config.Submenus.FirstOrDefault(p => p.Id == pageId);
@@ -65,14 +68,16 @@ public sealed partial class Store {
         else if (RetentionOption(c) is { } retention) options = options.Prepend(retention).ToArray();
         var greeting = (page?.Greeting ?? config.Greeting).Trim();
         var job = new ClinicFlowJob { ConversationId = c.Id, Kind = "menu" };
-        // A lista vai no próprio texto, como no CRM antigo: quem não toca no botão responde com o número.
+        // Com botões ou lista (WhatsApp), o corpo é curto: as opções JÁ estão nos botões, e repeti-las no texto era a "mensagem
+        // poluída" (nov/2026, pedido do dono). A lista numerada só vai no texto puro (SMS ou menu sem interativo), onde quem não
+        // tem botão responde com o número.
+        var interativo = config.InteractiveMenuEnabled && !SmsChannel.Is(c);
         var list = string.Join("\n\n", options.Select(o => o.Key + ". " + o.Label
             + (string.IsNullOrWhiteSpace(o.Description) ? "" : "\n_" + o.Description.Trim().TrimEnd('.') + "._")));
-        var body = (hint is null ? "" : hint + "\n\n") + greeting + "\n\n" + list;
+        var body = (hint is null ? "" : hint + "\n\n") + greeting + "\n\n" + (interativo ? MenuCurto : list);
         if (body.Length > 1024) body = body[..1024]; // limite do texto da mensagem interativa da Meta
-        var text = body;
-        job.Text = text; job.ConfigVersion = config.Version;
-        if (config.InteractiveMenuEnabled) job.Interactive = InteractiveMenu.Create(body, options, job.Id) with {
+        job.Text = body; job.ConfigVersion = config.Version;
+        if (interativo) job.Interactive = InteractiveMenu.Create(body, options, job.Id) with {
             ForceList = config.AlwaysUseList, SectionTitle = page?.Title ?? "Escolha o atendimento"
         };
         FlowPut(db, "flowjob", job.Id, job);
@@ -97,12 +102,15 @@ public sealed partial class Store {
             var prefix = "MENU:" + pending.JobId + ":";
             if (text.StartsWith("MENU:", StringComparison.Ordinal) && !text.StartsWith(prefix, StringComparison.Ordinal)) return true;
             var choice = text.StartsWith(prefix, StringComparison.Ordinal) ? text[prefix.Length..] : text;
+            // Vale como escolha: o toque no botão, o número ou o nome da opção, ou uma resposta CURTA parecida com um setor
+            // ("acupuntura"). Texto livre longo NÃO é escolha: o casador por palavra parecida mandava "fisioterapia da mão…
+            // Amil" para um setor qualquer e o paciente recebia "encaminhado para…" (nov/2026).
             var option = pending.Options.FirstOrDefault(o => o.Key == choice || NormalizeReceptionText(o.Label) == NormalizeReceptionText(choice))
-                ?? (choice.StartsWith("MENU:", StringComparison.Ordinal) ? null : SectorMatcher.Find(choice, pending.Options));
+                ?? (choice.StartsWith("MENU:", StringComparison.Ordinal) || !PrimeiraMensagem.RespostaCurta(choice) ? null : SectorMatcher.Find(choice, pending.Options));
             if (option is null) {
-                if (pending.InvalidAttempts >= 1) { HandoffAi(db, c, "Paciente precisa de ajuda para escolher o atendimento"); return true; }
-                ShowReceptionMenu(db, c, config, pending.PageId, "Escolha uma opção da lista abaixo.");
-                c.Menu = c.Menu! with { InvalidAttempts = pending.InvalidAttempts + 1 }; return true;
+                // O paciente escreveu em vez de escolher: a recepção lê, EM SILÊNCIO (nem o menu de novo, nem "Vou encaminhar…").
+                // As linhas seguintes da mesma rajada não geram nada: a conversa já espera a equipe ("Sem resposta").
+                HandoffAi(db, c, PrimeiraMensagem.EscreveuEmVezDeEscolher, notify: false); return true;
             }
             if (IsRetentionOption(option)) { ChooseRetention(db, c, option); return true; }
             if (choice == "0" || option.Key == "0") {
@@ -132,7 +140,16 @@ public sealed partial class Store {
         c.Menu = null;
         if (!newSession) return false;
         if (config.RouteBySpecialty && ReturnToSector(db, c, config)) return true;
-        c.ServiceGroup = ""; c.ReceptionTopic = ""; c.SpecialtyCode = ""; ShowReceptionMenu(db, c, config, "root"); return true;
+        c.ServiceGroup = ""; c.ReceptionTopic = ""; c.SpecialtyCode = "";
+        // A primeira mensagem já é um pedido ("Gostaria de marcar fisioterapia da mão, meu plano é Amil…"): o menu só atrasaria.
+        // Vai direto à recepção (o setor padrão das regras) com UMA mensagem automática. Saudação ("Oiii", "boa noite") recebe o menu.
+        // Quem tem a opção "Falar com <responsável>" (retenção) recebe o menu mesmo assim: o atalho não pode esconder essa porta.
+        if (PrimeiraMensagem.PedidoConcreto(text) && RetentionOption(c) is null) {
+            HandoffAi(db, c, PrimeiraMensagem.PedidoNaPrimeira, notify: false);
+            EnqueueHumanAcknowledgement(db, c, PrimeiraMensagem.Recebido);
+            return true;
+        }
+        ShowReceptionMenu(db, c, config, "root"); return true;
     }
     static bool ReceptionJobCurrent(ClinicFlowJob job, Conversation c, ClinicFlowConfig config) {
         if (!config.MenuEnabled || c.Closed) return false;
@@ -146,4 +163,34 @@ public sealed partial class Store {
         if (job.Kind == "menu") return c.AttendanceMode is not ("waiting-human" or "human") && c.Menu?.JobId == job.Id;
         return c.AttendanceMode is not ("waiting-human" or "human");
     }
+}
+
+/// <summary>
+/// As regras de "o que é a primeira mensagem" (nov/2026, docs/menos-mensagens-automaticas.md): no máximo UMA mensagem automática por
+/// início de atendimento além do menu, e nenhuma quando a equipe já pode ver a conversa.
+/// </summary>
+public static class PrimeiraMensagem
+{
+    public const string EscreveuEmVezDeEscolher = "Paciente escreveu em vez de escolher no menu";
+    public const string PedidoNaPrimeira = "Pedido já na primeira mensagem";
+    /// <summary>A única confirmação quando o pedido vem na primeira mensagem (sem menu).</summary>
+    public const string Recebido = "Recebemos sua mensagem! Em instantes nossa equipe continua por aqui.";
+
+    // Saudação, cortesia e chamado: não dizem o que a pessoa quer.
+    static readonly HashSet<string> Saudacao = [
+        "oi", "oii", "oiii", "oiiii", "ola", "olaa", "ei", "eii", "hey", "alo", "bom", "boa", "dia", "tarde", "noite", "tudo", "td", "bem",
+        "beleza", "blz", "e", "ai", "como", "vai", "vc", "voce", "esta", "ta", "por", "favor", "pf", "pfv", "alguem", "ai", "ola",
+        "boas", "obrigado", "obrigada", "ok", "sim", "clinica", "semdor", "doutor", "doutora", "dr", "dra", "atendimento", "menu",
+    ];
+
+    static string[] Palavras(string texto) =>
+        System.Text.RegularExpressions.Regex.Split(Store.NormalizeReceptionText(texto ?? ""), "[^a-z0-9]+").Where(p => p.Length > 0).ToArray();
+
+    /// <summary>O pedido concreto: pelo menos 4 palavras que não são de saudação ("Quero marcar acupuntura amanhã").</summary>
+    /// <summary>Pedido = 4 ou mais palavras de conteúdo (3+ letras, fora de saudação). "Gostaria de saber os horários" ainda é vago e recebe o menu.</summary>
+    public static bool PedidoConcreto(string texto) => Palavras(texto).Count(p => p.Length >= 3 && !Saudacao.Contains(p)) >= 4;
+
+    /// <summary>Resposta curta ao menu ("acupuntura", "a 2", "Clínica SemDor"): até 40 caracteres, uma linha e até 5 palavras.</summary>
+    public static bool RespostaCurta(string texto) =>
+        texto.Trim().Length <= 40 && !texto.Contains('\n') && Palavras(texto).Length <= 5;
 }
