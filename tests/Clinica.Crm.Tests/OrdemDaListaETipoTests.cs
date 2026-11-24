@@ -116,6 +116,52 @@ public sealed class OrdemDaListaETipoTests : IDisposable
     static string Msg(string id, string tipo, string corpo = "") =>
         "{\"from\":\"5522980000009\",\"id\":\"" + id + "\",\"timestamp\":\"" + DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeSeconds() + "\",\"type\":\"" + tipo + "\"" + corpo + "}";
 
+    // Nov/2026: o "unsupported" com o subtipo da doc da Meta (webhooks/reference/messages/unsupported) vira a frase do caso.
+    [Theory]
+    [InlineData("edit", "✏️ Mensagem editada")]
+    [InlineData("poll_creation", "📊 Enquete")]
+    [InlineData("poll_update", "📊 Voto em enquete")]
+    [InlineData("image", "📷 Foto que só abre no celular")]
+    [InlineData("media_placeholder", "📎 Mídia que só abre no celular")]
+    [InlineData("pin", "📌 Fixou")]
+    [InlineData("keep_in_chat", "📌 Guardou")]
+    [InlineData("group_invite", "👥 Convite")]
+    [InlineData("gif", "🎞️ GIF")]
+    [InlineData("view_once_video", "🎥 Vídeo · visualização única")]
+    [InlineData("errors", "Mensagem que só abre no celular")]
+    [InlineData("tipo_novo_da_meta", "Mensagem que só abre no celular")]
+    public void Unsupported_com_subtipo_mostra_o_que_foi_e_o_log_leva_so_metadados(string subtipo, string inicio)
+    {
+        var log = new ConcurrentBag<string>();
+        MetaWebhooks.AoTipoNaoMostrado = log.Add;
+        var (msgs, _) = MetaWebhooks.Parse(Envelope("messages", "messages", Msg("s1", "unsupported",
+            ",\"unsupported\":{\"type\":\"" + subtipo + "\"},\"errors\":[{\"code\":131051,\"title\":\"Message type unknown\",\"message\":\"Message type unknown\",\"error_data\":{\"details\":\"Message type is currently not supported.\"}}]")), Opcoes);
+        Assert.StartsWith(inicio, Assert.Single(msgs).Text);
+        var linha = Assert.Single(log);
+        Assert.Contains("código 131051", linha); Assert.Contains("subtipo " + subtipo, linha);
+        Assert.Contains("detalhe 'Message type is currently not supported.'", linha);
+        Assert.DoesNotContain("5522980000009", linha);
+    }
+
+    [Fact]
+    public void Unsupported_131060_primeira_mensagem_em_coexistencia_diz_que_esta_indisponivel()
+    {
+        MetaWebhooks.AoTipoNaoMostrado = null;
+        var (msgs, _) = MetaWebhooks.Parse(Envelope("messages", "messages", Msg("s2", "unsupported",
+            ",\"errors\":[{\"code\":131060,\"title\":\"This message is currently unavailable.\"}]")), Opcoes);
+        Assert.Equal(MensagemNaoSuportada.Indisponivel, Assert.Single(msgs).Text);
+    }
+
+    [Fact]
+    public void Metadado_com_numero_longo_nao_vai_ao_log()
+    {
+        var log = new ConcurrentBag<string>();
+        MetaWebhooks.AoTipoNaoMostrado = log.Add;
+        MetaWebhooks.Parse(Envelope("messages", "messages", Msg("s3", "unsupported",
+            ",\"errors\":[{\"code\":131051,\"title\":\"Type unknown for 5522977776666\"}]")), Opcoes);
+        Assert.DoesNotContain(log, l => l.Contains("5522977776666"));
+    }
+
     [Fact]
     public void Tipos_da_Meta_tratados_descartados_e_o_desconhecido_vai_ao_log_so_com_o_nome()
     {
@@ -130,10 +176,10 @@ public sealed class OrdemDaListaETipoTests : IDisposable
             Msg("u6", "interactive", ",\"interactive\":{\"type\":\"nfm_reply\",\"nfm_reply\":{\"name\":\"flow\",\"body\":\"Sent\",\"response_json\":\"{}\"}}"))), Opcoes);
 
         Assert.Equal(new[] { "u1", "u5", "u6" }, msgs.Select(m => m.Id));     // request_welcome, system e ephemeral não são conversa
-        Assert.Contains("não entrega ao CRM", msgs[0].Text);
+        Assert.Equal(MensagemNaoSuportada.Neutra, msgs[0].Text); // sem subtipo: a Meta não diz o que foi
         Assert.Equal("Mensagem de um tipo que o CRM ainda não mostra (poll) — veja no celular da clínica.", msgs[1].Text);
         Assert.Contains("Formulário do WhatsApp respondido", msgs[2].Text);
-        Assert.Contains("unsupported (código 131051)", log);
+        Assert.Contains("unsupported (código 131051, subtipo ausente, título 'Message type unknown', caso não identificado)", log);
         Assert.Contains("poll", log);
         Assert.Contains("request_welcome (descartado)", log);
         Assert.Contains("system (descartado)", log);
