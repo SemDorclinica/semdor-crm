@@ -200,7 +200,8 @@ public sealed partial class Store
                 c.FollowupState = "needs-reply"; c.ResumeAt = null;
                 c.Audit.Add(new(presenceClock.GetUtcNow(), "Sistema", "Nova mensagem do paciente: acompanhamento retomado"));
             }
-            c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName, Sticker = item.Sticker });
+            c.Messages.Add(new Message { Id = item.Id, Text = item.DisplayText ?? item.Text, ActionId = item.DisplayText is null ? null : item.Text, Type = item.Type, At = item.At, MediaUrl = item.MediaUrl, FileName = item.FileName, Sticker = item.Sticker,
+                ReactionTo = item.ReactionTo is null ? null : ReagirDoPaciente(c, item) });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
             if (c.Closed) { c.ReturnAgentId = c.AgentId; c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
@@ -333,7 +334,8 @@ public sealed partial class Store
     public void Complete(string id, string messageId, SendResult result) => Write(db =>
     {
         var c = Read(db, id); var m = c.Messages.Single(m => m.Id == messageId && m.Direction == "out");
-        if (m.Status is "sending" or "uncertain") { m.Status = result.Status; m.Error = result.Error; Save(db, c, bump: false); }
+        if (m.Status is "sending" or "uncertain") { m.Status = result.Status; m.Error = result.Error; m.ProviderId ??= result.ProviderId; Save(db, c, bump: false); }
+        else if (m.ProviderId is null && result.ProviderId is not null) { m.ProviderId = result.ProviderId; Save(db, c, bump: false); }
         if (result.Status is "accepted" or "delivered" or "seen" or "simulated") PlanContactNotice(db, c, m);
         CaptureLearning(db, c, m);
         return true;
@@ -345,7 +347,10 @@ public sealed partial class Store
             using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT conversation_id FROM outgoing WHERE id=$id"; cmd.Parameters.AddWithValue("$id", item.Id);
             if (cmd.ExecuteScalar() is not string id) continue;
             var c = Read(db, id); var m = c.Messages.Single(m => m.Direction == "out" && m.Id == item.Id);
-            if (m.Status == "seen" || (m.Status == "delivered" && item.Status != "seen")) continue;
+            // O wamid chega em todo recibo: guardado, a reação e a citação a esta mensagem passam a funcionar.
+            var guardouId = m.ProviderId is null && item.ProviderId is not null;
+            if (guardouId) m.ProviderId = item.ProviderId;
+            if (m.Status == "seen" || (m.Status == "delivered" && item.Status != "seen")) { if (guardouId) Save(db, c, bump: false); continue; }
             if (item.Status is "delivered" or "seen" or "failed") {
                 m.Status = item.Status; m.Error = item.Status == "failed" ? item.Reason ?? "O provedor informou falha na entrega." : null; Save(db,c,bump:false);
                 CaptureLearning(db, c, m);

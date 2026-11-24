@@ -12,6 +12,8 @@ public sealed class Settings
     public bool SendEnabled { get; init; }
     /// <summary>O nome de quem escreveu sai na mensagem ao paciente (CRM_AGENT_SIGNATURE_ENABLED=true, <see cref="AssinaturaDaEquipe"/>).</summary>
     public bool AgentSignature { get; init; }
+    /// <summary>"digitando…" ao paciente pela Cloud API (CRM_WA_TYPING_INDICATOR=true e a Meta ligada; §15). Marca como lida a última dele.</summary>
+    public bool PatientTyping { get; init; }
     /// <summary>Encerramento por inatividade (CRM_INACTIVITY_CLOSE_ENABLED=true, <see cref="EncerramentoPorInatividade"/>).</summary>
     public bool InactivityClose { get; init; }
     public string Database { get; init; } = "";
@@ -118,7 +120,7 @@ public sealed class Settings
         if (whatsAppOff && !sms.Enabled)
             throw new InvalidOperationException("Sem WhatsApp, configure o canal de SMS (CRM_SMS_PROVIDER): a central precisa de pelo menos um canal.");
         return new Settings { SemDorAi = !demo && config["CRM_SEMDOR_AI_ENABLED"] == "true" && !string.IsNullOrWhiteSpace(config["ANTHROPIC_API_KEY"]), ClinicLogin = clinicLogin,
-            AgentSignature = config["CRM_AGENT_SIGNATURE_ENABLED"] == "true", InactivityClose = config["CRM_INACTIVITY_CLOSE_ENABLED"] == "true", WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
+            AgentSignature = config["CRM_AGENT_SIGNATURE_ENABLED"] == "true", PatientTyping = config["CRM_WA_TYPING_INDICATOR"] == "true" && meta.Enabled, InactivityClose = config["CRM_INACTIVITY_CLOSE_ENABLED"] == "true", WhatsAppOff = whatsAppOff, AiSuspended = config["CRM_AI_SUSPENDED"] != "false", Demo = demo, Production = production, SendEnabled = !demo && config["CRM_SEND_ENABLED"] == "true",
             Database = Path.Combine(directory, "crm.db"),
             TestRecipient = testRecipient, Meta = meta, WebhookPassword = Get("CRM_WEBHOOK_PASSWORD"),
             Agents = agents, Inboxes = inboxes, Sms = sms,

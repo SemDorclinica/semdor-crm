@@ -132,7 +132,8 @@ public static class MetaWebhooks
                     {
                         var nosso = Str(s, "biz_opaque_callback_data");
                         var estado = Str(s, "status") switch { "delivered" => "delivered", "read" => "seen", "failed" => "failed", _ => "" };
-                        if (nosso.Length is > 0 and <= 300 && estado != "") relatorios.Add(new(nosso, estado, estado == "failed" ? MotivoDaFalha(s) : null));
+                        var wamid = Str(s, "id") is { Length: > 0 and <= 300 } w ? w : null;
+                        if (nosso.Length is > 0 and <= 300 && estado != "") relatorios.Add(new(nosso, estado, estado == "failed" ? MotivoDaFalha(s) : null, wamid));
                     }
             }
         }
@@ -250,7 +251,7 @@ public static class MetaWebhooks
         var em = DateTimeOffset.FromUnixTimeSeconds(epoch);
         if (em > DateTimeOffset.UtcNow.AddMinutes(5)) throw new CrmException(400, "Mensagem com data futura.");
         string texto = "", tipoCrm = tipo.ToUpperInvariant(), exibicao = "";
-        string? midia = null, arquivo = null;
+        string? midia = null, arquivo = null, reagida = null; var emojiDaReacao = "";
         switch (tipo)
         {
             case "text": texto = m.TryGetProperty("text", out var t) ? Str(t, "body") : ""; tipoCrm = "TEXT"; break;
@@ -275,9 +276,11 @@ public static class MetaWebhooks
                 if (mediaId.Length is > 0 and <= 100 && mediaId.All(char.IsAsciiDigit)) midia = "meta-media:" + mediaId;
                 texto = Str(md, "caption"); arquivo = Str(md, "filename") is { Length: > 0 } f ? f : null;
                 tipoCrm = tipo == "sticker" ? "IMAGE" : tipoCrm; break;
-            case "reaction": // o paciente reagiu a uma mensagem com um emoji; emoji vazio = tirou a reação
+            case "reaction": // o paciente reagiu a uma mensagem com um emoji; SEM o campo emoji = tirou a reação (doc da Meta)
                 var emoji = m.TryGetProperty("reaction", out var re) ? Str(re, "emoji") : "";
-                texto = emoji.Length is > 0 and <= 20 ? "Reagiu com " + emoji : "Removeu a reação"; tipoCrm = "TEXT"; break;
+                if (emoji.Length > 20) emoji = "";
+                reagida = re.ValueKind == JsonValueKind.Object && Str(re, "message_id") is { Length: > 0 and <= 300 } alvo ? alvo : null; emojiDaReacao = emoji;
+                texto = emoji.Length > 0 ? "Reagiu com " + emoji : "Removeu a reação"; tipoCrm = "TEXT"; break;
             case "location":
                 var loc = m.GetProperty("location");
                 var lugar = string.Join(" · ", new[] { Str(loc, "name"), Str(loc, "address") }.Where(x => x.Length > 0));
@@ -302,19 +305,44 @@ public static class MetaWebhooks
         if (exibicao.Length > 100) exibicao = "";
         var nome = nomes.GetValueOrDefault(contato, "");
         return new(id, o.Sender, contato, nome.Length is > 0 and <= 200 ? nome : contato, texto, tipoCrm, em, midia, arquivo, exibicao.Length > 0 ? exibicao : null,
-            Sticker: tipo == "sticker" && midia is not null) { UserId = Bsuid.Valido(bsuid) ? bsuid : null };
+            Sticker: tipo == "sticker" && midia is not null) { UserId = Bsuid.Valido(bsuid) ? bsuid : null, ReactionTo = reagida, ReactionEmoji = emojiDaReacao };
     }
 
     /// <summary>
     /// O corpo do envio na Cloud API. O nosso id vai em biz_opaque_callback_data — é por ele que
     /// o status volta para a mensagem certa. Mídia vai por LINK (o endereço assinado do CRM).
     /// </summary>
+    /// <summary>O Type de uma reação enviada pela clínica (não vira mensagem na conversa: vira <see cref="Message.Reactions"/>).</summary>
+    public const string TipoReacao = "REACTION";
+
+    /// <summary>O id da mensagem no WhatsApp: o wamid guardado (enviada) ou o próprio id (recebida, que já é o wamid).</summary>
+    public static string IdNaMeta(Conversation c, string id) =>
+        c.Messages.FirstOrDefault(x => x.Id == id) is { } alvo ? alvo.ProviderId ?? alvo.Id : id;
+
+    /// <summary>
+    /// O "digitando…" para o paciente (doc "Typing indicators"): marca como LIDA a mensagem dele e mostra o indicador por até
+    /// 25 s ou até a resposta sair. Só vale com o id de uma mensagem RECEBIDA.
+    /// </summary>
+    public static Dictionary<string, object?> CorpoDoDigitando(string wamidRecebida) => new()
+    {
+        ["messaging_product"] = "whatsapp", ["status"] = "read", ["message_id"] = wamidRecebida,
+        ["typing_indicator"] = new { type = "text" },
+    };
+
     public static Dictionary<string, object?> Corpo(Conversation c, Message m)
     {
         var corpo = new Dictionary<string, object?> { ["messaging_product"] = "whatsapp", ["recipient_type"] = "individual", ["biz_opaque_callback_data"] = m.Id };
         // Conversa sem telefone (BSUID): a Meta recebe o destino em "recipient", não em "to".
         if (Bsuid.Valido(c.Contact)) corpo["recipient"] = c.Contact; else corpo["to"] = c.Contact;
-        if (m.ReplyToId is not null) corpo["context"] = new { message_id = m.ReplyToId };
+        // A citação aponta o id da META: na recebida é o próprio Id; na enviada, o wamid guardado (sem ele, a Meta não acha).
+        if (m.ReplyToId is not null && m.Type != TipoReacao) corpo["context"] = new { message_id = IdNaMeta(c, m.ReplyToId) };
+        if (m.Type == TipoReacao)
+        {
+            // Reação (doc "Reaction messages"): reaction.message_id é o wamid da mensagem reagida; emoji vazio tira a reação.
+            corpo["type"] = "reaction";
+            corpo["reaction"] = new { message_id = IdNaMeta(c, m.ReplyToId ?? ""), emoji = m.Text };
+            return corpo;
+        }
         if (m.Template is { } tpl)
         {
             var componentes = new List<object>();
@@ -365,6 +393,21 @@ public sealed class MetaCloudSender(Settings settings, HttpClient client) : IMes
         }
     }
 
+    /// <summary>
+    /// Mostra "digitando…" ao paciente (e marca a mensagem dele como lida). Uma tentativa, sem repetir: se falhar, o paciente só
+    /// não vê o indicador. Devolve se a Meta aceitou. Em demonstração não chama ninguém.
+    /// </summary>
+    public async Task<bool> Digitando(string wamidRecebida, CancellationToken ct = default)
+    {
+        if (settings.Demo || !settings.Meta.Enabled || string.IsNullOrEmpty(wamidRecebida)) return false;
+        var o = settings.Meta;
+        using var request = new HttpRequestMessage(HttpMethod.Post, o.GraphBase + o.PhoneNumberId + "/messages");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", o.Token);
+        request.Content = JsonContent.Create(MetaWebhooks.CorpoDoDigitando(wamidRecebida));
+        try { using var r = await client.SendAsync(request, ct); return r.IsSuccessStatusCode; }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { return false; }
+    }
+
     /// <summary>Pausas entre as tentativas que não saíram. Os testes as zeram.</summary>
     public static TimeSpan[] EsperasEntreTentativas { get; set; } = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)];
 
@@ -391,8 +434,9 @@ public sealed class MetaCloudSender(Settings settings, HttpClient client) : IMes
                     : new SendResult("failed", $"A Meta recusou o envio (HTTP {(int)response.StatusCode}){await Motivo(response, ct)}."), false);
             using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
             // Aceito pela Meta não é entregue: a entrega chega pelo webhook de status.
-            return (body.RootElement.TryGetProperty("messages", out var ms) && ms.GetArrayLength() > 0
-                ? new SendResult("accepted") : new SendResult("uncertain", "A Meta não devolveu o identificador da mensagem. " + SemConfirmacao), false);
+            return (body.RootElement.TryGetProperty("messages", out var ms) && ms.ValueKind == JsonValueKind.Array && ms.GetArrayLength() > 0
+                ? new SendResult("accepted", null, ms[0].TryGetProperty("id", out var wid) && wid.GetString() is { Length: > 0 and <= 300 } w ? w : null)
+                : new SendResult("uncertain", "A Meta não devolveu o identificador da mensagem. " + SemConfirmacao), false);
         }
         catch (HttpRequestException ex) when (NaoSaiu(ex))
         { return (new("failed", "A mensagem não saiu: a internet do servidor não alcançou a Meta (rede ou DNS). Pode reenviar."), true); }

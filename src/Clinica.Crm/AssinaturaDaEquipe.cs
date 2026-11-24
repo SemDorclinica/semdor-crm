@@ -15,7 +15,7 @@ public static class AssinaturaDaEquipe
     public static Message Assinar(Settings settings, Conversation c, Message m)
     {
         if (!settings.AgentSignature || SmsChannel.Is(c) || m.Direction != "out" || m.Template is not null
-            || m.Interactive is not null || m.Type == "AUDIO" || string.IsNullOrWhiteSpace(m.Text)) return m;
+            || m.Interactive is not null || m.Type is "AUDIO" or MetaWebhooks.TipoReacao || string.IsNullOrWhiteSpace(m.Text)) return m;
         var nome = settings.Agents.FirstOrDefault(a => a.Id == m.AgentId)?.Name is { } completo ? PrimeiroNome(completo) : "";
         if (nome.Length == 0) return m;
         var assinada = m.Copia();
