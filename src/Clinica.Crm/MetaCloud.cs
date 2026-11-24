@@ -343,6 +343,24 @@ public static class MetaWebhooks
             corpo["reaction"] = new { message_id = IdNaMeta(c, m.ReplyToId ?? ""), emoji = m.Text };
             return corpo;
         }
+        if (m.Type == "LOCATION" && m.Location is { } local)
+        {
+            // Localização (doc "Location messages"): latitude e longitude obrigatórias, nome e endereço opcionais.
+            corpo["type"] = "location";
+            corpo["location"] = new { latitude = local.Latitude.ToString(CultureInfo.InvariantCulture), longitude = local.Longitude.ToString(CultureInfo.InvariantCulture), name = local.Name, address = local.Address };
+            return corpo;
+        }
+        if (m.Type == "CONTACTS" && m.SharedContact is { } k)
+        {
+            // Contatos (doc "Contacts messages"): name.formatted_name é o único obrigatório; com wa_id o cartão mostra "Conversar".
+            corpo["type"] = "contacts";
+            var partes = k.Name.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+            corpo["contacts"] = new[] { new {
+                name = new { formatted_name = k.Name, first_name = partes.ElementAtOrDefault(0) ?? k.Name, last_name = partes.ElementAtOrDefault(1) ?? "" },
+                phones = new[] { new { phone = "+" + k.Phone, type = "WORK", wa_id = k.Phone } },
+                org = new { company = "", title = k.Role } } };
+            return corpo;
+        }
         if (m.Template is { } tpl)
         {
             var componentes = new List<object>();

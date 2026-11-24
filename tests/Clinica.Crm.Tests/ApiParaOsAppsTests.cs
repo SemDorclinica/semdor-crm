@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "36d80c379a762579ef51d83780fcbdec2a3bedf2969889bdf4244036c1d717b6";
+    const string HashDoContrato = "ea2746491e5018a0ee4649210dc94ebb69ca8201a080335327e3831b82f869c0";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -613,6 +613,46 @@ public sealed class ApiParaOsAppsTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await Postar(ana, $"/api/conversations/{id}/typing/stop", new { })).StatusCode);
         Assert.Empty(Contrato<AppTyping>(await Json(await direcao.GetAsync($"/api/conversations/{id}/typing"))).Agents);
         Assert.False(Contrato<AppSession>(await Json(await ana.GetAsync("/api/session"))).PatientTyping);
+    }
+
+    // ---------- §16: endereço, contato, serviços e enviar mais tarde (F2b) ----------
+
+    [Fact] public async Task Endereco_contato_servico_e_agendamento_seguem_o_contrato()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Bom dia");
+        using var ana = await PeloBilhete();
+        using var direcao = await PelaSenha("direcao");
+
+        var vazio = Contrato<AppShareOptions>(await Json(await ana.GetAsync("/api/share")));
+        Assert.Null(vazio.Location); Assert.Empty(vazio.Contacts); Assert.Empty(vazio.Services);
+        var semEndereco = await Postar(ana, $"/api/conversations/{id}/share", new AppShare(store.Get(id).Version, Guid.NewGuid().ToString("D"), "location"));
+        Assert.Equal(HttpStatusCode.Conflict, semEndereco.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Postar(ana, "/api/share/location", new AppLocation("Clínica Fictícia", "Rua Exemplo, 100", -22.9, -42.1))).StatusCode);
+
+        Contrato<AppShareOptions>(await Json(await Postar(direcao, "/api/share/location", new AppLocation("Clínica Fictícia", "Rua Exemplo, 100", -22.9, -42.1))));
+        Contrato<AppShareOptions>(await Json(await Postar(direcao, "/api/share/contacts", new AppContactCard("", "Dra. Fictícia Souza", "5522999991111", "Acupuntura", false, 0))));
+        var comPreco = await Postar(direcao, "/api/share/services", new AppService("", "Acupuntura", "Sessão por R$ 150", null, false, 0));
+        Assert.Equal("O cartão de serviço não leva preço. Tire o valor do texto.", Contrato<AppError>(await Json(comPreco, aceitarErro: true)).Error);
+        var opcoes = Contrato<AppShareOptions>(await Json(await Postar(direcao, "/api/share/services", new AppService("", "Acupuntura", "Sessões com hora marcada.", null, false, 0))));
+        Assert.Equal(("Clínica Fictícia", "Dra. Fictícia Souza", "Acupuntura"), (opcoes.Location!.Name, Assert.Single(opcoes.Contacts).Name, Assert.Single(opcoes.Services).Title));
+
+        // Os três saem pela conversa como resposta (idempotente pelo Id).
+        var envio = Guid.NewGuid().ToString("D");
+        var c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/share", new AppShare(store.Get(id).Version, envio, "location"))));
+        Assert.Equal(("LOCATION", "Clínica Fictícia"), (c.Messages.Last().Type, c.Messages.Last().Location!.Name));
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/share", new AppShare(c.Version, envio, "location"))));
+        Assert.Single(c.Messages, m => m.Type == "LOCATION");
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/share", new AppShare(c.Version, Guid.NewGuid().ToString("D"), "contact", opcoes.Contacts[0].Id))));
+        Assert.Equal(("CONTACTS", "5522999991111"), (c.Messages.Last().Type, c.Messages.Last().SharedContact!.Phone));
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/share", new AppShare(c.Version, Guid.NewGuid().ToString("D"), "service", opcoes.Services[0].Id))));
+        Assert.Equal(("TEXT", "*Acupuntura*\nSessões com hora marcada."), (c.Messages.Last().Type, c.Messages.Last().Text));
+
+        // Enviar mais tarde: aparece na conversa; quem agendou cancela.
+        var ag = Guid.NewGuid().ToString("D");
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/scheduled", new AppSchedule(ag, "Volto a falar amanhã.", DateTimeOffset.UtcNow.AddHours(2)))));
+        Assert.Equal(("agendada", "ana"), (Assert.Single(c.Scheduled!).State, c.Scheduled![0].AgentId));
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/scheduled/{ag}/cancel", new { })));
+        Assert.Equal("cancelada", c.Scheduled![0].State);
     }
 
     // ---------- A identidade do contrato ----------

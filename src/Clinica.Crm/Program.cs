@@ -54,6 +54,7 @@ builder.Services.AddSingleton<ISemDorIA>(sp => sp.GetRequiredService<SemDorIA>()
 builder.Services.AddSingleton<ISemDorSecretaria>(sp => sp.GetRequiredService<Settings>().Demo
     ? new SemDorSecretariaDemo() : sp.GetRequiredService<SemDorIA>());
 builder.Services.AddHostedService<SemDorTriagemWorker>();
+builder.Services.AddHostedService<EnviosAgendadosWorker>(); // "enviar mais tarde" (§16): sem agendamento, a volta não faz nada
 // Coexistência (nov/2026): a importação do histórico do celular só existe com CRM_IMPORTAR_HISTORICO_CELULAR=true.
 if (HistoryImport.Ligado(builder.Configuration)) builder.Services.AddHostedService<HistoryImportWorker>();
 // A auditoria do atendimento (CRM_QUALITY_SEMDOR_ENABLED, AuditoriaDoAtendimento.cs): a amostra da semana e as notas
@@ -233,6 +234,7 @@ app.MapPost("/api/login/ticket", async (Clinica.Crm.Contracts.ClinicTicketLogin 
 }).RequireRateLimiting("login");
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapConversationWorkflow();
+api.MapEnviosDaClinica(); // F2b: endereço, contato, serviços e enviar mais tarde (EnviosDaClinica.cs)
 api.MapRecursosDaConversa(); // F2a "cara de WhatsApp": reações, etiquetas, ★, fixar, escrevendo (RecursosDaConversa.cs)
 api.AddEndpointFilter(async (context, next) =>
 {
