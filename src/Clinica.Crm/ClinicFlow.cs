@@ -238,6 +238,18 @@ public sealed partial class Store
     /// a mesma regra de <see cref="PedeConfirmacaoAgora"/>; antes, o envio descartava todo paciente
     /// que tinha recebido o SMS, e o WhatsApp do dia não saía para ninguém. Puro, com teste.
     /// </summary>
+    /// <summary>
+    /// O aviso de agendamento já diz ao paciente o horário ATUAL? Só então o pedido de confirmação do mesmo dia seria
+    /// a segunda mensagem sobre o mesmo fato e pode ser pulado. Nov/2026, caso real: o aviso ficou "blocked" (número
+    /// de origem antigo) e o horário foi remarcado para o dia seguinte — o pulo antigo olhava só se EXISTIA um aviso,
+    /// e o paciente ficou sem mensagem nenhuma. Conta o aviso que SAIU (accepted/delivered/seen/simulated) ou que ainda
+    /// VAI SAIR (queued/planned/processing: é planejado na mesma volta), e sempre com o MESMO início — remarcado
+    /// depois, o aviso disse o horário velho. blocked/failed/skipped/uncertain/attention não contam. Puro, com teste.
+    /// </summary>
+    public static bool AvisoDeMarcacaoDizOHorario(ClinicAppointment atual, IEnumerable<ClinicFlowJob> jobs) =>
+        jobs.Any(j => j.Kind == "booked" && j.Appointment is { } avisado && avisado.Id == atual.Id && avisado.StartsAt == atual.StartsAt
+            && j.State is "accepted" or "delivered" or "seen" or "simulated" or "queued" or "planned" or "processing");
+
     public static bool LembreteAindaVale(ClinicAppointment? atual, ClinicAppointment planejado, DateTimeOffset now) =>
         atual is not null && atual.Status == "scheduled" && atual.Revision == planejado.Revision && atual.StartsAt > now
         && atual.Confirmation is "pending" or "notified";
@@ -277,7 +289,8 @@ public sealed partial class Store
             if(jobs.Any(j=>j.Kind=="reminder" && j.Appointment?.Id==ap.Id && j.Appointment.Revision==ap.Revision))continue;
             // Marcado HOJE e já avisado: a mensagem ao marcar acabou de dizer o horário; o pedido de
             // confirmação no mesmo dia seria a segunda mensagem sobre o mesmo fato.
-            if(ap.CreatedAt is {} marcado && TimeZoneInfo.ConvertTime(marcado,Brasilia).Date==TimeZoneInfo.ConvertTime(now,Brasilia).Date && jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))continue;
+            // Nov/2026: só vale o aviso que SAIU (ou ainda vai sair) com o MESMO horário — ver AvisoDeMarcacaoDizOHorario.
+            if(ap.CreatedAt is {} marcado && TimeZoneInfo.ConvertTime(marcado,Brasilia).Date==TimeZoneInfo.ConvertTime(now,Brasilia).Date && AvisoDeMarcacaoDizOHorario(ap,jobs))continue;
             jobs.Add(Planejar("reminder",config.ReminderDayBefore?"Pedido de confirmação da véspera aguardando envio":"Pedido de confirmação do dia aguardando envio"));
         }
         return true;

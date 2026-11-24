@@ -65,9 +65,42 @@ public sealed class ClinicFlowTests : IDisposable
         var agora=Brasilia(21,9);var hoje=Sessao(Brasilia(21,16),marcadoEm:agora.AddMinutes(-1));var amanha=Sessao(Brasilia(22,10),id:2);
         store.SyncClinic(new(agora,[],[hoje,amanha]));store.PlanReminders(agora);store.PlanReminders(agora);
         var job=Assert.Single(store.Jobs());Assert.Equal(("booked",1),(job.Kind,job.Appointment!.Id));
-        // Remarcar não repete a mensagem de agendamento.
+        // Remarcar não repete a mensagem de agendamento — mas o aviso disse o horário VELHO (nov/2026): o pedido de
+        // confirmação do horário novo é planejado normalmente.
         store.SyncClinic(new(agora,[],[hoje with{Revision="revision2",StartsAt=Brasilia(21,17)}]));store.PlanReminders(agora);
-        Assert.Single(store.Jobs());
+        Assert.Single(store.Jobs(),j=>j.Kind=="booked");Assert.Single(store.Jobs(),j=>j.Kind=="reminder");
+    }
+
+    // Nov/2026, caso real: aviso de agendamento "blocked" (número de origem antigo) + remarcado para amanhã → o paciente
+    // ficou sem mensagem nenhuma, porque o pulo do "marcado hoje e já avisado" olhava só se EXISTIA o aviso.
+    static ClinicFlowJob Aviso(ClinicAppointment ap,string estado)=>new(){Kind="booked",State=estado,Appointment=ap};
+    [Fact] public void Aviso_que_nao_saiu_nao_conta_como_avisado(){
+        var sessao=Sessao(Brasilia(25,16,30),marcadoEm:Brasilia(24,12,13));
+        foreach(var estado in new[]{"blocked","failed","skipped","uncertain","attention"})
+            Assert.False(Store.AvisoDeMarcacaoDizOHorario(sessao,[Aviso(sessao,estado)]),estado);
+    }
+    [Fact] public void Aviso_que_saiu_com_o_mesmo_horario_continua_pulando_o_lembrete(){
+        var sessao=Sessao(Brasilia(25,16,30),marcadoEm:Brasilia(24,12,13));
+        foreach(var estado in new[]{"accepted","delivered","seen","simulated","queued","processing"})
+            Assert.True(Store.AvisoDeMarcacaoDizOHorario(sessao,[Aviso(sessao,estado)]),estado);
+        Assert.False(Store.AvisoDeMarcacaoDizOHorario(sessao,[Aviso(sessao with{Id=9},"delivered")]),"aviso de outro horário");
+    }
+    [Fact] public void Aviso_entregue_mas_remarcado_depois_nao_pula_o_lembrete(){
+        var avisado=Sessao(Brasilia(24,16,30),marcadoEm:Brasilia(24,12,13));
+        var atual=avisado with{Revision="revision2",StartsAt=Brasilia(25,16,30)};
+        Assert.False(Store.AvisoDeMarcacaoDizOHorario(atual,[Aviso(avisado,"delivered")]));
+    }
+    [Fact] public void Marcado_hoje_para_amanha_com_aviso_bloqueado_recebe_o_lembrete_da_vespera(){
+        var c=store.FlowConfig();c.RemindersEnabled=true;c.ReminderDayBefore=true;c.ReminderHour=16;c.ReminderMinute=30;c.TemplateName="confirmacao_exemplo";
+        c.BookingEnabled=true;c.BookingTemplateName="semdor_agendamento_confirmado";store.SaveFlow(c,"ana",workspace);
+        var marcado=Brasilia(24,12,13);var sessao=Sessao(Brasilia(24,16,30),marcadoEm:marcado);
+        store.SyncClinic(new(marcado.AddMinutes(1),[],[sessao]));store.PlanReminders(marcado.AddMinutes(1));
+        var aviso=Assert.Single(store.Jobs());Assert.Equal("booked",aviso.Kind);
+        store.FinishJob(aviso.Id,"blocked","O número de origem não está configurado.");
+        // Remarcado para amanhã no mesmo horário; às 16:30 da véspera o pedido de confirmação é planejado.
+        var agora=Brasilia(24,16,30);var remarcada=sessao with{Revision="revision2",StartsAt=Brasilia(25,16,30)};
+        store.SyncClinic(new(agora,[],[remarcada]));store.PlanReminders(agora);
+        var lembrete=Assert.Single(store.Jobs(),j=>j.Kind=="reminder");Assert.Equal("revision2",lembrete.Appointment!.Revision);
     }
     [Fact] public void MenuRoutesExactChoiceOnceAndKeepsAuthorship(){Configure();var input=Input("Olá");store.Receive([input,input]);Assert.Single(store.Jobs());SendJob(store.Jobs().Single());store.Receive([Input("1")]);var c=store.List().Single();Assert.Equal("bia",c.AgentId);Assert.Equal("Agendamento",c.Queue);Assert.Equal("ClinicaDaDor",c.SpecialtyCode);Assert.Null(c.Menu);Assert.DoesNotContain("automation",QualityAudit.Subjects(c));Assert.Contains("bia",QualityAudit.Subjects(c));Assert.Single(c.Messages.Where(m=>m.AgentId=="automation"));store.Receive([Input("2")]);Assert.Equal("bia",store.Get(c.Id).AgentId);}
     [Fact] public void UnavailableAgentLeavesSelectedQueueUnassigned(){Configure();workspace.SetAvailability("bia",false);store.Receive([Input("Oi")]);SendJob(store.Jobs().Single());store.Receive([Input("1")]);var c=store.List().Single();Assert.Null(c.AgentId);Assert.Equal("Agendamento",c.Queue);}
