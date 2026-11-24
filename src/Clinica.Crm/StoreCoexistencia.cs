@@ -46,7 +46,7 @@ public sealed partial class Store
             }
             if (c.AttendanceMode == "ai") CancelAi(db, c);
             c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Mensagem enviada pelo celular da clínica"));
-            Save(db, c); gravados++;
+            Save(db, c, bump: false); gravados++; // o eco do celular não derruba o clique de quem está no CRM
         }
         return gravados;
     });
