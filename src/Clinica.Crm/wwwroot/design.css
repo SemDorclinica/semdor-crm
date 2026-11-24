@@ -120,7 +120,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --ground: #f3f5fa; --surface: #fff; --surface-2: #f7f8fc; --shell: #fbfcfe;
   --line: #e3e7ef; --line-soft: #edf0f5;
   --ink: #0f1b33; --ink-2: #47536c; --ink-3: #6a7590;
-  --brand: #284b9e; --brand-600: #1f3d85; --brand-50: #eef3fd; --brand-100: #dbe5fb; --focus: rgba(40, 75, 158, .22);
+  --brand: #1E62AC; --brand-600: #174E8A; --brand-50: #EAF2FB; --brand-100: #D3E3F5; --focus: rgba(30, 98, 172, .22);
   --ok: #15805a; --ok-50: #e5f5ee; --ok-dot: #22a06b;
   --warn: #9a5b00; --warn-50: #fdf2dc; --warn-dot: #e7a10d;
   --stop: #c03a32; --stop-50: #fdeceb; --stop-dot: #e5484d;
@@ -299,7 +299,7 @@ body:has(#navigation[hidden]) .app-header .brand { position: static !important; 
 .inbox-list-tools > * { flex: none; }
 .read-filter-all, .unread-filter, .channel-chip { position: relative; height: 30px !important; padding: 0 11px !important; border-radius: 99px !important; border: 1px solid var(--line) !important; background: #fff !important; color: var(--ink-2) !important;
   font-size: 12.5px !important; font-weight: 600 !important; display: inline-flex !important; align-items: center; gap: 6px; box-shadow: none !important; cursor: pointer; white-space: nowrap; margin: 0 !important; }
-.read-filter-all[aria-pressed="true"], .channel-chip[aria-pressed="true"], .unread-filter:has(input:checked) { background: var(--ink) !important; border-color: var(--ink) !important; color: #fff !important; }
+.read-filter-all[aria-pressed="true"], .channel-chip[aria-pressed="true"], .unread-filter:has(input:checked) { background: var(--brand) !important; border-color: var(--brand) !important; color: #fff !important; }
 .unread-filter input { position: absolute; opacity: 0; pointer-events: none; }
 .unread-filter b { font-weight: 700; color: var(--ink-3); background: none !important; padding: 0 !important; } .unread-filter:has(input:checked) b { color: #b9c3d9; }
 .inbox-filter-options { margin-left: auto; position: relative; }
@@ -367,7 +367,7 @@ body:has(#navigation[hidden]) .app-header .brand { position: static !important; 
 .patient-strip-body { flex: 1; min-width: 0; }
 .messages { background-color: var(--wall) !important; padding: 10px 8% 24px !important; display: flex !important; flex-direction: column; gap: 2px !important;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='none' stroke='%23284b9e' stroke-opacity='.06' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M22 16v12M16 22h12'/%3E%3Ccircle cx='98' cy='34' r='6'/%3E%3Cpath d='M56 82c7-9 16-9 23 0'/%3E%3Cpath d='M112 98v12M106 104h12'/%3E%3Ccircle cx='30' cy='112' r='4'/%3E%3C/g%3E%3C/svg%3E") !important; }
-.day-label { position: sticky; top: 0; z-index: 2; display: flex !important; justify-content: center; margin: 6px 0 14px !important; pointer-events: none; }
+.day-label { position: static; z-index: 1; display: flex !important; justify-content: center; margin: 6px 0 14px !important; pointer-events: none; }
 .day-label::before, .day-label::after { display: none !important; }
 .day-label span { padding: 5px 12px !important; border-radius: 9px !important; background: rgba(255, 255, 255, .95) !important; font-size: 12px !important; font-weight: 650 !important; color: var(--ink-2) !important; box-shadow: var(--sh-1); text-transform: none !important; letter-spacing: 0 !important; }
 .day-label span::first-letter { text-transform: uppercase; }
@@ -687,3 +687,11 @@ body:has(#login:not([hidden])) { background: var(--ground) !important; }
 .media-unavailable { display: inline-block; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-3); font-size: 12px; font-style: italic; }
 .more-history span { color: var(--wa-acao) !important; }
 @media (max-width: 760px) { .message-sticker { width: 120px; } .message-gif { max-width: 100%; } }
+
+/* QA do Design SemDor (24/11/2026): a linha "Agendar · Agenda e retornos" quebra no celular em vez de cortar; "Canais" com margem. */
+@media (max-width: 760px) { .conversation-context { flex-wrap: wrap; row-gap: 4px; } .conversation-context #windowHint { flex-basis: 100%; } }
+.channel-actions > strong { display: block; padding-left: 16px; }
+.more-history span { background: var(--surface-2) !important; }
+.more-history { display: flex; justify-content: center; margin: 6px 0 10px; }
+.more-history span { padding: 4px 10px; border-radius: 8px; font-size: 12px; }
+.messages .message.importada { padding-bottom: 24px !important; }
