@@ -101,7 +101,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
    É a proposta aprovada pela direção (mockups em .impeccable/mocks/proposta): padrão de CRM com
    acabamento de produto grande, conversa no acabamento do WhatsApp, sem nenhum traço de IA.
    - Figtree servida pelo próprio CRM (assets/fontes, licença OFL): a CSP continua 'self'.
-   - Uma cor de marca (#284b9e); verde, âmbar e vermelho só dizem situação; cada módulo tem a sua
+   - Uma cor de marca (#1E62AC); verde, âmbar e vermelho só dizem situação; cada módulo tem a sua
      cor discreta no selo do ícone da barra lateral.
    - Movimento curto (sobe 8–10 px, 220–500 ms, saída exponencial) só no que é novo — morph.js
      marca .is-new — e desligado com prefers-reduced-motion.
@@ -157,7 +157,7 @@ button { border-radius: var(--r-sm); border: 1px solid var(--line); background: 
 button:hover:not(:disabled) { border-color: #cdd5e3; box-shadow: var(--sh-1); }
 button:active:not(:disabled) { transform: scale(.97); }
 button:disabled { opacity: .5; cursor: not-allowed; }
-.primary, button.primary { background: var(--brand) !important; border-color: var(--brand) !important; color: #fff !important; box-shadow: 0 2px 6px -2px rgba(40, 75, 158, .5); }
+.primary, button.primary { background: var(--brand) !important; border-color: var(--brand) !important; color: #fff !important; box-shadow: 0 2px 6px -2px rgba(30, 98, 172, .5); }
 .primary:hover:not(:disabled), button.primary:hover:not(:disabled) { background: var(--brand-600) !important; border-color: var(--brand-600) !important; }
 .text-button, button.text-button { background: transparent !important; border-color: transparent !important; color: var(--brand) !important; box-shadow: none !important; }
 .text-button:hover:not(:disabled) { background: var(--brand-50) !important; }
@@ -175,8 +175,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .pill.amber { background: var(--warn-50); color: var(--warn); border-color: transparent; }
 .pill.red { background: var(--stop-50); color: var(--stop); border-color: transparent; }
 .surface { background: var(--surface) !important; border: 1px solid var(--line) !important; border-radius: var(--r-lg) !important; box-shadow: var(--sh-1) !important; }
-.avatar { border-radius: 50%; font-weight: 700; display: inline-grid; place-items: center; background: #e9effc; color: #284b9e; }
-.avatar.tone-0 { background: #e9effc; color: #284b9e; } .avatar.tone-1 { background: #e2f4ec; color: #15634a; } .avatar.tone-2 { background: #fdf0de; color: #8a4b0e; }
+.avatar { border-radius: 50%; font-weight: 700; display: inline-grid; place-items: center; background: var(--brand-50); color: var(--brand); }
+.avatar.tone-0 { background: var(--brand-50); color: var(--brand); } .avatar.tone-1 { background: #e2f4ec; color: #15634a; } .avatar.tone-2 { background: #fdf0de; color: #8a4b0e; }
 .avatar.tone-3 { background: #f0e9fb; color: #5c3596; } .avatar.tone-4 { background: #e0f3f7; color: #0f5e6e; } .avatar.tone-5 { background: #fde8ee; color: #99304b; }
 
 /* ---------- casca ---------- */
@@ -219,7 +219,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--b
 .app-header #navigation button.active::before { transform: scaleY(1); opacity: 1; }
 .app-header #navigation .nav-count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--c); color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .app-header #navigation .nav-count[hidden] { display: none; }
-.app-header #navigation button[data-page="inbox"] { --c: #284b9e; --w: #e9effc; } .app-header #navigation button[data-page="today"] { --c: #c26a0c; --w: #fdf0de; }
+.app-header #navigation button[data-page="inbox"] { --c: var(--brand); --w: var(--brand-50); } .app-header #navigation button[data-page="today"] { --c: #c26a0c; --w: #fdf0de; }
 .app-header #navigation button[data-page="clinic"] { --c: #15805a; --w: #e2f4ec; } .app-header #navigation button[data-page="relationship"] { --c: #7445c2; --w: #f0e9fb; }
 .app-header #navigation button[data-page="contacts"] { --c: #0d7f97; --w: #e0f3f7; }
 .app-header #navigation button[data-management] { --c: #4a52c4; --w: #eaebfb; }
@@ -366,7 +366,7 @@ body:has(#navigation[hidden]) .app-header .brand { position: static !important; 
 .patient-strip-label { font-size: 10.5px !important; letter-spacing: .08em; text-transform: uppercase; color: var(--brand) !important; font-weight: 700; }
 .patient-strip-body { flex: 1; min-width: 0; }
 .messages { background-color: var(--wall) !important; padding: 10px 8% 24px !important; display: flex !important; flex-direction: column; gap: 2px !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='none' stroke='%23284b9e' stroke-opacity='.06' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M22 16v12M16 22h12'/%3E%3Ccircle cx='98' cy='34' r='6'/%3E%3Cpath d='M56 82c7-9 16-9 23 0'/%3E%3Cpath d='M112 98v12M106 104h12'/%3E%3Ccircle cx='30' cy='112' r='4'/%3E%3C/g%3E%3C/svg%3E") !important; }
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140' viewBox='0 0 140 140'%3E%3Cg fill='none' stroke='%231E62AC' stroke-opacity='.06' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M22 16v12M16 22h12'/%3E%3Ccircle cx='98' cy='34' r='6'/%3E%3Cpath d='M56 82c7-9 16-9 23 0'/%3E%3Cpath d='M112 98v12M106 104h12'/%3E%3Ccircle cx='30' cy='112' r='4'/%3E%3C/g%3E%3C/svg%3E") !important; }
 .day-label { position: static; z-index: 1; display: flex !important; justify-content: center; margin: 6px 0 14px !important; pointer-events: none; }
 .day-label::before, .day-label::after { display: none !important; }
 .day-label span { padding: 5px 12px !important; border-radius: 9px !important; background: rgba(255, 255, 255, .95) !important; font-size: 12px !important; font-weight: 650 !important; color: var(--ink-2) !important; box-shadow: var(--sh-1); text-transform: none !important; letter-spacing: 0 !important; }
@@ -507,8 +507,8 @@ dialog[open] { animation: dialog-in .28s var(--ease); }
 dialog::backdrop { background: rgba(15, 27, 51, .4); animation: fade .2s ease-out; }
 @keyframes dialog-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
-.toast { border-radius: 14px !important; background: var(--ink) !important; color: #fff !important; box-shadow: var(--sh-3) !important; font-weight: 600; animation: toast-in .32s var(--ease); }
-.toast.error { background: var(--stop) !important; }
+.toast { border-radius: 14px !important; background: #fff !important; color: var(--ink) !important; border: 1px solid var(--line) !important; border-left: 4px solid var(--brand) !important; box-shadow: var(--sh-3) !important; font-weight: 600; animation: toast-in .32s var(--ease); }
+.toast.error { background: #fff !important; border-left-color: var(--stop) !important; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(.97); } to { opacity: 1; transform: none; } }
 
 /* ---------- movimento: só no que é novo ---------- */
@@ -694,4 +694,6 @@ body:has(#login:not([hidden])) { background: var(--ground) !important; }
 .more-history span { background: var(--surface-2) !important; }
 .more-history { display: flex; justify-content: center; margin: 6px 0 10px; }
 .more-history span { padding: 4px 10px; border-radius: 8px; font-size: 12px; }
-.messages .message.importada { padding-bottom: 24px !important; }
+.messages .message.importada { padding-bottom: 28px !important; }
+.messages .message .auto-message-author { display: block; margin-bottom: 8px; }
+.messages .message p + .auto-message-author { margin: 4px 0 0; }

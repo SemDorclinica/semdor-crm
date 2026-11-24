@@ -72,6 +72,8 @@ A foto do perfil do paciente não existe na API oficial da Meta. O resto, sim.
 - A **mídia que não existe mais** (histórico de antes da integração) faz a rota responder **410**, e a tela mostra "Foto não disponível (anterior à integração)". O 404/502 continua sendo "o WhatsApp não entregou" uma mídia recente.
 - A rota de mídia passou a servir também a mídia mandada pelo celular da clínica (eco e histórico).
 - Fotos em 1366 e 390 px (dados fictícios): `Shared/Clinica/crm-ux/fotos-crm-web-mais-whatsapp/`.
+- **Sem azul-marinho em tela nenhuma** (regra do dono): o aviso (toast) passou a fundo branco com borda de ação `#1E62AC`; o dia escolhido da semana na agenda e o filtro ativo usam a cor de ação. O ícone ativo do menu, o avatar e o `--brand` da recepção trocaram o antigo `#284B9E` por `#1E62AC`.
+- O selo "Importada do celular" fica numa linha própria, com folga de 8 px sobre a hora.
 
 ## 🧑‍💻 UX
 

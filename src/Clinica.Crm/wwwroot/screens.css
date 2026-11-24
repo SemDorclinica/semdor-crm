@@ -86,8 +86,8 @@
 .wk-fill { grid-column: 2; grid-row: 1 / span 2; display: grid; gap: 4px; align-self: center; min-width: 0; }
 .wk-fill i { height: 5px; border-radius: 99px; background: #c3cde0; display: block; } .wk-fill span { font-size: 11.5px; color: var(--ink-3); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agenda-week-day.is-all .wk-fill span { text-align: left; }
-.agenda-week-day.is-on { background: var(--ink) !important; border-color: var(--ink) !important; box-shadow: 0 10px 24px -12px rgba(15, 27, 51, .6) !important; }
-.agenda-week-day.is-on small, .agenda-week-day.is-on .wk-fill span { color: #aab6d0; } .agenda-week-day.is-on b { color: #fff; } .agenda-week-day.is-on .wk-fill i { background: #fff; }
+.agenda-week-day.is-on { background: var(--brand) !important; border-color: var(--brand) !important; box-shadow: 0 10px 24px -12px rgba(30, 98, 172, .6) !important; }
+.agenda-week-day.is-on small, .agenda-week-day.is-on .wk-fill span { color: #d3e3f5; } .agenda-week-day.is-on b { color: #fff; } .agenda-week-day.is-on .wk-fill i { background: #fff; }
 .agenda-week-alert { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; border-radius: 99px; background: var(--stop-dot); color: #fff; font-size: 11px; font-weight: 800; font-style: normal; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--ground); }
 .agenda-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 0 !important; }
 .agenda-toolbar .search-field { flex: 1 1 260px; max-width: 420px; }
@@ -96,12 +96,12 @@
 .agenda-pros, .agenda-answers { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 !important; }
 .agenda-pros[hidden], .agenda-answers[hidden] { display: none; }
 .agenda-pro, .agenda-answer { display: inline-flex; align-items: center; gap: 7px; height: 30px !important; padding: 0 11px !important; border-radius: 99px !important; font-size: 12.5px !important; font-weight: 600 !important; border: 1px solid var(--line) !important; background: #fff !important; color: var(--ink-2) !important; box-shadow: none !important; }
-.agenda-pro.is-on, .agenda-answer[aria-pressed="true"] { background: var(--ink) !important; border-color: var(--ink) !important; color: #fff !important; }
+.agenda-pro.is-on, .agenda-answer[aria-pressed="true"] { background: var(--brand) !important; border-color: var(--brand) !important; color: #fff !important; }
 .agenda-answer i { width: 8px; height: 8px; border-radius: 50%; } .agenda-answer.red i { background: var(--stop-dot); } .agenda-answer.amber i { background: var(--warn-dot); } .agenda-answer.green i { background: var(--ok-dot); }
 .agenda-answer b { color: var(--ink-3); font-weight: 700; } .agenda-answer[aria-pressed="true"] b { color: #b9c3d9; } .agenda-answer:disabled { opacity: .45; }
 .agenda-answers-label { font-size: 12.5px; font-weight: 650; color: var(--ink-2); margin-right: 4px; }
 .agenda-pro-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-.agenda-pro-dot.tone-0 { background: #284b9e; } .agenda-pro-dot.tone-1 { background: #15805a; } .agenda-pro-dot.tone-2 { background: #c26a0c; } .agenda-pro-dot.tone-3 { background: #7445c2; } .agenda-pro-dot.tone-4 { background: #0d7f97; } .agenda-pro-dot.tone-5 { background: #b9365f; } .agenda-pro-dot.tone-none { background: #9aa5ba; }
+.agenda-pro-dot.tone-0 { background: #1E62AC; } .agenda-pro-dot.tone-1 { background: #15805a; } .agenda-pro-dot.tone-2 { background: #c26a0c; } .agenda-pro-dot.tone-3 { background: #7445c2; } .agenda-pro-dot.tone-4 { background: #0d7f97; } .agenda-pro-dot.tone-5 { background: #b9365f; } .agenda-pro-dot.tone-none { background: #9aa5ba; }
 /* grade por profissional */
 .agenda-grid { background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--sh-1); overflow: auto; }
 .agenda-grid[hidden] { display: none; }
