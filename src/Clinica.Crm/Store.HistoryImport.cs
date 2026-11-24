@@ -114,7 +114,9 @@ public sealed partial class Store
                 var msg = new Message
                 {
                     Id = m.Id, Direction = m.DaClinica ? "out" : "in", Text = m.Texto, Type = m.Tipo, At = m.Em, Status = HistoryImport.StatusImportada,
-                    AgentId = m.DaClinica ? HistoryImport.AgenteCelular : null, MediaUrl = m.MediaUrl, FileName = m.Arquivo
+                    AgentId = m.DaClinica ? HistoryImport.AgenteCelular : null, MediaUrl = m.MediaUrl, FileName = m.Arquivo,
+                    Sticker = m.Figurinha && m.MediaUrl is not null, Animated = m.Animada && m.MediaUrl is not null,
+                    ReplyToId = OrdemDaConversa.Citacao(c, m.Citada)
                 };
                 // A mídia que chegou ANTES do bloco (webhook à parte) é aplicada agora.
                 using (var pendente = db.CreateCommand())
@@ -181,7 +183,7 @@ public sealed partial class Store
     static void AplicarMidia(Message alvo, MidiaDoHistorico md)
     {
         alvo.MediaUrl = md.MediaUrl; alvo.Type = md.Tipo; alvo.FileName = md.Arquivo;
-        alvo.Text = md.Texto;
+        alvo.Text = md.Texto; alvo.Sticker = md.Figurinha; alvo.Animated = md.Animada;
     }
 
     /// <summary>
@@ -206,6 +208,6 @@ public sealed partial class Store
         using var cmd = db.CreateCommand();
         cmd.CommandText = "INSERT INTO conversations VALUES($id,$sender,$contact,$data) ON CONFLICT(id) DO UPDATE SET data=$data";
         cmd.Parameters.AddWithValue("$id", c.Id); cmd.Parameters.AddWithValue("$sender", c.Sender);
-        cmd.Parameters.AddWithValue("$contact", c.Contact); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(c)); cmd.ExecuteNonQuery();
+        cmd.Parameters.AddWithValue("$contact", c.Contact); cmd.Parameters.AddWithValue("$data", JsonSerializer.Serialize(c, ArmazenamentoJson)); cmd.ExecuteNonQuery();
     }
 }

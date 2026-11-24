@@ -251,7 +251,10 @@ public static class MetaWebhooks
         var em = DateTimeOffset.FromUnixTimeSeconds(epoch);
         if (em > DateTimeOffset.UtcNow.AddMinutes(5)) throw new CrmException(400, "Mensagem com data futura.");
         string texto = "", tipoCrm = tipo.ToUpperInvariant(), exibicao = "";
-        string? midia = null, arquivo = null, reagida = null; var emojiDaReacao = "";
+        string? midia = null, arquivo = null, reagida = null; var emojiDaReacao = ""; var animada = false;
+        // A resposta citando uma mensagem: context.id é o wamid da citada (encaminhada não tem id e não é citação).
+        var citada = m.TryGetProperty("context", out var contexto) && contexto.ValueKind == JsonValueKind.Object
+            && Str(contexto, "id") is { Length: > 0 and <= 300 } idCitado ? idCitado : null;
         switch (tipo)
         {
             case "text": texto = m.TryGetProperty("text", out var t) ? Str(t, "body") : ""; tipoCrm = "TEXT"; break;
@@ -277,6 +280,8 @@ public static class MetaWebhooks
                 var mediaId = Str(md, "id");
                 if (mediaId.Length is > 0 and <= 100 && mediaId.All(char.IsAsciiDigit)) midia = "meta-media:" + mediaId;
                 texto = Str(md, "caption"); arquivo = Str(md, "filename") is { Length: > 0 } f ? f : null;
+                // A figurinha animada e o GIF: a Meta marca com "animated" (figurinha) — lido onde vier, sem inventar.
+                animada = tipo is "sticker" or "video" && md.TryGetProperty("animated", out var an) && an.ValueKind == JsonValueKind.True;
                 tipoCrm = tipo == "sticker" ? "IMAGE" : tipoCrm; break;
             case "reaction": // o paciente reagiu a uma mensagem com um emoji; SEM o campo emoji = tirou a reação (doc da Meta)
                 var emoji = m.TryGetProperty("reaction", out var re) ? Str(re, "emoji") : "";
@@ -307,7 +312,8 @@ public static class MetaWebhooks
         if (exibicao.Length > 100) exibicao = "";
         var nome = nomes.GetValueOrDefault(contato, "");
         return new(id, o.Sender, contato, nome.Length is > 0 and <= 200 ? nome : contato, texto, tipoCrm, em, midia, arquivo, exibicao.Length > 0 ? exibicao : null,
-            Sticker: tipo == "sticker" && midia is not null) { UserId = Bsuid.Valido(bsuid) ? bsuid : null, ReactionTo = reagida, ReactionEmoji = emojiDaReacao };
+            Sticker: tipo == "sticker" && midia is not null) { UserId = Bsuid.Valido(bsuid) ? bsuid : null, ReactionTo = reagida, ReactionEmoji = emojiDaReacao,
+            ReplyTo = tipo == "reaction" ? null : citada, Animated = animada && midia is not null };
     }
 
     /// <summary>

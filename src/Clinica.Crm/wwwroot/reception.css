@@ -12,8 +12,8 @@
   --ink: #1f2a3d;           /* texto principal */
   --ink-soft: #4d5a70;      /* apoio */
   --ink-faint: #7d8799;     /* metadado */
-  --brand: #284b9e;         /* o azul da marca SemDor — o único acento */
-  --brand-deep: #1d3878;
+  --brand: #1E62AC;         /* o azul da marca SemDor — o único acento */
+  --brand-deep: #174E8A;
   --brand-wash: #eef2fb;
   --ok: #2f7a5b;  --ok-wash: #e7f4ee;
   --warn: #9a6a14; --warn-wash: #fdf3df;
@@ -56,7 +56,7 @@ button:hover { background: var(--desk); border-color: #d8d3ca; }
 .primary, button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
 .primary:hover, button.primary:hover { background: var(--brand-deep); border-color: var(--brand-deep); }
 input, select, textarea { border-color: var(--sheet-edge); border-radius: 8px; background: #fdfcfa; }
-input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px #284b9e1f; background: #fff; }
+input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(30, 98, 172, .12); background: #fff; }
 
 /* Selos: só cor quando a cor quer dizer alguma coisa. */
 .pill { border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 550; }

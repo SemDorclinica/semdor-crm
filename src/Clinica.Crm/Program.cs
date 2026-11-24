@@ -136,6 +136,12 @@ if (settings.Meta.Enabled && app.Configuration["META_WA_REMETENTE_ANTERIOR"] is 
     var migradas = app.Services.GetRequiredService<Store>().MigrarRemetente(remetenteAnterior.Trim(), settings.Meta.Sender);
     app.Logger.LogInformation("Troca de número: {Migradas} conversa(s) passaram para o número oficial", migradas);
 }
+// A ORDEM DAS CONVERSAS (24/11/2026, OrdemDaConversa): o relógio da VPS estava atrasado e as respostas da clínica ficaram
+// com hora anterior à pergunta do paciente. Corrige o que já estava gravado, uma vez (idempotente).
+{
+    var (conversas, mensagens) = app.Services.GetRequiredService<Store>().CorrigirOrdemDasConversas();
+    if (conversas > 0) app.Logger.LogInformation("Ordem das conversas: {Conversas} conversa(s), {Mensagens} mensagem(ns) com a hora ajustada", conversas, mensagens);
+}
 app.Services.GetRequiredService<ReceptionSessions>().ResetPresence();
 if (settings.Production) app.UseForwardedHeaders(ProductionSetup.ProxyOptions(app.Configuration));
 app.Use(async (ctx, next) =>
@@ -280,7 +286,7 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     // As mensagens importadas do celular (coexistência) não contam como não lidas: são passado.
     incomingCount = c.Messages.Count(m => m.Direction == "in" && m.Status != HistoryImport.StatusImportada),
     unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in" && m.Status != HistoryImport.StatusImportada) - reads.GetValueOrDefault(c.Id)),
-    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.Sticker ? "Figurinha" : last.FileName ?? last.Type) : "Nova conversa",
+    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.Sticker ? "Figurinha" : last.Type == "VIDEO" && last.Animated ? "GIF" : last.FileName ?? last.Type) : "Nova conversa",
     // A etiqueta do @SemDor só vale enquanto o paciente espera a clínica (a última fala é dele).
     semdor = !c.Closed && c.Messages.LastOrDefault()?.Direction == "in" && triagens.GetValueOrDefault(c.Id) is { } t
         ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null,
@@ -352,13 +358,25 @@ api.MapGet("/attachments/{id}", (string id, bool? download, HttpContext ctx, Sto
 });
 api.MapGet("/conversations/{id}/media/{messageId}", async (string id, string messageId, bool? download, HttpContext ctx, Store store, MediaStore media) =>
 {
-    var c = store.Get(id); var m = c.Messages.FirstOrDefault(m => m.Id == messageId && m.Direction == "in") ?? throw new CrmException(404, "Mensagem não encontrada.");
+    // A mídia da Meta: a recebida e a que a clínica mandou PELO CELULAR (eco e histórico) — a do CRM é anexo (/attachments).
+    var c = store.Get(id); var m = c.Messages.FirstOrDefault(m => m.Id == messageId && (m.Direction == "in" || m.AgentId == Store.AgenteCelular))
+        ?? throw new CrmException(404, "Mensagem não encontrada.");
+    // 410 (24/11/2026): a mídia do histórico do celular de antes da integração não existe mais no WhatsApp (a Meta só manda
+    // a dos 14 dias antes do cadastro, e o id de mídia vale 7 dias) — a tela diz "não disponível (anterior à integração)".
+    // O 404/502 continua sendo "o WhatsApp não entregou" uma mídia recente.
+    var importada = m.Status == HistoryImport.StatusImportada;
+    if (importada && string.IsNullOrEmpty(m.MediaUrl)) throw new CrmException(410, "Mídia anterior à integração: não existe mais no WhatsApp.");
     try {
         var a = await media.Incoming(c, m, ctx.RequestAborted);
         ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, id);
         return Results.File(media.FilePath(a.Id), a.Mime, fileDownloadName: download == true ? a.Name : null, enableRangeProcessing: true);
     }
-    catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { throw new CrmException(502, "Não foi possível carregar a mídia do WhatsApp."); }
+    catch (CrmException e) when (importada && e.Status is 409 or 502) { throw new CrmException(410, "Mídia anterior à integração: não existe mais no WhatsApp."); }
+    catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+    {
+        if (importada) throw new CrmException(410, "Mídia anterior à integração: não existe mais no WhatsApp.");
+        throw new CrmException(502, "Não foi possível carregar a mídia do WhatsApp.");
+    }
 });
 app.MapMethods("/media-delivery/{id}/{token}", ["GET", "HEAD"], (string id, string token, MediaStore media) =>
 {
