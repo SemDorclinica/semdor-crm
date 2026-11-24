@@ -312,3 +312,16 @@
 
 .agenda-bar [data-open-reminder-settings] { display: inline-flex; align-items: center; gap: 6px; height: 34px; }
 .more-switch { cursor: pointer; }
+
+/* nov/2026 — "Próximos": o "32 dias" mora ao lado do número (a coluna da barra tem ~20 px nesse cartão e cortava "32 …"). */
+.agenda-week-day.is-all .wk-fill { display: none; }
+.wk-periodo { margin-left: 6px; font-size: 11.5px; font-weight: 600; letter-spacing: 0; color: var(--ink-3); white-space: nowrap; }
+.agenda-week-day.is-on .wk-periodo { color: #d3e3f5; }
+/* "Outro dia" em dd/mm/aaaa: o texto é o campo; o type=date fica invisível sobre o ícone e só abre o calendário. */
+.data-br { position: relative; display: block; }
+.data-br #clinicDateBr { width: 100%; min-width: 132px; padding-right: 38px; font-variant-numeric: tabular-nums; }
+.data-br #clinicDateBr[aria-invalid] { border-color: var(--stop-dot); }
+.data-br-calendario { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 20px; height: 20px; color: var(--ink-3); pointer-events: none; }
+.data-br-calendario svg { width: 18px; height: 18px; }
+.data-br #clinicDate { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; padding: 0; opacity: 0; cursor: pointer; }
+@media (max-width: 760px) { .wk-periodo { display: none; } }
