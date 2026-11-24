@@ -44,6 +44,9 @@ public sealed class Conversation
     public string? AgentId { get; set; }
     public bool Closed { get; set; }
     public int Version { get; set; }
+    /// <summary>A <see cref="Version"/> da última ação da equipe (nov/2026): o 409 de "alguém mexeu" compara com ela, não com a
+    /// versão de cada mensagem ou recibo. Zero nas conversas antigas: vale a versão inteira até a próxima ação.</summary>
+    public int TeamVersion { get; set; }
     public DateTimeOffset LastIncoming { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }
     public List<Message> Messages { get; set; } = [];

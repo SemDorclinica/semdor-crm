@@ -116,7 +116,8 @@ public sealed class HistoryImportProgressoTests : IDisposable
         Assert.Equal(agora.AddMinutes(-5).ToUnixTimeSeconds(), ciclo.FirstIncomingAt!.Value.ToUnixTimeSeconds());
         Assert.Null(ciclo.FirstReplyAt);
 
-        var r = DailySummary.Compute(DateOnly.FromDateTime(DateTime.UtcNow), store.List(), Agents, [], [], agora);
+        // O dia é o de Brasília (o resumo usa o fuso da clínica): com o dia UTC o teste falhava entre 00:00 e 03:00 UTC.
+        var r = DailySummary.Compute(DailySummary.Hoje(agora.AddMinutes(-5)), store.List(), Agents, [], [], agora);
         Assert.Equal((1, 0), (r.MessagesIn, r.MessagesOut));
     }
 }

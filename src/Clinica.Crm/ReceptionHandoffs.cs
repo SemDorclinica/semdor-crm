@@ -21,7 +21,7 @@ public sealed partial class Store {
         var profiles = TeamProfiles(db);
         if (!profiles.Any(p => p.Id == actor && p.Role is "admin" or "supervisor"))
             throw new CrmException(403, "Somente a gestão pode reorganizar o atendimento de outra pessoa.");
-        var c = Read(db, id); Check(c, input.Version);
+        var c = Read(db, id); CheckTeam(c, input.Version);
         if (c.Closed || c.AgentId is null) throw new CrmException(409, "O atendimento já está encerrado ou sem responsável. Atualize a conversa.");
         if (c.Messages.Any(m => m.Status == "sending") || FlowMessageInFlight(db, c.Id, ""))
             throw new CrmException(409, "Aguarde o envio em andamento antes de reorganizar.");

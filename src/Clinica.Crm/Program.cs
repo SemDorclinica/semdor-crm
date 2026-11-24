@@ -320,7 +320,7 @@ api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx
     // A mesma regra do texto (Store.TakeForSending): conversa sem responsável ou encerrada
     // pode receber o anexo, e quem ENVIA assume. Antes o clipe ficava aceso e o servidor
     // recusava até alguém clicar em "Assumir" — para a recepção, "o anexo não funciona".
-    if (!c.Closed && c.AgentId is { } dono && dono != actor) throw new CrmException(409, "Esta conversa está com outra pessoa. Peça a transferência para anexar.");
+    // Todos escrevem (nov/2026): o anexo também não pede ser o responsável.
     if (!media.Available) throw new CrmException(409, "Entrega de anexos ainda não configurada.");
     if (!ctx.Request.HasFormContentType) throw new CrmException(400, "Selecione um arquivo.");
     var form = await ctx.Request.ReadFormAsync(ctx.RequestAborted);
@@ -330,8 +330,7 @@ api.MapPost("/conversations/{id}/attachments", async (string id, HttpContext ctx
     if (recording.Count > 1 || recording.Count == 1 && recording[0] is not ("true" or "false")) throw new CrmException(400, "Tipo de gravação inválido.");
     var saved = await media.Save(id, actor, file.FileName, stream, ctx.RequestAborted, recording == "true");
     if (saved.Mime is "image/webp" or "image/gif") throw new CrmException(400, "O WhatsApp só envia imagens JPG ou PNG. Salve a imagem num desses formatos e anexe de novo.");
-    var latest = ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, id);
-    if (!latest.Closed && latest.AgentId is { } novoDono && novoDono != actor) throw new CrmException(409, "O atendimento mudou durante o upload: a conversa passou para outra pessoa.");
+    ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, id);
     return saved;
 });
 api.MapGet("/attachments/{id}", (string id, bool? download, HttpContext ctx, Store store, MediaStore media) =>

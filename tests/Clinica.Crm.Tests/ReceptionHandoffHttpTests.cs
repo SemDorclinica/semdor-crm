@@ -65,10 +65,10 @@ public sealed class ReceptionHandoffHttpTests : IDisposable {
         (await bia.PostAsJsonAsync(path + "/reply", new Reply(version, Guid.NewGuid().ToString(), "Orientação administrativa fictícia."))).EnsureSuccessStatusCode();
         Assert.Equal("bia", store.Get(c.Id).AgentId); Assert.Single(store.Get(c.Id).Messages.Where(m => m.Direction == "out"));
     }
-    [Fact] public async Task NewPatientMessageAndFullDestinationAreRejectedWithoutPartialNotes() {
+    // Nov/2026: mensagem nova do paciente não é mais "alguém mexeu" (pedido da direção); a lotação do destino continua barrando.
+    [Fact] public async Task FullDestinationIsRejectedWithoutPartialNotes() {
         var c = Owned(); using var ana = await Login("ana"); var path = $"/api/conversations/{c.Id}/reassign";
         store.Receive([new("followup", c.Sender, c.Contact, c.Name, "Outra pergunta fictícia", "TEXT", DateTimeOffset.UtcNow)]);
-        Assert.Equal(HttpStatusCode.Conflict, (await ana.PostAsJsonAsync(path, Move(c))).StatusCode);
         c = store.Get(c.Id); var ws = factory.Services.GetRequiredService<WorkspaceStore>(); var p = ws.Team().Single(p => p.Id == "ana"); p.MaxOpenConversations = 1; ws.SaveTeam(p, "ana");
         var other = Owned(2); store.Change(other.Id, "bia", "transfer", new(other.Version, "ana", "Recepção"));
         Assert.Equal(HttpStatusCode.Conflict, (await ana.PostAsJsonAsync(path, Move(c, "ana"))).StatusCode);

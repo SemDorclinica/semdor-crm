@@ -99,14 +99,15 @@ public sealed class ReceptionHandoffTests : IDisposable {
         Assert.Equal(409, Assert.Throws<CrmException>(() => store.Reassign(c.Id, "ana", Move(c, "bia"))).Status);
         Assert.Equal(c.Version, store.Get(c.Id).Version);
     }
-    [Fact] public void HumanSendInProgressPreventsReassignmentAndOldOwnerCannotSendAfterIt() {
+    // Todos escrevem (nov/2026): depois de reorganizada, quem tinha a conversa ainda responde, e ela segue com o novo dono.
+    [Fact] public void HumanSendInProgressPreventsReassignmentAndOldOwnerStillWritesAfterIt() {
         var c = Owned(); var reply = new Reply(c.Version, Guid.NewGuid().ToString(), "Orientação administrativa fictícia.");
         var reserved = store.Reserve(c.Id, "bia", reply); c = store.Get(c.Id);
         Assert.Equal(409, Assert.Throws<CrmException>(() => store.Reassign(c.Id, "ana", Move(c))).Status);
         store.Complete(c.Id, reserved.Message.Id, new("simulated")); c = store.Get(c.Id);
         var moved = store.Reassign(c.Id, "ana", Move(c, "ana"));
-        Assert.Equal(409, Assert.Throws<CrmException>(() => store.Reserve(c.Id, "bia", new(moved.Version, Guid.NewGuid().ToString(), "Outra orientação fictícia."))).Status);
-        Assert.Single(store.Get(c.Id).Messages.Where(m => m.Direction == "out")); Assert.Equal("bia", store.Get(c.Id).Messages.Last().AgentId);
+        Assert.True(store.Reserve(c.Id, "bia", new(moved.Version, Guid.NewGuid().ToString(), "Outra orientação fictícia.")).Created);
+        Assert.Equal(2, store.Get(c.Id).Messages.Count(m => m.Direction == "out")); Assert.Equal("ana", store.Get(c.Id).AgentId);
     }
     [Fact] public void AutomaticSendClaimedByWorkerAlsoBlocksEvenBeforeMessageReservation() {
         var c = Owned(); Put("flowjob", "claimed", new ClinicFlowJob { Id = "claimed", ConversationId = c.Id, Kind = "reminder", State = "processing" });

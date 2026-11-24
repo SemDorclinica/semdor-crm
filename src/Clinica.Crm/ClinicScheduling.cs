@@ -24,7 +24,7 @@ public sealed class SchedulingOffer
 public sealed partial class Store
 {
     internal void SaveSchedulingOffer(SchedulingOffer offer, int version) => Write(db => {
-        var c = Read(db, offer.ConversationId); Check(c, version); Owner(c, offer.Actor);
+        var c = Read(db, offer.ConversationId); CheckTeam(c, version); Owner(c, offer.Actor);
         FlowPut(db, "scheduling", offer.Id, offer); return true;
     });
     public SchedulingView[] SchedulingHistory(string id) { using var db = Open(); return AiItems<SchedulingOffer>(db, "scheduling")

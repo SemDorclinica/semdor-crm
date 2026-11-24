@@ -76,11 +76,12 @@ public sealed class ConversationWorkflowTests : IDisposable {
         c=Request(Owned());store.Reassign(c.Id,"ana",new(c.Version,"carla","Recepção","Reorganização manual pela gestão"));
         Assert.Equal("invalidated",store.Get(c.Id).Transfers.Single().Status);Assert.Equal("carla",store.Get(c.Id).AgentId);
     }
-    [Fact] public void InFlightSendBlocksAcceptanceAndOldOwnerCannotSendAfterAcceptance() {
+    // Todos escrevem (nov/2026): depois do aceite, quem passou a conversa ainda responde, e ela segue com quem aceitou.
+    [Fact] public void InFlightSendBlocksAcceptanceAndOldOwnerStillWritesAfterAcceptance() {
         var c=Request(Owned());var pending=Pending(c);var message=store.Reserve(c.Id,"ana",new(c.Version,Guid.NewGuid().ToString(),"Olá"));
         Error(409,()=>store.DecideTransfer(pending,"bia","accept",new()));store.Complete(c.Id,message.Message.Id,new("simulated"));
         store.DecideTransfer(pending,"bia","accept",new());c=store.Get(c.Id);
-        Error(409,()=>store.Reserve(c.Id,"ana",new(c.Version,Guid.NewGuid().ToString(),"Outro envio")));
+        Assert.True(store.Reserve(c.Id,"ana",new(c.Version,Guid.NewGuid().ToString(),"Outro envio")).Created);Assert.Equal("bia",store.Get(c.Id).AgentId);
     }
     [Fact] public async Task ConcurrentAcceptAndCancelProduceOnlyOneTerminalDecision() {
         var c=Request(Owned());var request=Pending(c);var other=new Store(settings,clock);
