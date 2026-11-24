@@ -266,9 +266,11 @@ public static class MetaWebhooks
                 tipoCrm = "TEXT"; break;
             case "unsupported":
                 // A Meta não entrega este conteúdo pela API (enquete, visualização única, mensagem só do app…): o
-                // paciente mandou ALGO, então fica na conversa — com a frase certa, e o código da Meta no log.
-                texto = "Mensagem que a API do WhatsApp não entrega ao CRM (por exemplo: enquete ou visualização única) — veja no celular da clínica.";
-                TipoNaoMostrado("unsupported" + CodigoDoErro(m));
+                // paciente mandou ALGO, então fica na conversa — com o NOME do caso quando a Meta diz qual é
+                // (MensagemNaoSuportada) e os metadados da Meta no log (nunca o conteúdo nem o telefone).
+                var naoSuportada = MensagemNaoSuportada.Ler(m);
+                texto = naoSuportada.Frase;
+                TipoNaoMostrado("unsupported" + naoSuportada.ParaOLog);
                 tipoCrm = "TEXT"; break;
             case "image" or "document" or "video" or "audio" or "sticker":
                 var md = m.GetProperty(tipo);
