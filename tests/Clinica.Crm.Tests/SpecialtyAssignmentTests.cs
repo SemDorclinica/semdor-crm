@@ -59,6 +59,23 @@ public sealed class SpecialtyAssignmentTests : IDisposable {
         var assigned = store.Get(c.Id); Assert.Equal("bia", assigned.AgentId); Assert.Equal(messageCount, assigned.Messages.Count);
         Assert.Equal(0, store.AssignPendingSpecialtyConversations());
     }
+    [Fact] public void SemNinguemParaReceberAVarreduraNaoRecarregaTudoACadaVolta() {
+        // Nov/2026, CPU em produção: de madrugada, com conversa esperando setor e ninguém conectado, cada volta de 500 ms
+        // desserializava todas as conversas duas vezes. Agora só tenta de novo quando algo de que a distribuição depende muda.
+        Connect("caio"); var first = Choose(); Choose(); Assert.Null(first.AgentId);
+        var antes = store.TentativasCompletasDeDistribuicao;
+        for (var i = 0; i < 5; i++) Assert.Equal(0, store.AssignPendingSpecialtyConversations());
+        Assert.Equal(antes + 1, store.TentativasCompletasDeDistribuicao);
+        Profile("bia", p => p.MaxOpenConversations = 1); Connect("bia");
+        Assert.Equal(1, store.AssignPendingSpecialtyConversations());
+        Assert.Equal(0, store.AssignPendingSpecialtyConversations()); Assert.Equal(0, store.AssignPendingSpecialtyConversations());
+        var tentativas = store.TentativasCompletasDeDistribuicao;
+        var dela = store.List().Single(c => c.AgentId == "bia"); store.Change(dela.Id, "bia", "close", new(dela.Version, null, null));
+        Assert.Equal(1, store.AssignPendingSpecialtyConversations()); // fechar libera vaga: a assinatura mudou e ela recebe a outra
+        Assert.Equal(tentativas + 1, store.TentativasCompletasDeDistribuicao);
+        Assert.Equal(0, store.AssignPendingSpecialtyConversations()); // ninguém mais esperando: nem a assinatura é calculada
+        Assert.Equal(tentativas + 1, store.TentativasCompletasDeDistribuicao);
+    }
     [Fact] public void ReturningPreferredOwnerDoesNotStealConversationFromCover() {
         Connect("bia"); var c = Choose(); Assert.Equal("bia", c.AgentId); Connect("ana");
         Assert.Equal(0, store.AssignPendingSpecialtyConversations()); Assert.Equal("bia", store.Get(c.Id).AgentId);

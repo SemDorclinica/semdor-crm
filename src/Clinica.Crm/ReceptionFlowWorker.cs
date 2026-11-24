@@ -22,6 +22,13 @@ public sealed class ReceptionFlowWorker : BackgroundService {
     readonly OperationPulse? pulse;
     readonly SemaphoreSlim gate = new(1, 1);
     readonly Dictionary<string, Task> inFlight = new();
+    /// <summary>
+    /// A volta é de 500 ms (envio rápido do menu), mas a REPETIÇÃO da distribuição por setor — o paciente que escolheu o setor
+    /// quando ninguém dele estava conectado — não precisa disso: a escolha já distribui na hora, e a repetição só espera alguém
+    /// entrar. Nov/2026, CPU em produção: verificar a cada 500 ms lia ~19 MB de conversas duas vezes por segundo.
+    /// </summary>
+    public static readonly TimeSpan IntervaloDaDistribuicaoPendente = TimeSpan.FromSeconds(15);
+    long proximaDistribuicao; // Environment.TickCount64; 0 = a primeira volta já distribui
     public ReceptionFlowWorker(Store store, IMessageSender sender, ILogger<ReceptionFlowWorker> logger, ReceptionDispatchOptions? options = null, OperationPulse? pulse = null) {
         this.store = store; this.sender = sender; this.logger = logger; this.options = options ?? new(); this.pulse = pulse;
         if (this.options.Concurrency is < 1 or > 16 || this.options.DeadlineSeconds is < 1 or > 30) throw new ArgumentOutOfRangeException(nameof(options));
@@ -51,7 +58,10 @@ public sealed class ReceptionFlowWorker : BackgroundService {
         if (!await gate.WaitAsync(0, ct)) return;
         Task[] waiting;
         try {
-            store.AssignPendingSpecialtyConversations();
+            if (Environment.TickCount64 >= proximaDistribuicao) {
+                proximaDistribuicao = Environment.TickCount64 + (long)IntervaloDaDistribuicaoPendente.TotalMilliseconds;
+                store.AssignPendingSpecialtyConversations();
+            }
             try { store.EncerrarInativas(); }
             catch (Exception) { logger.LogWarning("Encerramento por inatividade interrompido; dados de atendimento omitidos."); }
             foreach (var pair in inFlight.Where(p => p.Value.IsCompleted).ToArray()) {
