@@ -473,3 +473,53 @@ modelo agendado é cobrado como qualquer modelo. Sem a gestão configurar, o cli
 - **Repetir um agendado que falhou.** A pessoa vê a frase e envia ou reagenda.
 - **Agendamento recorrente.** Não foi pedido; os lembretes da agenda continuam na automação.
 - **Localização pelo endereço digitado.** O CRM não consulta mapa: a gestão informa latitude e longitude.
+
+## 17. "CRM com cara de WhatsApp", parte 3: opções do @SemDor, transcrição, tentar de novo e saudação (24/11/2026)
+
+Última parte da frente F2 (§15 e §16).
+
+| Rota | Corpo | Resposta |
+|---|---|---|
+| `POST /api/conversations/{id}/semdor/opcoes` | — | `AppSemDorOptions(Options)`: de 2 a 3 respostas curtas para as pílulas; a escolhida vai para o CAMPO · `409`/`502` com as frases da sugestão |
+| `POST /api/conversations/{id}/messages/{messageId}/transcribe` | — | `AppConversation` com `AppMessage.Transcript` · **hoje sempre `409` "A transcrição de áudio está desligada neste CRM."** |
+| `POST /api/conversations/{id}/messages/{messageId}/retry` | `AppRetry(Version, Id)` (Id novo) | `AppConversation`; a nova vem com `RetryOf` = a original · `409` não falhou, incerta há menos de 10 min ou já reenviada · `400` mensagem da automação |
+| `GET /api/greeting` · `POST /api/greeting` (só a gestão) | — · `AppGreeting(Enabled, Text, Version)` | `AppGreeting` · `409` versão velha · `400` texto fora de 5 a 700 |
+
+**Campos novos:** `AppSession.TranscriptionEnabled`, `AppMessage.Transcript` e `AppMessage.RetryOf`.
+
+**Transcrição de áudio: desligada, e por quê.**
+- **A IA do @SemDor não ouve áudio.** É a API da Anthropic, e a documentação oficial (`platform.claude.com/docs/en/api/messages`,
+  lida em 24/11/2026) só aceita blocos de texto, imagem e documento. Não há rota de transcrição.
+- **Para ligar, a transcrição precisa de OUTRO provedor de fala-para-texto.** Isso tem custo por minuto e manda a voz do paciente
+  a um terceiro: é transferência de dado sensível (LGPD), decisão do dono antes do código.
+- **O que já está pronto:**
+  - o contrato e a rota;
+  - a interface `ITranscricaoDeAudio`, onde o provedor escolhido entra como uma classe;
+  - a `TranscricaoDeDemonstracao`, com texto fictício, para o Design SemDor ver a tela.
+- **Em produção é a `TranscricaoDesligada`:** `TranscriptionEnabled` vem falso e a tela não mostra o botão.
+
+**"Tentar de novo".** É um envio NOVO, com Id novo e o mesmo conteúdo: texto, anexo, modelo, citação, localização ou contato.
+Passa pelo mesmo `Prepare → Reserve → envio → Complete` do Enviar, então valem a janela de 24 h, o "todos escrevem" e a trilha.
+- **Incerta:** só depois de 10 min, porque antes disso ela pode ainda chegar, e repetir mandaria duas vezes.
+- **Automática:** mensagem da automação (menu, lembrete) não se reenvia por aqui.
+- **Anexo:** o `Prepare` exige que quem reenvia seja quem anexou.
+
+**Saudação.** É a do menu, a primeira mensagem ao paciente que escreve, com o liga/desliga do menu; a validação é a do `SaveFlow`.
+⚠️ **"Fora do horário" não entrou:** o expediente da recepção **saiu do CRM em out/2026, por pedido da direção** (`ReceptionOperations.cs`:
+"a recepção atende sem horário no CRM"). Religar a mensagem fora do expediente desfaz essa decisão. Fica com a Jade e o dono.
+
+Testes: `ExtrasDaConversaTests` e `ApiParaOsAppsTests.Opcoes_transcricao_tentar_de_novo_e_saudacao_seguem_o_contrato`.
+SHA-256 do contrato com estes records: `b8d15aecf5df03b6e99351d04ff9d2a5a5a1a50c6474e4ab13ff3bc4fe131fcb`.
+
+🧑‍💻 **UX** — as sugestões viram 2 ou 3 pílulas curtas, um toque para o campo, e a secretária revisa e envia. O "!" da mensagem
+que falhou ganha "Tentar de novo", sem copiar e colar, e a original some do "!" quando a nova sai.
+🛠️ **DX** — um arquivo (`ExtrasDaConversa.cs`) e duas linhas no `Program.cs`. As opções entram como método com
+implementação padrão no `ISemDorSecretaria`, então quem não sabe sugerir responde "não respondeu" e ninguém quebra. A regra das
+opções (2 a 3, curtas, sem repetidas) mora em `OpcoesDoSemDor`, com teste.
+🤝 **CX** — as opções custam uma chamada à IA, como a sugestão de hoje. A transcrição não custa nada enquanto desligada; o
+custo e o provedor ficam para o dono decidir.
+
+**O que NÃO foi feito:**
+- **Provedor de transcrição.** É decisão do dono: custo e LGPD.
+- **"Fora do horário".** O expediente saiu em out/2026; ver acima.
+- **Reenvio automático.** Continua proibido (regra 8 do CLAUDE.md).

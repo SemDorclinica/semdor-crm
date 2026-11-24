@@ -133,6 +133,10 @@ public sealed class Message
     public LocalizacaoEnviada? Location { get; set; }
     /// <summary>Cartão de CONTATO enviado (Type "CONTACTS"): o profissional (§16).</summary>
     public ContatoEnviado? SharedContact { get; set; }
+    /// <summary>A transcrição do áudio (§17), quando alguém pediu e o provedor respondeu.</summary>
+    public string? Transcript { get; set; }
+    /// <summary>Esta mensagem é o "Tentar de novo" de outra (o Id da original, que falhou).</summary>
+    public string? RetryOf { get; set; }
     /// <summary>★ Mensagem importante (marcada pela equipe; vale para todos da conversa).</summary>
     public bool Starred { get; set; }
     public string? StarredBy { get; set; }

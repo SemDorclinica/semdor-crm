@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "ea2746491e5018a0ee4649210dc94ebb69ca8201a080335327e3831b82f869c0";
+    const string HashDoContrato = "b8d15aecf5df03b6e99351d04ff9d2a5a5a1a50c6474e4ab13ff3bc4fe131fcb";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -655,6 +655,50 @@ public sealed class ApiParaOsAppsTests : IDisposable
         Assert.Equal("cancelada", c.Scheduled![0].State);
     }
 
+    // ---------- §17: opções do @SemDor, transcrição, tentar de novo e saudação (F2c) ----------
+
+    [Fact] public async Task Opcoes_transcricao_tentar_de_novo_e_saudacao_seguem_o_contrato()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Tem horário amanhã?");
+        using var ana = await PeloBilhete();
+        using var direcao = await PelaSenha("direcao");
+
+        // Opções do @SemDor (2 ou 3, para as pílulas); desligado e sem resposta trazem a frase.
+        var opcoes = Contrato<AppSemDorOptions>(await Json(await Postar(ana, $"/api/conversations/{id}/semdor/opcoes", new { })));
+        Assert.InRange(opcoes.Options.Length, 2, 3);
+        semdor.Falhando = true;
+        Assert.Equal(HttpStatusCode.BadGateway, (await Postar(ana, $"/api/conversations/{id}/semdor/opcoes", new { })).StatusCode);
+        semdor.Falhando = false; semdor.Ligada = false;
+        Assert.Equal("O @SemDor está desligado neste CRM.", Contrato<AppError>(await Json(await Postar(ana, $"/api/conversations/{id}/semdor/opcoes", new { }), aceitarErro: true)).Error);
+        semdor.Ligada = true;
+
+        // Transcrição: desligada nesta instalação (a IA do @SemDor não ouve áudio).
+        Assert.False(Contrato<AppSession>(await Json(await ana.GetAsync("/api/session"))).TranscriptionEnabled);
+        var recebida = store.Get(id).Messages.Single().Id;
+        var transcrever = await Postar(ana, $"/api/conversations/{id}/messages/{recebida}/transcribe", new { });
+        Assert.Equal(HttpStatusCode.Conflict, transcrever.StatusCode);
+        Assert.Equal("A transcrição de áudio está desligada neste CRM.", Contrato<AppError>(await Json(transcrever, aceitarErro: true)).Error);
+
+        // Tentar de novo: só a que falhou; envio novo, marcado RetryOf; repetir o mesmo Id não duplica; segunda vez é 409.
+        var c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/reply", new AppReply(store.Get(id).Version, Guid.NewGuid().ToString("D"), "Temos sim!"))));
+        var enviada = c.Messages.Last().Id;
+        Assert.Equal(HttpStatusCode.Conflict, (await Postar(ana, $"/api/conversations/{id}/messages/{enviada}/retry", new AppRetry(c.Version, Guid.NewGuid().ToString("D")))).StatusCode);
+        store.Receipts([new(enviada, "failed", "O número não recebe mensagens do WhatsApp.")]);
+        var novo = Guid.NewGuid().ToString("D");
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/messages/{enviada}/retry", new AppRetry(store.Get(id).Version, novo))));
+        Assert.Equal(("Temos sim!", enviada, "accepted"), (c.Messages.Last().Text, c.Messages.Last().RetryOf, c.Messages.Last().Status));
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/messages/{enviada}/retry", new AppRetry(c.Version, novo))));
+        Assert.Single(c.Messages, m => m.RetryOf == enviada);
+        Assert.Equal("Esta mensagem já foi enviada de novo.", Contrato<AppError>(await Json(await Postar(ana, $"/api/conversations/{id}/messages/{enviada}/retry", new AppRetry(c.Version, Guid.NewGuid().ToString("D"))), aceitarErro: true)).Error);
+
+        // Saudação do menu: todos leem; só a gestão muda; versão velha é 409.
+        var saudacao = Contrato<AppGreeting>(await Json(await ana.GetAsync("/api/greeting")));
+        Assert.Equal(HttpStatusCode.Forbidden, (await Postar(ana, "/api/greeting", saudacao with { Text = "Olá! Como podemos ajudar?" })).StatusCode);
+        var nova = Contrato<AppGreeting>(await Json(await Postar(direcao, "/api/greeting", saudacao with { Enabled = true, Text = "Olá! Bem-vindo(a) à clínica fictícia." })));
+        Assert.Equal((true, "Olá! Bem-vindo(a) à clínica fictícia."), (nova.Enabled, nova.Text));
+        Assert.Equal(HttpStatusCode.Conflict, (await Postar(direcao, "/api/greeting", saudacao)).StatusCode);
+    }
+
     // ---------- A identidade do contrato ----------
 
     [Fact] public void O_contrato_e_o_mesmo_arquivo_nos_dois_repositorios()
@@ -786,6 +830,8 @@ public sealed class ApiParaOsAppsTests : IDisposable
         public Task<ResumoDoSemDor?> ResumirAsync(ConversaParaIA conversa, CancellationToken ct)
             => Falhando ? Task.FromResult<ResumoDoSemDor?>(null) : demo.ResumirAsync(conversa, ct);
         public Task<TriagemDoSemDor?> TriarAsync(string mensagem, CancellationToken ct) => demo.TriarAsync(mensagem, ct);
+        public Task<string[]?> OpcoesAsync(ConversaParaIA conversa, CancellationToken ct)
+            => Falhando ? Task.FromResult<string[]?>(null) : demo.OpcoesAsync(conversa, ct);
     }
 
     /// <summary>O provedor aceita tudo: o contrato é do CRM, não da Meta.</summary>
