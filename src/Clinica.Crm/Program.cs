@@ -54,6 +54,8 @@ builder.Services.AddSingleton<ISemDorIA>(sp => sp.GetRequiredService<SemDorIA>()
 builder.Services.AddSingleton<ISemDorSecretaria>(sp => sp.GetRequiredService<Settings>().Demo
     ? new SemDorSecretariaDemo() : sp.GetRequiredService<SemDorIA>());
 builder.Services.AddHostedService<SemDorTriagemWorker>();
+// Transcrição de áudio (§17): DESLIGADA — a IA do @SemDor (Anthropic) não aceita áudio; outro provedor é decisão do dono.
+builder.Services.AddSingleton<ITranscricaoDeAudio>(sp => sp.GetRequiredService<Settings>().Demo ? new TranscricaoDeDemonstracao() : new TranscricaoDesligada());
 builder.Services.AddHostedService<EnviosAgendadosWorker>(); // "enviar mais tarde" (§16): sem agendamento, a volta não faz nada
 // Coexistência (nov/2026): a importação do histórico do celular só existe com CRM_IMPORTAR_HISTORICO_CELULAR=true.
 if (HistoryImport.Ligado(builder.Configuration)) builder.Services.AddHostedService<HistoryImportWorker>();
@@ -192,7 +194,8 @@ app.MapGet("/api/session", (HttpContext ctx, IAntiforgery csrf, MediaStore media
     remindersEnabled = ctx.User.Identity?.IsAuthenticated == true && store.FlowConfig().RemindersEnabled,
     sms = ctx.User.Identity?.IsAuthenticated == true ? new { enabled = settings.Sms.Enabled, provider = settings.Sms.Label } : null,
     leads = ctx.User.Identity?.IsAuthenticated == true && settings.LeadToken.Length > 0,
-    patientTyping = ctx.User.Identity?.IsAuthenticated == true && settings.PatientTyping
+    patientTyping = ctx.User.Identity?.IsAuthenticated == true && settings.PatientTyping,
+    transcriptionEnabled = ctx.User.Identity?.IsAuthenticated == true && app.Services.GetRequiredService<ITranscricaoDeAudio>().Ligada
 }));
 app.MapPost("/api/login", async (Login input, HttpContext ctx, IAntiforgery csrf, ReceptionSessions sessions, IClinicConnector clinic) =>
 {
@@ -234,6 +237,7 @@ app.MapPost("/api/login/ticket", async (Clinica.Crm.Contracts.ClinicTicketLogin 
 }).RequireRateLimiting("login");
 var api = app.MapGroup("/api").RequireAuthorization();
 api.MapConversationWorkflow();
+api.MapExtrasDaConversa(); // F2c: opções do @SemDor, transcrição (desligada), tentar de novo, saudação (ExtrasDaConversa.cs)
 api.MapEnviosDaClinica(); // F2b: endereço, contato, serviços e enviar mais tarde (EnviosDaClinica.cs)
 api.MapRecursosDaConversa(); // F2a "cara de WhatsApp": reações, etiquetas, ★, fixar, escrevendo (RecursosDaConversa.cs)
 api.AddEndpointFilter(async (context, next) =>

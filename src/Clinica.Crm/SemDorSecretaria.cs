@@ -107,6 +107,8 @@ public interface ISemDorSecretaria
     Task<SugestaoDoSemDor?> SugerirAsync(ConversaParaIA conversa, string? rascunho, CancellationToken ct);
     Task<ResumoDoSemDor?> ResumirAsync(ConversaParaIA conversa, CancellationToken ct);
     Task<TriagemDoSemDor?> TriarAsync(string mensagem, CancellationToken ct);
+    /// <summary>De 2 a 3 respostas curtas e diferentes (pílulas, §17). Nulo = não respondeu. Quem não sabe, não responde.</summary>
+    Task<string[]?> OpcoesAsync(ConversaParaIA conversa, CancellationToken ct) => Task.FromResult<string[]?>(null);
 }
 
 /// <summary>Os assuntos da fila e como a tela os chama. A regra mora aqui, num lugar só.</summary>
@@ -148,6 +150,16 @@ public sealed class SemDorSecretariaDemo : ISemDorSecretaria
         return Task.FromResult<SugestaoDoSemDor?>(string.IsNullOrWhiteSpace(rascunho)
             ? new($"Olá{nome}! Obrigada pela mensagem. Vou verificar na agenda e já te retorno com as opções, tudo bem?", "sugestao")
             : new(char.ToUpper(rascunho.Trim()[0]) + rascunho.Trim()[1..].TrimEnd('.', ' ') + ".", "revisao"));
+    }
+
+    public Task<string[]?> OpcoesAsync(ConversaParaIA conversa, CancellationToken ct)
+    {
+        var nome = conversa.PrimeiroNome.Length > 0 ? $", {conversa.PrimeiroNome}" : "";
+        return Task.FromResult(OpcoesDoSemDor.Limpar([
+            $"Olá{nome}! Vou verificar na agenda e já te retorno.",
+            "Pode me dizer qual dia e período ficam melhores para você?",
+            "Obrigada pela mensagem! Um momento, por favor.",
+        ]));
     }
 
     public Task<ResumoDoSemDor?> ResumirAsync(ConversaParaIA conversa, CancellationToken ct)
