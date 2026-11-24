@@ -668,3 +668,22 @@ body:has(#login:not([hidden])) { background: var(--ground) !important; }
 #teamQueues { display: flex; flex-wrap: wrap; gap: 4px 20px; }
 #teamQueues .team-queue { margin: 6px 0; min-height: 32px; align-items: center; }
 @media (max-width: 760px) { #teamQueues { flex-direction: column; gap: 0; } #teamQueues .team-queue { min-height: 40px; margin: 0; } }
+
+/* ── O CRM mais perto do WhatsApp (24/11/2026): figurinha, GIF, citação, evento na linha do tempo e mídia antiga ── */
+:root { --wa-acao: #1E62AC; --wa-verde: #00A884; --wa-verde-escuro: #008069; --wa-balao-saida: #D9FDD3; }
+.messages .message.sticker, .messages .message.sticker.in, .messages .message.sticker.out { background: transparent !important; box-shadow: none !important; border: 0 !important; padding: 0 !important; }
+.messages .message.sticker::before, .messages .message.sticker::after { display: none !important; }
+.messages .message.sticker > p:empty { display: none; }
+.message-sticker { display: block; width: clamp(120px, 30vw, 160px); height: auto; max-height: 160px; object-fit: contain; }
+.message-gif { position: relative; display: inline-block; max-width: min(320px, 100%); border-radius: var(--r-sm); overflow: hidden; }
+.message-gif video { display: block; width: 100%; height: auto; pointer-events: none; }
+.gif-badge { position: absolute; left: 8px; bottom: 8px; padding: 2px 7px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; }
+.message-quote[data-goto] { cursor: pointer; box-shadow: inset 3px 0 0 var(--wa-verde); }
+.message-quote[data-goto]:hover, .message-quote[data-goto]:focus-visible { background: rgba(0, 128, 105, .08); outline: none; }
+.message.is-cited { animation: citada 1.8s var(--ease); }
+@keyframes citada { 0%, 60% { box-shadow: 0 0 0 3px rgba(30, 98, 172, .35); } 100% { box-shadow: none; } }
+.message-event { display: flex; justify-content: center; margin: 6px 0; }
+.message-event span { max-width: 80%; padding: 4px 10px; border-radius: 8px; background: var(--surface-2); color: var(--ink-3); font-size: 12px; text-align: center; }
+.media-unavailable { display: inline-block; padding: 8px 10px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--ink-3); font-size: 12px; font-style: italic; }
+.more-history span { color: var(--wa-acao) !important; }
+@media (max-width: 760px) { .message-sticker { width: 120px; } .message-gif { max-width: 100%; } }

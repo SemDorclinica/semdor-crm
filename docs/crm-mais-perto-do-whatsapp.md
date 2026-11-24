@@ -60,6 +60,19 @@ A foto do perfil do paciente não existe na API oficial da Meta. O resto, sim.
 - Mesmo que estivesse, o id de mídia que chega por webhook vale 7 dias.
 - As 1.120 mensagens "📎 Mídia enviada pelo celular" ficam como estão. O arquivo só existe no celular da clínica.
 
+### 6. A tela do CRM web (e do celular), igual à aba WhatsApp do Clinica
+
+- A conversa segue a `timeline`, com o evento da trilha como uma linha discreta.
+- A hora é de America/Sao_Paulo, com separadores Hoje / Ontem / dia da semana / data.
+- Abre nas 60 mais recentes e carrega as anteriores ao rolar para cima, sem pular (`wwwroot/linha-do-tempo.js`, com teste node).
+- A figurinha aparece sem balão (120–160 px).
+- O GIF toca em laço, mudo e sem controles, com o selo "GIF".
+- A citação aparece dentro do balão; clicar nela rola até a original e a destaca.
+- A prévia da lista diz "Figurinha" ou "GIF".
+- A **mídia que não existe mais** (histórico de antes da integração) faz a rota responder **410**, e a tela mostra "Foto não disponível (anterior à integração)". O 404/502 continua sendo "o WhatsApp não entregou" uma mídia recente.
+- A rota de mídia passou a servir também a mídia mandada pelo celular da clínica (eco e histórico).
+- Fotos em 1366 e 390 px (dados fictícios): `Shared/Clinica/crm-ux/fotos-crm-web-mais-whatsapp/`.
+
 ## 🧑‍💻 UX
 
 - A conversa lê na ordem em que aconteceu, inclusive com nota e evento no meio.
