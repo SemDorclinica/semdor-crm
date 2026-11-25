@@ -16,6 +16,8 @@ public sealed record Incoming(string Id, string Sender, string Contact, string N
     /// <summary>Reação do paciente (Meta, type "reaction"): o id da mensagem reagida (wamid) e o emoji; emoji vazio = tirou a reação.</summary>
     public string? ReactionTo { get; init; }
     public string ReactionEmoji { get; init; } = "";
+    /// <summary>A primeira mensagem vinda de um anúncio da Meta (Click-to-WhatsApp): o <c>referral</c> lido (<see cref="OrigemDoAnuncio"/>).</summary>
+    public OrigemDoAnuncio? Anuncio { get; init; }
 }
 /// <summary>Edição ou apagar de uma mensagem no WhatsApp (coexistência, nov/2026). <paramref name="PeloCelular"/>: veio do eco (a clínica editou/apagou no app).</summary>
 public sealed record AlteracaoNoWhatsApp(string Sender, string Contact, string MensagemId, string? NovoTexto, bool Apagada, DateTimeOffset At, bool PeloCelular);
@@ -89,6 +91,8 @@ public sealed class Conversation
     public PendingMenu? Menu { get; set; }
     /// <summary>As etiquetas da conversa (ids de <see cref="EtiquetaDaConversa"/>, nov/2026): ficam no CRM, não usam as do celular.</summary>
     public List<string> Labels { get; set; } = [];
+    /// <summary>A conversa veio de um anúncio da Meta (Click-to-WhatsApp, nov/2026): a origem, gravada uma vez. Nulo = não veio.</summary>
+    public OrigemDoAnuncio? Anuncio { get; set; }
     /// <summary>"Enviar mais tarde" (§16): as mensagens agendadas desta conversa, de todas as pessoas, com a situação de cada uma.</summary>
     public List<EnvioAgendado> Scheduled { get; set; } = [];
     /// <summary>Quem da equipe está escrevendo nesta conversa agora (ids de agente; <see cref="QuemEscreve"/>). Calculado: não se grava.</summary>

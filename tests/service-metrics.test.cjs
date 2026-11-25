@@ -8,7 +8,7 @@ const conversation=(services=[base])=>({id:'fictional',name:'Pessoa fictícia',c
 function harness(cs=[conversation()]){
  const elements=Object.fromEntries(['reportFrom','reportTo','reportAgent','reportQueue','reportCount','reportTiming','reportTimingHeader'].map(id=>[id,{value:'',options:[{}]}]));
  const rendered={};const context={WorkspaceTools,specialtyName:code=>code||'',conversations:cs,session:{agents:[{id:'ana',name:'Ana'},{id:'bia',name:'Bia'}],queues:['Recepção','Agendamento'],stages:[]},data:{tasks:[]},Date,Intl,
-  $:id=>elements[id],html:(id,value)=>rendered[id]=value,options:()=>{},renderServiceOutcomes:()=>{},name:c=>c.name,icon:()=>'',initials:()=>'',statuses:{accepted:'Aceita · entrega pendente'},esc:v=>String(v??'').replace(/[<>]/g,c=>c==='<'?'&lt;':'&gt;')};
+  $:id=>elements[id],html:(id,value)=>rendered[id]=value,options:()=>{},renderServiceOutcomes:()=>{},renderAdOrigins:()=>{},name:c=>c.name,icon:()=>'',initials:()=>'',statuses:{accepted:'Aceita · entrega pendente'},esc:v=>String(v??'').replace(/[<>]/g,c=>c==='<'?'&lt;':'&gt;')};
  vm.createContext(context);vm.runInContext(part('function responseTime(', '\nfunction renderContacts')+'\n'+part('function reportList(',"['reportFrom'")+'\n'+part('function reportDate(',"on('exportReport'")+'\n'+code.split('\n').find(line=>line.startsWith('function csvCell(')),context);
  return {context,elements,rendered};
 }

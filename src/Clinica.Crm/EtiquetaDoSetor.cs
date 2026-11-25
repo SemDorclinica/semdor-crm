@@ -24,7 +24,7 @@ public sealed partial class Store
         if (id.Length <= PrefixoDaEtiquetaDeSetor.Length) return;
         var manuais = c.Labels.Where(l => !l.StartsWith(PrefixoDaEtiquetaDeSetor, StringComparison.Ordinal)).ToList();
         if (manuais.Count >= 10) return; // o limite de 10 por conversa é da equipe: a automática não tira etiqueta manual
-        GarantirEtiquetaDoSetor(db, id, setor.Trim());
+        GarantirEtiqueta(db, id, setor.Trim(), "Menu de atendimento", "Criou a etiqueta do setor");
         var novas = manuais.Append(id).ToList();
         if (!novas.SequenceEqual(c.Labels)) c.Labels = novas;
     }
@@ -34,7 +34,7 @@ public sealed partial class Store
     /// de partida (Agendar, Convênio…); gravar a primeira as faria sumir — por isso elas são gravadas junto, como no
     /// <see cref="WorkspaceStore.SalvarEtiqueta"/>. Etiqueta que já existe não muda (a gestão pode ter renomeado ou arquivado).
     /// </summary>
-    static void GarantirEtiquetaDoSetor(SqliteConnection db, string id, string nome)
+    static void GarantirEtiqueta(SqliteConnection db, string id, string nome, string quem, string acao)
     {
         using (var existe = db.CreateCommand())
         {
@@ -48,7 +48,7 @@ public sealed partial class Store
             foreach (var (pid, pnome) in EtiquetaDaConversa.DePartida)
                 Gravar(new EtiquetaDaConversa { Id = pid, Name = pnome, Version = 1, UpdatedAt = agora });
         Gravar(new EtiquetaDaConversa { Id = id, Name = nome.Length > 30 ? nome[..30] : nome, Version = 1, UpdatedAt = agora,
-            Audit = [new(agora, "Menu de atendimento", "Criou a etiqueta do setor")] });
+            Audit = [new(agora, quem, acao)] });
 
         void Gravar(EtiquetaDaConversa e)
         {

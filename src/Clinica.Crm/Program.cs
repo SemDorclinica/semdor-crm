@@ -142,6 +142,12 @@ if (settings.Meta.Enabled && app.Configuration["META_WA_REMETENTE_ANTERIOR"] is 
     var (conversas, mensagens) = app.Services.GetRequiredService<Store>().CorrigirOrdemDasConversas();
     if (conversas > 0) app.Logger.LogInformation("Ordem das conversas: {Conversas} conversa(s), {Mensagens} mensagem(ns) com a hora ajustada", conversas, mensagens);
 }
+// A ORIGEM "ANÚNCIO" (25/11/2026): as conversas que começaram com o texto pronto do anúncio da Meta antes de o CRM ler o
+// referral ficam marcadas (retroativa, com auditoria). Idempotente; depois do backup da publicação.
+{
+    var marcadas = app.Services.GetRequiredService<Store>().MarcarAnunciosRetroativos(new DateTimeOffset(2026, 11, 24, 0, 0, 0, TimeSpan.FromHours(-3)));
+    if (marcadas > 0) app.Logger.LogWarning("Origem anúncio: {Marcadas} conversa(s) marcada(s) pelo texto pronto do anúncio", marcadas);
+}
 app.Services.GetRequiredService<ReceptionSessions>().ResetPresence();
 if (settings.Production) app.UseForwardedHeaders(ProductionSetup.ProxyOptions(app.Configuration));
 app.Use(async (ctx, next) =>
@@ -542,6 +548,9 @@ api.MapGet("/recall",(HttpContext ctx,WorkspaceStore workspace,Store store,IClin
 api.MapPost("/recall/config",(RecallConfig input,HttpContext ctx,WorkspaceStore workspace,Store store)=>store.SaveRecall(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/recall/sync",async(HttpContext ctx,WorkspaceStore workspace,ClinicFlowWorker worker)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);await worker.SyncRecall(ctx.RequestAborted);return Results.Ok();});
 api.MapGet("/operations",(HttpContext ctx,WorkspaceStore workspace,Store store,OperationalHealth health)=>{workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);return store.Operations(DateTimeOffset.UtcNow, health.Inspect());});
+// Conversas vindas de anúncio da Meta, por anúncio e por dia (Relatórios, só gestão).
+api.MapGet("/ads/summary", (DateOnly? de, DateOnly? ate, HttpContext ctx, WorkspaceStore workspace, Store store) =>
+{ workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return store.ResumoDosAnuncios(de, ate); });
 api.MapGet("/operations/health", (HttpContext ctx, WorkspaceStore workspace, OperationalHealth health) => {
     workspace.RequireManager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!); return health.Inspect();
 });
