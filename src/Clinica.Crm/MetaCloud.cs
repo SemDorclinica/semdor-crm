@@ -313,7 +313,9 @@ public static class MetaWebhooks
         var nome = nomes.GetValueOrDefault(contato, "");
         return new(id, o.Sender, contato, nome.Length is > 0 and <= 200 ? nome : contato, texto, tipoCrm, em, midia, arquivo, exibicao.Length > 0 ? exibicao : null,
             Sticker: tipo == "sticker" && midia is not null) { UserId = Bsuid.Valido(bsuid) ? bsuid : null, ReactionTo = reagida, ReactionEmoji = emojiDaReacao,
-            ReplyTo = tipo == "reaction" ? null : citada, Animated = animada && midia is not null };
+            ReplyTo = tipo == "reaction" ? null : citada, Animated = animada && midia is not null,
+            // O anúncio só vem na mensagem do PACIENTE (o eco é da clínica).
+            Anuncio = contatoDoEco is null ? OrigemDoAnuncio.Ler(m, em, id) : null };
     }
 
     /// <summary>

@@ -207,6 +207,7 @@ public sealed partial class Store
                 Animated = item.Animated, ReplyToId = OrdemDaConversa.Citacao(c, item.ReplyTo),
                 ReactionTo = item.ReactionTo is null ? null : ReagirDoPaciente(c, item) });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
+            if (item.Anuncio is not null) MarcarAnuncio(db, c, item.Anuncio, "Anúncio da Meta");
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
             if (c.Closed) { c.ReturnAgentId = c.AgentId; c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
             // A resposta a quem cuida da retenção volta para ela antes do menu (RetentionRouting); os botões
