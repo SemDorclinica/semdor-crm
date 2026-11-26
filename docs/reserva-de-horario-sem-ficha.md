@@ -35,14 +35,31 @@ nem pedir CPF pelo WhatsApp. Quem decide é o Clinica. A regra, a entidade, a LG
 - Se a reserva vira paciente no mesmo horário, o agendamento novo não recebe um segundo lembrete
   (`Store.JaLembradoPelaReserva`).
 
+## A tela (aba Agenda da conversa, proposta aprovada do Design SemDor)
+
+- **Sem ficha**, o cartão do contato diz: "Dá para reservar só com o nome; o cadastro fica para o balcão."
+- **Vagas e calendário** funcionam como para quem tem ficha. Escolher um horário abre **Reservar o horário**: o Nome
+  (do WhatsApp, corrigível), Particular | Convênio, "Qual convênio" (sem carteirinha) e o aviso "É uma reserva, não um
+  cadastro…".
+- **O cartão da reserva** tem contorno tracejado azul e o selo "sem ficha", com Remarcar (mesmo atendimento e
+  profissional, outro horário) e Desmarcar (os três motivos).
+- **No limite de 2** abertas, a tela avisa antes, e quem recusa é o servidor.
+- Cada ação deixa a mensagem pronta no campo (`Mensagens.reserva`, `reservaRemarcada`, `reservaCancelada`, cópia literal
+  do Clinica #414). Nada sai sozinho.
+- O HTML é puro (`htmlReservas`, `htmlReservar`, `htmlDesmarcarReserva`) e tem teste em `tests/agenda-na-conversa.test.cjs`.
+- O teste de corte (`tools/responsivo/agenda-sem-corte.mjs`) cobre as telas em 360, 390, 430, 1024 e 1366, inclusive
+  o toque de 44 px no celular. `FOTOS=pasta` guarda as fotos para o QA.
+
 ## O que NÃO foi feito, e por quê
 
-- **A tela da aba Agenda no CRM web** (botão "Reservar horário", cartão "Reserva · sem ficha", Remarcar e Desmarcar)
-  segue a proposta do Design SemDor, que depende da aprovação do dono. As rotas acima já são o que ela vai chamar.
-- **"Virar paciente"** é feito no balcão, nos apps: é lá que se pede o CPF e se escolhe a ficha.
+- **"Virar paciente"** é feito no balcão, nos apps: é lá que se pede o CPF e se escolhe a ficha. A ponte não cria
+  ficha, e o cartão diz isso.
+- **A resposta ao lembrete no cartão da reserva** não aparece aqui. Ela chega pelo sino (confirmou, não vem, sem
+  resposta) e na grade dos apps.
 
 ## 🧑‍💻 UX
-- A recepção segura o horário de dentro da conversa, sem trocar de sistema e sem cadastro.
+- A recepção segura o horário de dentro da conversa, sem trocar de sistema e sem cadastro: Agenda → horário → Reservar
+  → enviar.
 - A recusa chega com a frase da clínica (por exemplo, "Horário reservado para… Desmarque ou use Virar paciente").
 
 ## 🛠️ DX

@@ -109,3 +109,36 @@ test('as mensagens da reserva sem ficha são as do Clinica #414 (RascunhosDaConv
     'Fernanda, cancelei a sua reserva de amanhã às 14:00. Quando quiser outro horário, é só me chamar por aqui.');
   assert.equal(A.Mensagens.reservaCancelada({ nome: '', inicio: iso('2026-11-27', '14:00') }, hoje).slice(0, 20), 'Olá! Cancelei a sua ');
 });
+
+// Reserva de horário sem ficha (nov/2026, proposta aprovada pelo dono): só o nome e particular/convênio; sem CPF nem
+// carteirinha; os 3 motivos e o limite de 2 são os do Clinica (ReservaDeHorario / ReservaDeHorarioRegras).
+test('reservar pede só o nome e particular ou convênio, e diz que é reserva, não cadastro', () => {
+  const html = A.htmlReservar({ quando: 'sex 27/11 · 14:00', de: null, profissional: 'Dra. Fictícia', oque: 'Acupuntura', nome: 'Fernanda <script>', via: 'Convênio', convenio: 'Amil', aviso: '' });
+  assert.match(html, /Reservar o horário/);
+  assert.match(html, /value="Fernanda &lt;script&gt;"/);
+  assert.match(html, /Qual convênio/); assert.match(html, /<option selected>Amil<\/option>/);
+  assert.match(html, /É uma reserva, não um cadastro\./);
+  assert.doesNotMatch(html, /CPF|carteirinha da/i);
+  const particular = A.htmlReservar({ quando: 'x', de: null, profissional: 'p', oque: 'o', nome: 'n', via: 'Particular', convenio: 'Amil', aviso: '' });
+  assert.doesNotMatch(particular, /Qual convênio/);
+  const remarcar = A.htmlReservar({ quando: 'seg 30/11 · 09:00', de: 'sex 27/11 14:00', profissional: 'p', oque: 'o', nome: 'n', via: 'Particular', convenio: '', aviso: 'Horário reservado.' });
+  assert.match(remarcar, /Remarcar a reserva/); assert.doesNotMatch(remarcar, /data-ag-campo="nome"/); assert.match(remarcar, /A agenda recusou/);
+});
+
+test('a reserva tem selo "sem ficha", Remarcar/Desmarcar só para quem assumiu, e avisa no limite de 2', () => {
+  const uma = [{ id: 7, quando: 'sex 27/11 · 14:00', linha: 'Acupuntura · Dra. Helena · Particular' }];
+  const html = A.htmlReservas({ reservas: uma, podeMexer: true });
+  assert.match(html, /ag-reserva/); assert.match(html, /sem ficha/); assert.match(html, /data-ag="remarcar-reserva" data-id="7"/);
+  assert.match(html, /Virar paciente: no balcão/); assert.doesNotMatch(html, /reservas abertas/);
+  assert.doesNotMatch(A.htmlReservas({ reservas: uma, podeMexer: false }), /data-ag="remarcar-reserva"/);
+  assert.equal(A.htmlReservas({ reservas: [], podeMexer: true }), '');
+  assert.equal(A.LIMITE_DE_RESERVAS, 2);
+  assert.match(A.htmlReservas({ reservas: [...uma, { ...uma[0], id: 8 }], podeMexer: true }), /já tem 2 reservas abertas/);
+});
+
+test('desmarcar a reserva oferece exatamente os 3 motivos da clínica', () => {
+  assert.deepEqual(A.MOTIVOS_DA_RESERVA, ['A pessoa pediu', 'Não respondeu', 'A clínica precisou']);
+  const html = A.htmlDesmarcarReserva({ quando: 'sex 27/11 · 14:00', linha: 'Acupuntura · Dra. Helena', motivo: 'Não respondeu', aviso: '' });
+  assert.equal((html.match(/name="agMotivo"/g) || []).length, 3);
+  assert.match(html, /value="Não respondeu" checked/);
+});
