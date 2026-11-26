@@ -23,12 +23,23 @@ nem pedir CPF pelo WhatsApp. Quem decide é o Clinica. A regra, a entidade, a LG
 - O contrato é `ClinicContracts.cs`, **idêntico** ao do Clinica, com os records acrescentados no fim.
   `ApiParaOsApps.cs` não mudou: os apps reservam direto pelo serviço do Clinica.
 
+## Lembrete da véspera (decisão do dono)
+
+- A ponte manda as reservas abertas em `ClinicSnapshot.Reservations`, um campo novo no fim do contrato, com Id
+  **negativo** e sem ficha. Elas ficam fora de `Appointments`, então não entram no contexto da conversa, na ficha nem
+  na agenda.
+- `PlanReminders` dá a elas o **mesmo** pedido de confirmação (mesmo modelo, mesma hora), e **só** ele: a mensagem de
+  "agendamento feito" não sai para reserva.
+- A resposta (CONFIRMAR, CANCELAR ou REMARCAR) volta pela mesma `/crm/decision`, e a ponte grava na reserva.
+- O sino (`ReceptionNotices`) avisa de quem confirmou, de quem não vem e de quem não respondeu.
+- Se a reserva vira paciente no mesmo horário, o agendamento novo não recebe um segundo lembrete
+  (`Store.JaLembradoPelaReserva`).
+
 ## O que NÃO foi feito, e por quê
 
 - **A tela da aba Agenda no CRM web** (botão "Reservar horário", cartão "Reserva · sem ficha", Remarcar e Desmarcar)
   segue a proposta do Design SemDor, que depende da aprovação do dono. As rotas acima já são o que ela vai chamar.
 - **"Virar paciente"** é feito no balcão, nos apps: é lá que se pede o CPF e se escolhe a ficha.
-- **Lembrete da véspera para a reserva**: depende de decisão do dono.
 
 ## 🧑‍💻 UX
 - A recepção segura o horário de dentro da conversa, sem trocar de sistema e sem cadastro.

@@ -160,6 +160,34 @@ public sealed class CallbackTests : IDisposable
         store.DecisionApplied(decision, new ClinicDecisionResult("reschedule-requested", "Agenda"));
         Assert.Single(store.Jobs(), j => j.Kind == "ack"); // only the "recebemos seu pedido de remarcação"
     }
+    // Reserva sem ficha (nov/2026, decisão do dono): recebe o MESMO lembrete e só ele; a resposta volta com o Id negativo;
+    // quando vira paciente no mesmo horário, o agendamento novo não recebe um segundo lembrete; o sino avisa.
+    [Fact] public void ReservaSemFichaRecebeSoOLembreteEARespostaVoltaParaAReserva()
+    {
+        var f = store.FlowConfig(); f.RemindersEnabled = true; f.BookingEnabled = true; f.BookingTemplateName = "agendamento_feito"; f.ReminderHour = 0; f.TemplateName = "confirmacao_consulta"; store.SaveFlow(f, "ana", workspace);
+        var inicio = DateTimeOffset.UtcNow.AddHours(20);
+        var reserva = new ClinicAppointment(-5, 0, "Visitante Fictícia", Phone, inicio, "AcupunturaSimples", "Acupuntura", "Dra. Fictícia", "scheduled", "rv1", "pending", CreatedAt: DateTimeOffset.UtcNow);
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [], [reserva]));
+        store.PlanReminders(DateTimeOffset.UtcNow); store.PlanReminders(DateTimeOffset.UtcNow);
+        var reminder = Assert.Single(store.Jobs()); // sem a mensagem de "agendamento feito"
+        Assert.Equal(("reminder", -5), (reminder.Kind, reminder.Appointment!.Id));
+        store.FinishJob(reminder.Id, "simulated", "Teste");
+
+        Incoming("CONFIRMAR " + reminder.Token);
+        var decision = Assert.Single(store.Jobs(), j => j.Kind == "decision");
+        Assert.Equal((-5, "rv1", "confirm"), (decision.Decision!.AppointmentId, decision.Decision.Revision, decision.Decision.Decision));
+
+        // Virou paciente: o agendamento novo, no mesmo horário, já foi lembrado pela reserva.
+        var agendamento = new ClinicAppointment(77, 9, "Visitante Fictícia", Phone, inicio, "", "", "Dra. Fictícia", "scheduled", "r77", "notified");
+        Assert.True(Store.JaLembradoPelaReserva(agendamento, store.Jobs()));
+        store.SyncClinic(new(DateTimeOffset.UtcNow, [], [agendamento]));
+        store.PlanReminders(DateTimeOffset.UtcNow);
+        Assert.Single(store.Jobs(), j => j.Kind == "reminder");
+
+        var naoVem = ReceptionNotices.From(new(DateTimeOffset.UtcNow, [], [], [reserva with { Answer = "not-coming", Confirmation = "responded" }]), [], DateTimeOffset.UtcNow);
+        Assert.Equal(("not-coming", -5), (Assert.Single(naoVem).Kind, naoVem[0].AppointmentId));
+    }
+
     // Lembrete enviado e sem resposta perto do horário = alguém da equipe liga.
     [Fact] public void UnansweredReminderBecomesACallAndClosesItselfWhenThePatientAnswers()
     {
