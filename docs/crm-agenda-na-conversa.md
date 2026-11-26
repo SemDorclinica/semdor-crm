@@ -49,10 +49,10 @@ A recusa da agenda aparece no próprio painel, com a frase da ponte. Exemplos: p
 - **Células iguais:** o número num círculo centrado e o ponto verde na linha de baixo. O dia escolhido é cheio (#1E62AC) e o de hoje tem contorno.
 - **Seletor de mês:** "‹ Novembro 2026 ⌄ › Hoje", com o mês atual e os 6 seguintes (`mesesParaEscolher`, como `MesesAFrente = 6`).
 - **Vagas de cada mês:** os primeiros 60 dias vêm de uma busca só. O mês que passa disso busca o mês dele, do dia 1 (ou de hoje) ao último dia. A ponte devolve até 600 vagas por busca (`ClinicBookingBridge.VagasPorBusca`, Clinica #411), o bastante para um mês inteiro.
-- **Dia escolhido:** os horários aparecem embaixo do calendário, que continua à vista. Com "Qualquer um", há um botão por horário: o primeiro profissional livre naquele horário (`doDia`, como `DoDia(vagas, dia, umPorHorario)`), com o nome embaixo da hora.
+- **Dia escolhido:** os horários aparecem embaixo do calendário, que continua à vista. Com "Qualquer um", há um botão por horário: o primeiro profissional livre naquele horário (`doDia`, como `DoDia(vagas, dia, umPorHorario)`), com o nome curto embaixo da hora ("Dra. Helena", o mesmo de "Próximas vagas"). O nome inteiro fica no `title`, e nada corta com reticências.
 - **Teste de corte:** `tools/responsivo/agenda-sem-corte.mjs` monta o calendário, os campos e os horários com o HTML e o CSS de verdade, no Chromium. Ele roda em 360, 390 e 430 (folha de tela cheia) e em 1366 (painel de 380 px), e reprova quando:
   - algo sai da caixa ou a página rola para o lado;
-  - um texto é cortado (mês, campos, "Hoje", horas);
+  - um texto é cortado ou ganha reticências (mês, campos, "Hoje", horas, nome do profissional);
   - a linha do mês fica desalinhada;
   - as células não são iguais ou a grade não tem 6 linhas;
   - a altura muda entre novembro, fevereiro e maio.

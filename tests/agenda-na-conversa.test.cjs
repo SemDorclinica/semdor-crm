@@ -91,3 +91,9 @@ test('o calendário só deixa tocar o dia com vaga; o de fora do mês e o passad
   assert.match(html, /data-ag="mes-hoje" disabled>Hoje/);
   assert.match(html, /<option value="2027-05-01" >Maio 2027<\/option>/);
 });
+
+test('o botão de horário mostra o nome curto do profissional, inteiro só no title (nada corta)', () => {
+  const html = A.htmlSlots({ dia: '2026-11-27', vagas: [{ inicio: iso('2026-11-27', '09:00'), profissional: 'Dra. Helena Duarte Fictícia' }], profissionalFixo: false });
+  assert.match(html, /<small>Dra\. Helena<\/small>/);
+  assert.match(html, /title="09:00 · Dra\. Helena Duarte Fictícia"/);
+});

@@ -176,7 +176,7 @@
   /** Os horários do dia escolhido (HTML puro): com "qualquer um", o nome de quem atende embaixo da hora. */
   function htmlSlots({ dia, vagas, profissionalFixo }) {
     return `<section class="ag-sec ag-do-dia"><h3>${escHtml(tituloDoDia(dia))} · ${vagas.length} ${vagas.length === 1 ? 'vaga' : 'vagas'}</h3>` + (vagas.length
-      ? '<div class="ag-slots">' + vagas.map((v, i) => `<button type="button" class="ag-slot" data-ag="escolher-dia" data-i="${i}"${profissionalFixo ? '' : ` title="${escHtml(horaDe(v.inicio) + ' · ' + v.profissional)}"`}>${horaDe(v.inicio)}${profissionalFixo ? '' : `<small>${escHtml(v.profissional)}</small>`}</button>`).join('') + '</div>'
+      ? '<div class="ag-slots">' + vagas.map((v, i) => `<button type="button" class="ag-slot" data-ag="escolher-dia" data-i="${i}"${profissionalFixo ? '' : ` title="${escHtml(horaDe(v.inicio) + ' · ' + v.profissional)}"`}>${horaDe(v.inicio)}${profissionalFixo ? '' : `<small>${escHtml(profissionalCurto(v.profissional))}</small>`}</button>`).join('') + '</div>'
       : '<p class="ag-vazio">Sem vaga neste dia.</p>') + '</section>';
   }
   /** Especialidade, profissional e a linha do convênio (HTML puro). */

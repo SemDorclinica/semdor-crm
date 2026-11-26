@@ -48,11 +48,14 @@ jobs:
       - name: Agenda da conversa sem corte (Chromium em 360, 390, 430 e 1366)
         shell: pwsh
         run: |
-          npm install --prefix tools/responsivo --no-audit --no-fund
+          Push-Location tools/responsivo
+          npm install --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          npx --prefix tools/responsivo playwright install chromium
+          npx playwright install chromium
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Pop-Location
           node tools/responsivo/agenda-sem-corte.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: semdor-crm-${{ github.sha }}

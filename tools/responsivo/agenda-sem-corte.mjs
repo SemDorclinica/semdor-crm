@@ -17,7 +17,7 @@ if (!folhas.includes('agenda-na-conversa.css')) throw new Error('index.html não
 
 const hoje = '2026-11-26';
 const iso = (d, h) => `${d}T${h}:00-03:00`;
-// Nomes compridos de propósito: o nome corta com reticências (o title mostra inteiro), a hora nunca.
+// Nomes compridos de propósito: o botão mostra o nome curto (o title mostra inteiro) e nada corta.
 const vagas = ['08:00', '08:30', '09:15', '10:00', '11:45', '14:00', '15:30', '16:15', '17:00', '18:30']
   .map((h, i) => ({ inicio: iso('2026-11-27', h), profissional: i % 2 ? 'Dra. Maria Auxiliadora Fictícia' : 'Dr. Exemplo' }));
 const filtros = A.htmlFiltros({
@@ -66,6 +66,10 @@ try {
           const t = sel.options[sel.selectedIndex].text, precisa = larguraTexto(sel, t);
           if (precisa > livre + 0.5) erros.push(`o campo "${sel.dataset.agCampo}" corta "${t}" (${precisa.toFixed(0)} > ${livre.toFixed(0)} px)`);
         }
+        // Nada corta com reticências nem rola por dentro (como a medirAgenda do Clinica #408): o nome do profissional no
+        // botão de horário vai curto ("Dra. Maria"), inteiro só no title.
+        for (const e of ag.querySelectorAll('.ag-cal, .ag-grade, .ag-dia, .ag-slot, .ag-slot small, .ag-vaga'))
+          if (e.getBoundingClientRect().width > 0 && e.scrollWidth > e.clientWidth + 1) erros.push(`"${e.textContent.trim().slice(0, 30)}" cortado em ${e.tagName.toLowerCase()}.${e.className} (+${e.scrollWidth - e.clientWidth} px)`);
         for (const e of ag.querySelectorAll('.ag-filtros label, .ag-hoje-btn, .ag-sec h3, .ag-num'))
           if (e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1) erros.push(`"${e.textContent.trim().slice(0, 30)}" cortado`);
         for (const s of ag.querySelectorAll('.ag-slot')) {

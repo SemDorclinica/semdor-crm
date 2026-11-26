@@ -76,8 +76,8 @@
 .ag-cal-topo { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px auto; align-items: center; gap: 4px; padding: 0 0 8px; }
 .ag-mes { display: flex; justify-content: center; align-items: center; min-width: 0; margin: 0 !important; }
 .ag-mes select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; font: inherit; font-weight: 700; font-size: 15px; color: var(--ink);
-  padding: 0 22px 0 4px; min-height: 40px; max-width: 100%; text-overflow: ellipsis; cursor: pointer; text-align: center; text-align-last: center; }
-.ag-mes svg { width: 16px; height: 16px; flex: none; margin-left: -20px; pointer-events: none; color: var(--ink-2); }
+  padding: 0 28px 0 8px; min-height: 40px; max-width: 100%; text-overflow: ellipsis; cursor: pointer; text-align: right; text-align-last: right; }
+.ag-mes svg { width: 16px; height: 16px; flex: none; margin-left: -26px; pointer-events: none; color: var(--ink-2); }
 .ag-mes select { min-width: 0; margin: 0 !important; }
 .ag-hoje-btn { padding: 0 8px !important; }
 .ag-icone { width: 40px; height: 40px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--ink-2); background: none; border: 0; cursor: pointer; padding: 0; }
