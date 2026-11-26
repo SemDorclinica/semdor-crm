@@ -13,6 +13,11 @@ public interface IClinicConnector
     Task<BookingReservation> BookingStatus(BookingAction input, CancellationToken ct) => Task.FromException<BookingReservation>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
     Task<BookingReservation> BookingConfirm(BookingAction input, CancellationToken ct) => Task.FromException<BookingReservation>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
     Task<BookingReservation> BookingRelease(BookingAction input, CancellationToken ct) => Task.FromException<BookingReservation>(new CrmException(409, "Atualize a ponte para novos agendamentos."));
+    // Reserva de horário SEM FICHA (nov/2026): o horário fica ocupado no Clinica sem criar paciente.
+    Task<ClinicReservation[]> Reservations(ClinicReservationQuery input, CancellationToken ct) => Task.FromException<ClinicReservation[]>(new CrmException(409, "Atualize a ponte para reservar horário sem ficha."));
+    Task<ClinicReservation> Reserve(ClinicReservationRequest input, CancellationToken ct) => Task.FromException<ClinicReservation>(new CrmException(409, "Atualize a ponte para reservar horário sem ficha."));
+    Task<ClinicReservation> CancelReservation(ClinicReservationCancel input, CancellationToken ct) => Task.FromException<ClinicReservation>(new CrmException(409, "Atualize a ponte para reservar horário sem ficha."));
+    Task<ClinicReservation> RescheduleReservation(ClinicReservationReschedule input, CancellationToken ct) => Task.FromException<ClinicReservation>(new CrmException(409, "Atualize a ponte para reservar horário sem ficha."));
     bool Configured { get; }
     Task<ClinicSnapshot> Snapshot(CancellationToken ct);
     Task<ClinicDispatch[]> Dispatches(string consumer, CancellationToken ct) => Task.FromException<ClinicDispatch[]>(new CrmException(409, "Atualize a ponte para envios clínicos."));
@@ -67,6 +72,10 @@ public sealed class ClinicConnector(IConfiguration configuration,HttpClient http
     public Task<BookingReservation> BookingStatus(BookingAction input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/status", input, ct);
     public Task<BookingReservation> BookingConfirm(BookingAction input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/confirm", input, ct);
     public Task<BookingReservation> BookingRelease(BookingAction input, CancellationToken ct) => Send<BookingReservation>("/crm/v1/booking/release", input, ct);
+    public Task<ClinicReservation[]> Reservations(ClinicReservationQuery input, CancellationToken ct) => Send<ClinicReservation[]>("/crm/v1/reservations/list", input, ct);
+    public Task<ClinicReservation> Reserve(ClinicReservationRequest input, CancellationToken ct) => Send<ClinicReservation>("/crm/v1/reservations", input, ct);
+    public Task<ClinicReservation> CancelReservation(ClinicReservationCancel input, CancellationToken ct) => Send<ClinicReservation>("/crm/v1/reservations/cancel", input, ct);
+    public Task<ClinicReservation> RescheduleReservation(ClinicReservationReschedule input, CancellationToken ct) => Send<ClinicReservation>("/crm/v1/reservations/reschedule", input, ct);
     public bool Configured => HasConfiguration(configuration);
     public static bool HasConfiguration(IConfiguration configuration) => Uri.TryCreate(configuration["CRM_CLINIC_URL"],UriKind.Absolute,out var u)
         && (u.Scheme=="https" || u.Scheme=="http" && (u.IsLoopback || PrivateHost(u.Host))) && u.UserInfo=="" && u.Query=="" && u.Fragment==""

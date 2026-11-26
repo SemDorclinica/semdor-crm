@@ -24,6 +24,7 @@ builder.Services.AddSingleton<PatientContext>();
 builder.Services.AddSingleton<PatientIdentity>();
 builder.Services.AddSingleton<ClinicScheduling>();
 builder.Services.AddSingleton<ClinicBooking>();
+builder.Services.AddSingleton<ClinicReservations>();
 builder.Services.AddSingleton<RelationshipBoard>();
 builder.Services.AddSingleton<QualityAudit>();
 builder.Services.AddSingleton<TimeProvider>(TimeProvider.System);
@@ -497,6 +498,11 @@ api.MapPost("/conversations/{id}/booking/calendar", (string id, Clinica.Crm.Cont
 api.MapPost("/conversations/{id}/booking/slots", (string id, BookingSearchRequest input, HttpContext ctx, ClinicBooking booking) => booking.Search(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/booking/hold", (string id, BookingHoldRequest input, HttpContext ctx, ClinicBooking booking) => booking.Hold(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/booking/{operation}", (string id, string operation, BookingOperationRequest input, HttpContext ctx, ClinicBooking booking) => booking.Operate(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, operation, ctx.RequestAborted));
+// Reserva de horário SEM FICHA (nov/2026): o horário fica ocupado no Clinica sem criar paciente (ClinicReservations).
+api.MapGet("/conversations/{id}/reservations", (string id, HttpContext ctx, ClinicReservations r) => r.List(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/reservations", (string id, ReservationCreateRequest input, HttpContext ctx, ClinicReservations r) => r.Create(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/reservations/{reservationId:int}/cancel", (string id, int reservationId, ReservationCancelRequest input, HttpContext ctx, ClinicReservations r) => r.Cancel(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, reservationId, input, ctx.RequestAborted));
+api.MapPost("/conversations/{id}/reservations/{reservationId:int}/reschedule", (string id, int reservationId, ReservationRescheduleRequest input, HttpContext ctx, ClinicReservations r) => r.Reschedule(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, reservationId, input, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/scheduling/slots", async (string id, SlotRequest input, HttpContext ctx, ClinicScheduling scheduling) =>
     await scheduling.Slots(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
 api.MapPost("/conversations/{id}/scheduling/cancel", (string id, StaffCancelRequest input, HttpContext ctx, ClinicScheduling scheduling) => scheduling.Cancel(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input, ctx.RequestAborted));
