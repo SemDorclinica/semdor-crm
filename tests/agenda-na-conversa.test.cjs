@@ -12,27 +12,25 @@ test('rótulo do dia: hoje, amanhã e dia da semana com data', () => {
   assert.equal(A.rotuloDoDia('2026-12-03', hoje), 'qui 03/12');
 });
 
-test('hora falada e profissional curto com o artigo certo', () => {
-  assert.equal(A.horaFalada(iso('2026-11-27', '14:00')), '14h');
-  assert.equal(A.horaFalada(iso('2026-11-27', '08:30')), '8h30');
-  assert.equal(A.comQuem('Dra. Helena Duarte'), 'com a Dra. Helena');
-  assert.equal(A.comQuem('Dr. Túlio Lins'), 'com o Dr. Túlio');
-  assert.equal(A.comQuem('Helena Duarte'), 'com Helena Duarte');
-});
-
-test('mensagens prontas: marcar, remarcar, desmarcar e enviar horários', () => {
-  assert.equal(A.Mensagens.marcado({ paciente: 'Maria das Graças', servico: 'Acupuntura', inicio: iso('2026-11-27', '10:00'), profissional: 'Dra. Helena Duarte' }, hoje),
-    'Pronto, Maria! Marquei acupuntura para amanhã às 10h com a Dra. Helena. Qualquer coisa é só chamar.');
-  assert.equal(A.Mensagens.remarcado({ paciente: 'Maria', servico: 'Acupuntura', antes: iso('2026-11-26', '14:00'), inicio: iso('2026-11-28', '10:00'), profissional: 'Dra. Helena Duarte' }, hoje),
-    'Pronto, Maria! Sua sessão de acupuntura passou de hoje às 14h para sáb 28/11 às 10h com a Dra. Helena. Qualquer coisa é só chamar.');
-  assert.equal(A.Mensagens.desmarcado({ paciente: 'Maria', inicio: iso('2026-12-03', '09:30'), profissional: 'Dr. Marcos Vieira' }, hoje),
-    'Maria, desmarquei seu horário de qui 03/12 às 9h30 com o Dr. Marcos. Quando quiser remarcar, é só me chamar por aqui.');
-  assert.equal(A.Mensagens.horarios({ paciente: 'Maria', servico: 'Acupuntura', profissional: null, vagas: [
-    { inicio: iso('2026-11-26', '16:00'), profissional: 'Dra. Helena Duarte' }, { inicio: iso('2026-11-26', '16:00'), profissional: 'Dr. Túlio Lins' },
-    { inicio: iso('2026-11-27', '08:30'), profissional: 'Dra. Helena Duarte' }] }, hoje),
-    'Maria, tenho estes horários de acupuntura: hoje às 16h (Dra. Helena), hoje às 16h (Dr. Túlio) ou amanhã às 8h30 (Dra. Helena). Qual fica melhor?');
-  assert.equal(A.Mensagens.horarios({ paciente: 'Maria', servico: 'Acupuntura', profissional: 'Dra. Helena Duarte', vagas: [{ inicio: iso('2026-11-27', '08:30') }] }, hoje),
-    'Maria, tenho estes horários de acupuntura com a Dra. Helena: amanhã às 8h30. Qual fica melhor?');
+test('as mensagens prontas são as do Clinica (RascunhosDaConversa e AgendaDaConversa, PR #408), palavra por palavra', () => {
+  // Os mesmos exemplos de tests/Clinica.Tests/AgendaDaConversaTests.cs (Hoje = quinta 26/11/2026).
+  assert.equal(A.Mensagens.marcado({ paciente: 'Maria das Graças', servico: 'Acupuntura', inicio: iso('2026-11-27', '10:00'), profissional: 'Dra. Helena' }, hoje),
+    'Pronto, Maria! Marquei a sua acupuntura para amanhã às 10:00 com a Dra. Helena. Qualquer coisa é só chamar.');
+  assert.equal(A.Mensagens.remarcado({ paciente: 'Maria', servico: 'Acupuntura', antes: iso('2026-11-26', '14:00'), inicio: iso('2026-11-27', '10:00'), profissional: 'Dra. Helena' }, hoje),
+    'Pronto, Maria! A sua acupuntura passou de hoje às 14:00 para amanhã às 10:00 com a Dra. Helena. Qualquer coisa é só chamar.');
+  assert.equal(A.Mensagens.desmarcado({ paciente: 'Maria', inicio: iso('2026-11-27', '10:00'), profissional: 'Dra. Helena' }, hoje),
+    'Maria, desmarquei o seu horário de amanhã às 10:00 com a Dra. Helena. Quando quiser remarcar, é só me chamar por aqui.');
+  const helena = [iso('2026-11-27', '08:30'), iso('2026-11-27', '10:00'), iso('2026-11-30', '14:00'), iso('2026-12-01', '09:00')].map(inicio => ({ inicio, profissional: 'Dra. Helena' }));
+  assert.equal(A.Mensagens.horarios({ paciente: 'Maria das Graças', servico: 'Acupuntura', profissional: 'Dra. Helena', vagas: helena }, hoje),
+    'Maria, tenho estes horários de acupuntura com a Dra. Helena: amanhã às 08:30, amanhã às 10:00 ou segunda-feira, 30/11 às 14:00. Qual fica melhor?');
+  // "Qualquer um": o mesmo horário de dois profissionais é UMA opção; o "(apenas)" do catálogo não vai à paciente.
+  const mesmaHora = [{ inicio: iso('2026-11-27', '13:30'), profissional: 'Bianca' }, { inicio: iso('2026-11-27', '13:30'), profissional: 'Joana' }, { inicio: iso('2026-11-27', '14:00'), profissional: 'Joana' }];
+  assert.equal(A.Mensagens.horarios({ paciente: 'Maria', servico: 'Acupuntura (apenas)', profissional: null, vagas: mesmaHora }, hoje),
+    'Maria, tenho estes horários de acupuntura: amanhã às 13:30 (Bianca) ou amanhã às 14:00 (Joana). Qual fica melhor?');
+  assert.equal(A.Mensagens.horarios({ paciente: 'Maria', servico: 'Acupuntura', profissional: null, vagas: [] }, hoje), null);
+  assert.equal(A.Mensagens.desmarcado({ paciente: '', inicio: iso('2026-12-03', '09:30'), profissional: 'Dr. Marcos' }, hoje),
+    'Olá! Desmarquei o seu horário de quinta-feira, 03/12 às 09:30 com o Dr. Marcos. Quando quiser remarcar, é só me chamar por aqui.');
+  assert.equal(A.quandoPorExtenso(iso('2026-11-29', '08:00'), hoje), 'domingo, 29/11 às 08:00');
 });
 
 test('todas as especialidades aparecem, desde que alguém atenda', () => {

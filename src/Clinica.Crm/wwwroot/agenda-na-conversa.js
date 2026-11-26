@@ -40,19 +40,56 @@
   const primeiroNome = nome => String(nome || '').trim().split(/\s+/)[0] || '';
   const juntar = lista => lista.length <= 1 ? lista.join('') : lista.slice(0, -1).join(', ') + ' ou ' + lista[lista.length - 1];
 
-  // ---- AS MENSAGENS PRONTAS (os textos do protótipo aprovado; os mesmos dos apps Recepção/Gerente) ----
+  // ---- AS MENSAGENS PRONTAS: cópia LITERAL das do Clinica (RascunhosDaConversa.Marcacao/Remarcacao/Cancelamento e
+  // AgendaDaConversa.HorariosLivres, PR #408), as mesmas dos apps Recepção e Gerente — "o mesmo fato tem a mesma palavra
+  // nas duas pontas". Mudou lá, muda aqui: tests/agenda-na-conversa.test.cjs compara com os exemplos do Clinica.
+  const SEMANA_LONGA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  /** MensagensDeContato.QuandoPorExtenso: "hoje às 14:00", "amanhã às 09:00", "sexta-feira, 27/11 às 10:00". */
+  function quandoPorExtenso(iso, hoje) {
+    const dia = diaDe(iso), amanha = new Date(hoje + 'T12:00:00Z'); amanha.setUTCDate(amanha.getUTCDate() + 1);
+    const texto = dia === hoje ? 'hoje' : dia === amanha.toISOString().slice(0, 10) ? 'amanhã'
+      : `${SEMANA_LONGA[new Date(dia + 'T12:00:00Z').getUTCDay()]}, ${ddmm(dia)}`;
+    return `${texto} às ${horaDe(iso)}`;
+  }
+  /** ConversasNaTela.PrimeiroNomeOu(nome, ""): o primeiro nome, ou vazio quando não há letra. */
+  const quemFala = nome => /\p{L}/u.test(String(nome || '')) ? String(nome).trim().split(/\s+/)[0] : '';
+  /** RascunhosDaConversa.ComQuem: " com a Dra. Helena", " com o Dr. Marcos", " com Fulano"; vazio sem profissional. */
+  function comQuemNaFrase(profissional) {
+    const p = String(profissional || '').trim();
+    if (!p) return '';
+    return /^dra\./i.test(p) ? ` com a ${p}` : /^dr\./i.test(p) ? ` com o ${p}` : ` com ${p}`;
+  }
+  /** ModeloDoWhatsApp.NaFrase, pelo nome do atendimento que a agenda dá: "sessão de BSV", "acupuntura" ou "consulta". */
+  function naFrase(atendimento) {
+    const a = String(atendimento || '').toLowerCase(), bsv = /\bbsv\b/.test(a), acup = a.includes('acupuntura');
+    return bsv && acup ? 'sessão de BSV e acupuntura' : bsv ? 'sessão de BSV' : acup ? 'acupuntura' : 'consulta';
+  }
+  const QUALQUER_COISA = 'Qualquer coisa é só chamar.';
   const Mensagens = {
-    marcado: ({ paciente, servico, inicio, profissional }, hoje) =>
-      `Pronto, ${primeiroNome(paciente)}! Marquei ${String(servico).toLowerCase()} para ${rotuloDoDia(diaDe(inicio), hoje)} às ${horaFalada(inicio)}${comQuem(profissional) ? ' ' + comQuem(profissional) : ''}. Qualquer coisa é só chamar.`,
-    remarcado: ({ paciente, servico, antes, inicio, profissional }, hoje) =>
-      `Pronto, ${primeiroNome(paciente)}! Sua sessão de ${String(servico).toLowerCase()} passou de ${rotuloDoDia(diaDe(antes), hoje)} às ${horaFalada(antes)} para ${rotuloDoDia(diaDe(inicio), hoje)} às ${horaFalada(inicio)}${comQuem(profissional) ? ' ' + comQuem(profissional) : ''}. Qualquer coisa é só chamar.`,
-    desmarcado: ({ paciente, inicio, profissional }, hoje) =>
-      `${primeiroNome(paciente)}, desmarquei seu horário de ${rotuloDoDia(diaDe(inicio), hoje)} às ${horaFalada(inicio)}${comQuem(profissional) ? ' ' + comQuem(profissional) : ''}. Quando quiser remarcar, é só me chamar por aqui.`,
-    /** "Enviar estes horários": 3 opções para a paciente escolher. */
-    horarios: ({ paciente, servico, profissional, vagas }, hoje) =>
-      `${primeiroNome(paciente)}, tenho estes horários de ${String(servico).toLowerCase()}${profissional ? ' ' + comQuem(profissional) : ''}: `
-      + juntar(vagas.map(v => `${rotuloDoDia(diaDe(v.inicio), hoje)} às ${horaFalada(v.inicio)}${profissional ? '' : ` (${profissionalCurto(v.profissional)})`}`))
-      + '. Qual fica melhor?'
+    marcado: ({ paciente, servico, inicio, profissional }, hoje) => {
+      const quem = quemFala(paciente);
+      return `Pronto${quem ? ', ' + quem : ''}! Marquei a sua ${naFrase(servico)} para ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. ${QUALQUER_COISA}`;
+    },
+    remarcado: ({ paciente, servico, antes, inicio, profissional }, hoje) => {
+      const quem = quemFala(paciente);
+      return `Pronto${quem ? ', ' + quem : ''}! A sua ${naFrase(servico)} passou de ${quandoPorExtenso(antes, hoje)} para ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. ${QUALQUER_COISA}`;
+    },
+    desmarcado: ({ paciente, inicio, profissional }, hoje) => {
+      const quem = quemFala(paciente);
+      return `${quem ? quem + ', d' : 'Olá! D'}esmarquei o seu horário de ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. Quando quiser remarcar, é só me chamar por aqui.`;
+    },
+    /** AgendaDaConversa.HorariosLivres: as 3 primeiras (o mesmo horário de dois profissionais é UMA opção). */
+    horarios: ({ paciente, servico, profissional, vagas }, hoje) => {
+      if (!vagas.length) return null;
+      const quem = quemFala(paciente), fixo = !!profissional;
+      const atendimento = String(servico || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase();
+      const vistas = new Set(), proximas = [];
+      for (const v of [...vagas].sort((a, b) => new Date(a.inicio) - new Date(b.inicio))) {
+        const k = new Date(v.inicio).getTime(); if (vistas.has(k)) continue; vistas.add(k); proximas.push(v); if (proximas.length === 3) break;
+      }
+      const itens = proximas.map(v => quandoPorExtenso(v.inicio, hoje) + (fixo ? '' : ` (${v.profissional})`));
+      return `${quem ? quem + ', t' : 'Olá! T'}enho estes horários de ${atendimento}${fixo ? comQuemNaFrase(profissional) : ''}: ${juntar(itens)}. Qual fica melhor?`;
+    }
   };
 
   // ---- o que a tela oferece (puro, com teste) ----
@@ -83,7 +120,7 @@
   }
   const porDia = vagas => vagas.reduce((m, v) => { const d = diaDe(v.inicio); (m[d] ||= []).push(v); return m; }, {});
 
-  const api = { Mensagens, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
+  const api = { Mensagens, quandoPorExtenso, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // =========================================================================================================
@@ -99,6 +136,9 @@
     const pane = document.querySelector('[data-side-pane="agenda"]');
     pane.insertAdjacentHTML('afterbegin', '<div id="agendaConversa" class="ag" aria-live="polite"></div><div id="agendaConversaPe" class="ag-pe" hidden></div>');
     document.getElementById('conversationAppointments')?.setAttribute('hidden', '');
+    // "Especialidade do atendimento" é do contato, não da agenda (uma porta por pergunta): vai para a aba Paciente.
+    const especialidade = document.getElementById('conversationSpecialty')?.closest('.contact-section');
+    if (especialidade) document.querySelector('[data-side-pane="patient"]')?.append(especialidade);
     // "Mensagem pronta. Revise e toque em enviar." acima do campo.
     $('replyForm').insertAdjacentHTML('beforebegin', '<p id="mensagemPronta" class="ag-pronta" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg>Mensagem pronta. Revise e toque em enviar.</p>');
     // A faixa some quando a secretária mexe no texto, quando o campo esvazia (mensagem enviada) e no envio.
@@ -253,7 +293,7 @@
     function fecharFolha() { $('contactPanel').classList.remove('is-open'); $('toggleDetails')?.setAttribute('aria-expanded', 'false'); }
     function enviarHorarios() {
       const s = st, c = atual(); if (!valido(s)) return;
-      const vagas = vagasAtuais(s).slice(0, 3); if (!vagas.length) { toast('Nenhuma vaga para sugerir agora.'); return; }
+      const vagas = vagasAtuais(s); if (!vagas.length) { toast('Nenhuma vaga para sugerir agora.'); return; }
       const prof = s.remarcar ? s.remarcar.professional : s.profissionalId ? s.catalogo.professionals.find(p => String(p.id) === String(s.profissionalId))?.name : null;
       pronta(Mensagens.horarios({ paciente: c.patientName || c.name, servico: s.remarcar ? (s.remarcar.specialtyName || 'consulta') : s.opcao.rotulo, profissional: prof, vagas: vagas.map(v => ({ inicio: v.inicio, profissional: v.profissional })) }, hojeBr()));
     }
@@ -358,7 +398,7 @@
         <dt>Com</dt><dd>${esc(a.profissional)}</dd><dt>O quê</dt><dd>${esc(rm ? rm.specialtyName || 'Consulta' : s.opcao.rotulo)}</dd>${ficha?.insurance ? `<dt>Convênio</dt><dd>${esc(ficha.insurance)}</dd>` : ''}</dl></div></section>`
         + (conflito ? `<div class="ag-aviso ag-er"><b>${esc(primeiroNome(c.patientName))} já tem horário neste dia</b><span>${esc(rotuloDoDia(diaDe(conflito.startsAt), hojeBr()))} · ${esc(horaDe(conflito.startsAt))} · ${esc(conflito.specialtyName || '')}. Marcar mesmo assim só se for de propósito (ex.: consulta + sessão).</span></div>` : '')
         + (s.aviso ? `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>` : '')
-        + `<p class="ag-dica">Ao tocar em ${rm ? 'Remarcar' : 'Marcar'}, o horário vai para a agenda da clínica com as regras dela (convênio, prazo, conflito)${rm ? ' e o anterior é liberado' : ''}. A mensagem fica pronta no campo para você revisar.</p>`;
+        + '<p class="ag-dica">Vai para a agenda da clínica, com as regras dela.</p>';
     }
     function telaDesmarcar(s) {
       const a = s.desmarcar;
