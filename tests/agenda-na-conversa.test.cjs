@@ -54,3 +54,46 @@ test('vagas de vários profissionais numa lista só, por hora, e agrupadas por d
   assert.deepEqual(vagas.map(v => v.ofertaId), ['o2', 'o1', 'o1']);
   assert.deepEqual(Object.keys(A.porDia(vagas)), ['2026-11-27', '2026-11-28']);
 });
+
+test('a grade do mês é sempre 6 × 7, de domingo a sábado, como a GradeDoMes do Clinica', () => {
+  const nov = A.gradeDoMes('2026-11-01');
+  assert.equal(nov.length, 42);
+  assert.equal(nov[0], '2026-11-01');            // 1º de novembro/2026 é domingo
+  assert.equal(nov[41], '2026-12-12');
+  const jan = A.gradeDoMes('2027-01-01');
+  assert.equal(jan[0], '2026-12-27');            // a foto 11 dos apps: começa no 27 de dezembro
+  assert.equal(jan[5], '2027-01-01');
+  assert.equal(A.gradeDoMes('2027-02-01').length, 42); // fevereiro de 4 semanas também ocupa 6 linhas
+  for (const mes of A.mesesParaEscolher('2026-11-26')) assert.equal(new Date(A.gradeDoMes(mes)[0] + 'T12:00:00Z').getUTCDay(), 0);
+});
+
+test('o seletor oferece o mês atual e os 6 seguintes, com o nome do mês', () => {
+  assert.deepEqual(A.mesesParaEscolher('2026-11-26'), ['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01', '2027-05-01']);
+  assert.equal(A.nomeDoMes('2027-03-01'), 'Março 2027');
+  assert.equal(A.fimDoMes('2027-02-01'), '2027-02-28');
+  assert.equal(A.tituloDoDia('2026-11-27'), 'sexta-feira, 27/11');
+});
+
+test('com "qualquer um", um botão por horário (o primeiro profissional livre nele)', () => {
+  const v = [{ inicio: iso('2026-11-27', '14:00'), profissional: 'Dra. Helena' }, { inicio: iso('2026-11-27', '14:00'), profissional: 'Dr. Túlio' },
+             { inicio: iso('2026-11-27', '08:30'), profissional: 'Dr. Túlio' }, { inicio: iso('2026-11-28', '09:00'), profissional: 'Dra. Helena' }];
+  assert.deepEqual(A.doDia(v, '2026-11-27', true).map(x => x.profissional), ['Dr. Túlio', 'Dra. Helena']);
+  assert.equal(A.doDia(v, '2026-11-27', false).length, 3);
+});
+
+test('o calendário só deixa tocar o dia com vaga; o de fora do mês e o passado ficam apagados', () => {
+  const html = A.htmlCalendario({ mes: '2026-11-01', hoje: '2026-11-26', diasComVaga: new Set(['2026-11-27', '2026-11-20']), dia: '2026-11-27', carregando: false });
+  assert.equal((html.match(/class="ag-dia/g) || []).length, 42);
+  assert.match(html, /class="ag-dia ag-tem ag-sel" data-ag="dia" data-dia="2026-11-27"/);
+  assert.match(html, /class="ag-dia ag-passado" disabled[^>]*><span class="ag-num">20</); // vaga no passado não conta
+  assert.match(html, /class="ag-dia ag-fora" disabled[^>]*><span class="ag-num">1</);    // 1º de dezembro, de fora
+  assert.match(html, /data-ag="mes" data-k="-1" disabled/);                               // não volta antes do mês atual
+  assert.match(html, /data-ag="mes-hoje" disabled>Hoje/);
+  assert.match(html, /<option value="2027-05-01" >Maio 2027<\/option>/);
+});
+
+test('o botão de horário mostra o nome curto do profissional, inteiro só no title (nada corta)', () => {
+  const html = A.htmlSlots({ dia: '2026-11-27', vagas: [{ inicio: iso('2026-11-27', '09:00'), profissional: 'Dra. Helena Duarte Fictícia' }], profissionalFixo: false });
+  assert.match(html, /<small>Dra\. Helena<\/small>/);
+  assert.match(html, /title="09:00 · Dra\. Helena Duarte Fictícia"/);
+});

@@ -1,0 +1,7 @@
+{
+  "name": "semdor-crm-responsivo",
+  "private": true,
+  "type": "module",
+  "description": "Teste de corte da agenda na conversa (tools/responsivo/agenda-sem-corte.mjs) — roda no CI com o Chromium.",
+  "dependencies": { "playwright": "1.65.1" }
+}

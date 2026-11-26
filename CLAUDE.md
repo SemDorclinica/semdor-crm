@@ -106,6 +106,7 @@ metade da clínica (VPS 1, ponte, túnel e os cinco apps) está em
 dotnet build SemDor.Crm.sln -c Debug
 dotnet test SemDor.Crm.sln -c Debug
 node --test tests/*.test.cjs
+node tools/responsivo/agenda-sem-corte.mjs   # antes: cd tools/responsivo && npm install && npx playwright install chromium
 ```
 
 O `global.json` local pode estar marcado como `skip-worktree` para o SDK deste ambiente. **Nunca

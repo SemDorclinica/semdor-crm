@@ -120,7 +120,73 @@
   }
   const porDia = vagas => vagas.reduce((m, v) => { const d = diaDe(v.inicio); (m[d] ||= []).push(v); return m; }, {});
 
-  const api = { Mensagens, quandoPorExtenso, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
+  // ---- O CALENDÁRIO DO MÊS INTEIRO (26/11/2026, pedido do dono; o mesmo dos apps, Clinica #408) ----
+  /** AgendaDaConversa.GradeDoMes: SEMPRE 6 semanas × 7 dias, de domingo a sábado, com as pontas dos meses vizinhos. */
+  function gradeDoMes(mes) {
+    const [y, m] = mes.split('-').map(Number), d1 = new Date(Date.UTC(y, m - 1, 1));
+    const inicio = new Date(d1); inicio.setUTCDate(1 - d1.getUTCDay());
+    return Array.from({ length: 42 }, (_, i) => { const d = new Date(inicio); d.setUTCDate(inicio.getUTCDate() + i); return d.toISOString().slice(0, 10); });
+  }
+  /** AgendaDaConversa.MesesParaEscolher: o mês atual e os 6 seguintes (o dia 1 de cada um). */
+  const MESES_A_FRENTE = 6;
+  function mesesParaEscolher(hoje) {
+    const [y, m] = hoje.split('-').map(Number);
+    return Array.from({ length: MESES_A_FRENTE + 1 }, (_, i) => new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 10));
+  }
+  const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+  /** "Novembro 2026". */
+  const nomeDoMes = mes => MESES[Number(mes.slice(5, 7)) - 1] + ' ' + mes.slice(0, 4);
+  /** O último dia do mês ("2026-11-30"). */
+  const fimDoMes = mes => { const [y, m] = mes.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
+  /** "sexta-feira, 27/11" — o título dos horários do dia (o dddd, dd/MM dos apps). */
+  const tituloDoDia = dia => `${SEMANA_LONGA[new Date(dia + 'T12:00:00Z').getUTCDay()]}, ${ddmm(dia)}`;
+  /**
+   * AgendaDaConversa.DoDia: as vagas de um dia, pela hora. Com "qualquer um" (umPorHorario), um botão por HORÁRIO — o
+   * primeiro profissional livre nele: cinco profissionais às 14:00 são uma opção para a paciente, não cinco botões.
+   */
+  function doDia(vagas, dia, umPorHorario) {
+    const lista = vagas.filter(v => diaDe(v.inicio) === dia).sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+    if (!umPorHorario) return lista;
+    const vistas = new Set();
+    return lista.filter(v => { const k = new Date(v.inicio).getTime(); if (vistas.has(k)) return false; vistas.add(k); return true; });
+  }
+  const escHtml = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const SVG = { ant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>', prox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+    abaixo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>' };
+  /**
+   * O calendário (HTML puro, o mesmo que o teste de corte mede): "‹ Novembro 2026 ⌄ › Hoje", os dias da semana alinhados
+   * e a grade de 6 × 7 em células iguais — o número num círculo e o ponto verde na linha de baixo. Dia de fora do mês é
+   * claro, passado é apagado, só dia com vaga é tocável; o escolhido é cheio e o de hoje tem contorno.
+   */
+  function htmlCalendario({ mes, hoje, diasComVaga, dia, carregando }) {
+    const meses = mesesParaEscolher(hoje), primeiro = meses[0], ultimo = meses[meses.length - 1];
+    let g = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="ag-sem" aria-hidden="true">${x}</span>`).join('');
+    for (const d of gradeDoMes(mes)) {
+      const doMes = d.slice(0, 7) === mes.slice(0, 7), tem = doMes && d >= hoje && !carregando && diasComVaga.has(d);
+      const cls = ['ag-dia', doMes ? '' : 'ag-fora', d < hoje ? 'ag-passado' : '', tem ? 'ag-tem' : '', d === hoje ? 'ag-hoje' : '', d === dia ? 'ag-sel' : ''].filter(Boolean).join(' ');
+      g += `<button type="button" class="${cls}" ${tem ? `data-ag="dia" data-dia="${d}"` : 'disabled'} aria-pressed="${d === dia}" aria-label="${escHtml(tituloDoDia(d))}${tem ? ', tem vaga' : ', sem vaga'}"><span class="ag-num">${Number(d.slice(8, 10))}</span><span class="ag-ponto" aria-hidden="true"></span></button>`;
+    }
+    return `<div class="ag-cal${carregando ? ' ag-carregando' : ''}" aria-busy="${!!carregando}"><div class="ag-cal-topo">`
+      + `<button type="button" class="ag-icone" aria-label="Mês anterior" data-ag="mes" data-k="-1" ${mes <= primeiro ? 'disabled' : ''}>${SVG.ant}</button>`
+      + `<label class="ag-mes"><select data-ag-campo="mes" aria-label="Escolher o mês">${meses.map(m => `<option value="${m}" ${m === mes ? 'selected' : ''}>${nomeDoMes(m)}</option>`).join('')}</select>${SVG.abaixo}</label>`
+      + `<button type="button" class="ag-icone" aria-label="Próximo mês" data-ag="mes" data-k="1" ${mes >= ultimo ? 'disabled' : ''}>${SVG.prox}</button>`
+      + `<button type="button" class="ag-btn ag-txt ag-mini ag-hoje-btn" data-ag="mes-hoje" ${mes === primeiro ? 'disabled' : ''}>Hoje</button>`
+      + `</div><div class="ag-grade">${g}</div></div>`;
+  }
+  /** Os horários do dia escolhido (HTML puro): com "qualquer um", o nome de quem atende embaixo da hora. */
+  function htmlSlots({ dia, vagas, profissionalFixo }) {
+    return `<section class="ag-sec ag-do-dia"><h3>${escHtml(tituloDoDia(dia))} · ${vagas.length} ${vagas.length === 1 ? 'vaga' : 'vagas'}</h3>` + (vagas.length
+      ? '<div class="ag-slots">' + vagas.map((v, i) => `<button type="button" class="ag-slot" data-ag="escolher-dia" data-i="${i}"${profissionalFixo ? '' : ` title="${escHtml(horaDe(v.inicio) + ' · ' + v.profissional)}"`}>${horaDe(v.inicio)}${profissionalFixo ? '' : `<small>${escHtml(profissionalCurto(v.profissional))}</small>`}</button>`).join('') + '</div>'
+      : '<p class="ag-vazio">Sem vaga neste dia.</p>') + '</section>';
+  }
+  /** Especialidade, profissional e a linha do convênio (HTML puro). */
+  function htmlFiltros({ opcoes, opcaoChave, profissionais, profissionalId, convenio, rotulo, duracao }) {
+    return `<div class="ag-filtros"><label>Especialidade<select data-ag-campo="opcao">${opcoes.map(o => `<option value="${escHtml(o.chave)}" ${o.chave === opcaoChave ? 'selected' : ''}>${escHtml(o.rotulo)}</option>`).join('')}</select></label>`
+      + `<label>Profissional<select data-ag-campo="profissional"><option value="">Qualquer um</option>${profissionais.map(p => `<option value="${p.id}" ${String(p.id) === String(profissionalId) ? 'selected' : ''}>${escHtml(p.name)}</option>`).join('')}</select></label>`
+      + `<div class="ag-info">${convenio ? `<span class="ag-selo ag-neu">${escHtml(convenio)}</span>` : ''}<span>${escHtml(rotulo || '')}${duracao ? ' · ' + duracao + ' min' : ''} · regras do convênio aplicadas pela agenda da clínica</span></div></div>`;
+  }
+
+  const api = { Mensagens, quandoPorExtenso, gradeDoMes, mesesParaEscolher, nomeDoMes, fimDoMes, tituloDoDia, doDia, htmlCalendario, htmlSlots, htmlFiltros, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // =========================================================================================================
@@ -155,7 +221,7 @@
 
     function novo(c) {
       return { id: c.id, tela: 'lista', carregando: true, erro: '', contexto: null, fichas: [], catalogo: null, opcao: null, profissionalId: '',
-        vagas: null, buscando: false, mes: hojeBr().slice(0, 8) + '01', dia: null, vagasDoDia: null, alvo: null, remarcar: null, ofertaRemarcar: null,
+        vagas: null, buscando: false, mes: hojeBr().slice(0, 8) + '01', dia: null, meses: {}, carregandoMes: false, alvo: null, remarcar: null, ofertaRemarcar: null,
         desmarcar: null, motivo: '', outroMotivo: '', feito: null, aviso: '', enviando: false };
     }
 
@@ -198,35 +264,57 @@
     }
 
     // ---- vagas: uma busca por profissional elegível (a ponte calcula; o CRM só junta e ordena) ----
-    async function buscarVagas(s, { de, ate } = {}) {
+    // A janela das "próximas vagas": 60 dias (o teto da busca da agenda, BuscaDeVagas.DiasMaximos), como nos apps.
+    const DIAS_DA_JANELA = 59;
+    const fimDaJanela = () => { const f = new Date(hojeBr() + 'T12:00:00Z'); f.setUTCDate(f.getUTCDate() + DIAS_DA_JANELA); return f.toISOString().slice(0, 10); };
+    async function consultarVagas(s, de, ate) {
+      const c = atual();
+      const lista = s.profissionalId ? profissionaisDe(s.catalogo, s.opcao).filter(p => String(p.id) === String(s.profissionalId)) : profissionaisDe(s.catalogo, s.opcao).slice(0, 6);
+      const versao = (await chamar('conversations/' + encodeURIComponent(s.id))).version;
+      const resultados = [];
+      for (const p of lista) { // em fila: cada busca grava a oferta da conversa
+        const oferta = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking/slots', { version: versao, query: {
+          phone: '', patientId: c.patientId, professionalId: p.id, roomId: null, serviceCode: s.opcao.servico, specialtyCode: s.opcao.especialidade,
+          duration: p.duration || 30, from: de, through: ate, after: '06:00:00', before: '22:00:00', weekdays: [0, 1, 2, 3, 4, 5, 6] } });
+        if (!valido(s)) return null;
+        resultados.push({ profissional: p, ofertaId: oferta.id, inicios: oferta.slots.slots });
+      }
+      return juntarVagas(resultados);
+    }
+    async function buscarVagas(s) {
       if (!valido(s) || !s.opcao || !s.catalogo) return;
       const c = atual(); if (!c.patientId || !own(c) || c.closed) return;
-      const lista = s.profissionalId ? profissionaisDe(s.catalogo, s.opcao).filter(p => String(p.id) === String(s.profissionalId)) : profissionaisDe(s.catalogo, s.opcao).slice(0, 6);
-      const hoje = hojeBr(), fim = new Date(hoje + 'T12:00:00Z'); fim.setUTCDate(fim.getUTCDate() + 30);
-      const periodo = { from: de || hoje, through: ate || fim.toISOString().slice(0, 10) };
-      if (!de) { s.buscando = true; desenhar(); }
-      try {
-        const versao = (await chamar('conversations/' + encodeURIComponent(s.id))).version;
-        const resultados = [];
-        for (const p of lista) { // em fila: cada busca grava a oferta da conversa
-          const oferta = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking/slots', { version: versao, query: {
-            phone: '', patientId: c.patientId, professionalId: p.id, roomId: null, serviceCode: s.opcao.servico, specialtyCode: s.opcao.especialidade,
-            duration: p.duration || 30, from: periodo.from, through: periodo.through, after: '06:00:00', before: '22:00:00', weekdays: [0, 1, 2, 3, 4, 5, 6] } });
-          if (!valido(s)) return;
-          resultados.push({ profissional: p, ofertaId: oferta.id, inicios: oferta.slots.slots });
-        }
-        const vagas = juntarVagas(resultados);
-        if (de) { s.vagasDoDia = vagas.filter(v => diaDe(v.inicio) === de); }
-        else { s.vagas = vagas; }
-      } catch (e) { if (valido(s)) s.aviso = e.message; }
+      s.buscando = true; s.meses = {}; desenhar();
+      try { const vagas = await consultarVagas(s, hojeBr(), fimDaJanela()); if (vagas) s.vagas = vagas; }
+      catch (e) { if (valido(s)) s.aviso = e.message; }
       finally { if (valido(s)) { s.buscando = false; desenhar(); } }
+    }
+    /**
+     * As vagas do MÊS do calendário. Mês dentro da janela das próximas vagas: as que já vieram. Mês mais à frente: uma busca
+     * só dele (de hoje ou do dia 1 até o último dia), guardada — trocar de mês não muda a altura, só os pontos.
+     */
+    function vagasDoMes(s) {
+      if (s.remarcar) return (s.ofertaRemarcar?.slots || []).map(inicio => ({ inicio, profissional: s.remarcar.professional, ofertaId: s.ofertaRemarcar.id })).filter(v => diaDe(v.inicio).slice(0, 7) === s.mes.slice(0, 7));
+      if (s.meses[s.mes]) return s.meses[s.mes];
+      if (s.vagas && fimDoMes(s.mes) <= fimDaJanela()) return s.vagas.filter(v => diaDe(v.inicio).slice(0, 7) === s.mes.slice(0, 7));
+      return null;
+    }
+    async function buscarMes(s) {
+      if (!valido(s) || s.remarcar || vagasDoMes(s) || s.carregandoMes || !s.opcao) return;
+      const mes = s.mes; s.carregandoMes = true; desenhar();
+      try {
+        const de = mes > hojeBr() ? mes : hojeBr();
+        const vagas = await consultarVagas(s, de, fimDoMes(mes));
+        if (vagas) s.meses[mes] = vagas;
+      } catch (e) { if (valido(s)) s.aviso = e.message; }
+      finally { if (valido(s)) { s.carregandoMes = false; desenhar(); if (s.mes !== mes) void buscarMes(s); } }
     }
 
     // ---- remarcar: a busca da ponte para AQUELE horário (mesmo profissional e atendimento) ----
     async function comecarRemarcar(a) {
       const s = st, c = atual(); if (!valido(s)) return;
       if (!own(c) || c.closed) { toast('Assuma a conversa antes de remarcar.'); return; }
-      s.remarcar = a; s.tela = 'lista'; s.dia = null; s.vagasDoDia = null; s.aviso = ''; desenhar();
+      s.remarcar = a; s.tela = 'lista'; s.dia = null; s.mes = hojeBr().slice(0, 8) + '01'; s.aviso = ''; desenhar();
       try {
         const versao = (await chamar('conversations/' + encodeURIComponent(s.id))).version;
         const amanha = new Date(Date.now() + 36e5); // a partir de agora: a ponte devolve as próximas vagas do mesmo profissional
@@ -355,37 +443,22 @@
       let h = `<section class="ag-sec"><h3>${s.remarcar ? 'Novo horário' : 'Marcar horário'}</h3>`;
       if (s.remarcar) h += `<div class="ag-modo">Remarcando ${esc(rotuloDoDia(diaDe(s.remarcar.startsAt), hojeBr()))} ${esc(horaDe(s.remarcar.startsAt))}: escolha o novo horário <button type="button" class="ag-btn ag-txt ag-mini" data-ag="cancelar-remarcar">Cancelar</button></div>`;
       else if (s.catalogo) {
-        const opcoes = opcoesDeAtendimento(s.catalogo), profs = s.opcao ? profissionaisDe(s.catalogo, s.opcao) : [];
+        const profs = s.opcao ? profissionaisDe(s.catalogo, s.opcao) : [];
         const ficha = s.fichas.find(x => x.id === atual().patientId), prof = profs.find(p => String(p.id) === String(s.profissionalId)) || profs[0];
-        h += `<div class="ag-filtros"><label>Especialidade<select data-ag-campo="opcao">${opcoes.map(o => `<option value="${esc(o.chave)}" ${o.chave === s.opcao?.chave ? 'selected' : ''}>${esc(o.rotulo)}</option>`).join('')}</select></label>
-          <label>Profissional<select data-ag-campo="profissional"><option value="">Qualquer um</option>${profs.map(p => `<option value="${p.id}" ${String(p.id) === String(s.profissionalId) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
-          <div class="ag-info">${ficha?.insurance ? `<span class="ag-selo ag-neu">${esc(ficha.insurance)}</span>` : ''}<span>${esc(s.opcao?.rotulo || '')}${prof ? ' · ' + (prof.duration || 30) + ' min' : ''} · regras do convênio aplicadas pela agenda da clínica</span></div></div>`;
+        h += htmlFiltros({ opcoes: opcoesDeAtendimento(s.catalogo), opcaoChave: s.opcao?.chave, profissionais: profs, profissionalId: s.profissionalId,
+          convenio: ficha?.insurance, rotulo: s.opcao?.rotulo, duracao: prof ? (prof.duration || 30) : null });
       }
       h += '</section>';
       if (s.aviso) h += `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>`;
       const vagas = vagasAtuais(s);
       if (s.buscando || (!s.remarcar && s.vagas === null && !s.aviso) || (s.remarcar && !s.ofertaRemarcar && !s.aviso)) return h + '<p class="ag-vazio">Buscando vagas…</p>';
       h += `<section class="ag-sec"><h3>Próximas vagas ${vagas.length ? '<button type="button" class="ag-btn ag-txt ag-mini" data-ag="enviar-horarios">Enviar estes horários</button>' : ''}</h3><div class="ag-proximas">`
-        + (vagas.slice(0, 3).map((v, i) => `<button type="button" class="ag-vaga" data-ag="escolher" data-i="${i}"><span><b>${esc(rotuloDoDia(diaDe(v.inicio), hojeBr()))} · ${esc(horaDe(v.inicio))}</b> <small>${esc(profissionalCurto(v.profissional))}</small></span>${icone.seta}</button>`).join('') || '<p class="ag-vazio">Nenhuma vaga nos próximos 30 dias com este filtro.</p>') + '</div></section>';
-      h += `<section class="ag-sec"><h3>Escolher o dia</h3>${calendario(s, vagas)}</section>`;
-      if (s.dia) {
-        const doDia = s.vagasDoDia ?? (porDia(vagas)[s.dia] || []);
-        h += `<section class="ag-sec"><h3>${esc(rotuloDoDia(s.dia, hojeBr()))} · ${doDia.length} ${doDia.length === 1 ? 'vaga' : 'vagas'}</h3>` + (doDia.length
-          ? '<div class="ag-slots">' + doDia.map((v, i) => `<button type="button" class="ag-slot" data-ag="escolher-dia" data-i="${i}">${esc(horaDe(v.inicio))}${s.profissionalId || s.remarcar ? '' : `<small>${esc(profissionalCurto(v.profissional).replace(/^Dra?\.\s*/, ''))}</small>`}</button>`).join('') + '</div>'
-          : '<p class="ag-vazio">Sem vagas neste dia. Os dias com ponto verde têm vaga.</p>') + '</section>';
-      }
+        + (vagas.slice(0, 3).map((v, i) => `<button type="button" class="ag-vaga" data-ag="escolher" data-i="${i}"><span><b>${esc(rotuloDoDia(diaDe(v.inicio), hojeBr()))} · ${esc(horaDe(v.inicio))}</b> <small>${esc(profissionalCurto(v.profissional))}</small></span>${icone.seta}</button>`).join('') || '<p class="ag-vazio">Sem vaga nos próximos 60 dias para esta escolha.</p>') + '</div></section>';
+      const doMes = vagasDoMes(s), carregando = !doMes;
+      if (carregando && !s.carregandoMes) void buscarMes(s);
+      h += `<section class="ag-sec"><h3>Escolher o dia</h3>${htmlCalendario({ mes: s.mes, hoje: hojeBr(), diasComVaga: new Set((doMes || []).map(v => diaDe(v.inicio))), dia: s.dia, carregando })}</section>`;
+      if (s.dia && doMes) h += htmlSlots({ dia: s.dia, vagas: doDia(doMes, s.dia, !s.profissionalId && !s.remarcar), profissionalFixo: !!(s.profissionalId || s.remarcar) });
       return h;
-    }
-    function calendario(s, vagas) {
-      const [ano, mes] = s.mes.split('-').map(Number), ini = new Date(Date.UTC(ano, mes - 1, 1)), dias = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
-      const comVaga = new Set(vagas.map(v => diaDe(v.inicio))), hoje = hojeBr();
-      let g = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="ag-sem">${x}</span>`).join('') + '<span></span>'.repeat(ini.getUTCDay());
-      for (let k = 1; k <= dias; k++) {
-        const d = `${ano}-${String(mes).padStart(2, '0')}-${String(k).padStart(2, '0')}`, passado = d < hoje, tem = comVaga.has(d);
-        g += `<button type="button" class="ag-dia ${tem ? 'ag-tem' : ''} ${d === hoje ? 'ag-hoje' : ''} ${d === s.dia ? 'ag-sel' : ''}" ${passado ? 'disabled' : `data-ag="dia" data-dia="${d}"`} aria-label="${esc(rotuloDoDia(d, hoje))}${tem ? ', tem vaga' : ''}">${k}</button>`;
-      }
-      const nome = new Date(Date.UTC(ano, mes - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' });
-      return `<div class="ag-cal"><div class="ag-cal-topo"><button type="button" class="ag-icone" aria-label="Mês anterior" data-ag="mes" data-k="-1" ${s.mes <= hoje.slice(0, 8) + '01' ? 'disabled' : ''}>${icone.ant}</button><b>${esc(nome.charAt(0).toUpperCase() + nome.slice(1))} ${ano}</b><button type="button" class="ag-icone" aria-label="Próximo mês" data-ag="mes" data-k="1">${icone.prox}</button></div><div class="ag-grade">${g}</div></div>`;
     }
     function telaResumo(s, c) {
       const a = s.alvo, rm = s.remarcar, ficha = s.fichas.find(x => x.id === c.patientId);
@@ -422,7 +495,7 @@
       if (acao === 'recarregar') { st = novo(atual()); run(() => carregar(st)); return; }
       if (acao === 'voltar') { s.tela = 'lista'; s.aviso = ''; s.alvo = null; desenhar(); if (s.vagas === null && !s.remarcar) void buscarVagas(s); return; }
       if (acao === 'escolher') { s.alvo = vagas[Number(b.dataset.i)]; s.tela = 'resumo'; s.aviso = ''; desenhar(); topo(); return; }
-      if (acao === 'escolher-dia') { s.alvo = (s.vagasDoDia ?? porDia(vagas)[s.dia])[Number(b.dataset.i)]; s.tela = 'resumo'; s.aviso = ''; desenhar(); return; }
+      if (acao === 'escolher-dia') { s.alvo = doDia(vagasDoMes(s) || [], s.dia, !s.profissionalId && !s.remarcar)[Number(b.dataset.i)]; if (!s.alvo) return; s.tela = 'resumo'; s.aviso = ''; desenhar(); topo(); return; }
       if (acao === 'confirmar') { run(confirmar); return; }
       if (acao === 'desmarcar') { run(desmarcar); return; }
       if (acao === 'ir-mensagem') { fecharFolhaNoCelular(); $('replyText').focus(); return; }
@@ -430,19 +503,21 @@
       if (acao === 'remarcar') { const a = (s.contexto?.appointments || []).find(x => String(x.id) === b.dataset.id); if (a) run(() => comecarRemarcar(a)); return; }
       if (acao === 'cancelar-remarcar') { s.remarcar = null; s.ofertaRemarcar = null; s.aviso = ''; desenhar(); if (!s.vagas) void buscarVagas(s); return; }
       if (acao === 'pedir-desmarcar') { s.desmarcar = (s.contexto?.appointments || []).find(x => String(x.id) === b.dataset.id); s.motivo = ''; s.outroMotivo = ''; s.aviso = ''; s.tela = 'desmarcar'; desenhar(); return; }
-      if (acao === 'mes') { const [y, m] = s.mes.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + Number(b.dataset.k), 1)); s.mes = d.toISOString().slice(0, 10); s.dia = null; s.vagasDoDia = null; desenhar(); return; }
-      if (acao === 'dia') {
-        s.dia = b.dataset.dia; s.vagasDoDia = null; desenhar();
-        // Dia além das vagas já trazidas (a ponte devolve no máximo 80 por busca): pergunta só aquele dia.
-        const conhecidas = vagas.length ? diaDe(vagas[vagas.length - 1].inicio) : '';
-        if (!s.remarcar && (!conhecidas || s.dia > conhecidas)) void buscarVagas(s, { de: s.dia, ate: s.dia });
+      if (acao === 'mes' || acao === 'mes-hoje') {
+        const meses = mesesParaEscolher(hojeBr()), atualI = meses.indexOf(s.mes);
+        const novoMes = acao === 'mes-hoje' ? meses[0] : meses[Math.min(meses.length - 1, Math.max(0, atualI + Number(b.dataset.k)))];
+        trocarMes(s, novoMes); return;
       }
+      // O cabeçalho do calendário fica à vista: escolher o dia não rola a aba.
+      if (acao === 'dia') { s.dia = b.dataset.dia; desenhar(); return; }
     });
+    function trocarMes(s, mes) { if (!mes || mes === s.mes) return; s.mes = mes; s.dia = null; desenhar(); }
     function fecharFolhaNoCelular() { if (matchMedia('(max-width: 760px)').matches) fecharFolha(); }
     document.addEventListener('change', e => {
       const s = st; if (!s) return;
       if (e.target.name === 'agMotivo') { s.motivo = e.target.value; s.aviso = ''; desenhar(); return; }
       const campo = e.target.closest?.('[data-ag-campo]')?.dataset.agCampo; if (!campo) return;
+      if (campo === 'mes') { trocarMes(s, e.target.value); return; }
       if (campo === 'opcao') { s.opcao = opcoesDeAtendimento(s.catalogo).find(o => o.chave === e.target.value) || null; s.profissionalId = ''; s.dia = null; s.vagas = null; s.aviso = ''; void buscarVagas(s); }
       if (campo === 'profissional') { s.profissionalId = e.target.value; s.dia = null; s.vagas = null; s.aviso = ''; void buscarVagas(s); }
     });
