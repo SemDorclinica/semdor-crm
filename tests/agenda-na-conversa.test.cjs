@@ -97,3 +97,15 @@ test('o botão de horário mostra o nome curto do profissional, inteiro só no t
   assert.match(html, /<small>Dra\. Helena<\/small>/);
   assert.match(html, /title="09:00 · Dra\. Helena Duarte Fictícia"/);
 });
+
+test('as mensagens da reserva sem ficha são as do Clinica #414 (RascunhosDaConversa), palavra por palavra', () => {
+  assert.equal(A.Mensagens.reserva({ nome: 'Fernanda Lopes', servico: 'Acupuntura (apenas)', inicio: iso('2026-11-27', '14:00'), profissional: 'Dra. Helena' }, hoje),
+    'Pronto, Fernanda! Reservei acupuntura para amanhã às 14:00 com a Dra. Helena. No dia, chegue 10 minutos antes para fazermos o seu cadastro. Qualquer coisa é só chamar.');
+  assert.equal(A.Mensagens.reserva({ nome: 'Fernanda', servico: 'Acupuntura', inicio: iso('2026-11-27', '14:00'), profissional: 'Dra. Helena', convenio: 'Unimed' }, hoje),
+    'Pronto, Fernanda! Reservei acupuntura para amanhã às 14:00 com a Dra. Helena. No dia, chegue 10 minutos antes para fazermos o seu cadastro, e traga a carteirinha da Unimed. Qualquer coisa é só chamar.');
+  assert.equal(A.Mensagens.reservaRemarcada({ nome: 'Fernanda', servico: 'Acupuntura', antes: iso('2026-11-27', '14:00'), inicio: iso('2026-12-03', '09:30'), profissional: 'Dra. Helena' }, hoje),
+    'Pronto, Fernanda! A sua reserva de acupuntura passou de amanhã às 14:00 para quinta-feira, 03/12 às 09:30 com a Dra. Helena. Qualquer coisa é só chamar.');
+  assert.equal(A.Mensagens.reservaCancelada({ nome: 'Fernanda', inicio: iso('2026-11-27', '14:00') }, hoje),
+    'Fernanda, cancelei a sua reserva de amanhã às 14:00. Quando quiser outro horário, é só me chamar por aqui.');
+  assert.equal(A.Mensagens.reservaCancelada({ nome: '', inicio: iso('2026-11-27', '14:00') }, hoje).slice(0, 20), 'Olá! Cancelei a sua ');
+});

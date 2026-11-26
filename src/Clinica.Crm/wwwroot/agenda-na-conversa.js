@@ -65,7 +65,23 @@
     return bsv && acup ? 'sessão de BSV e acupuntura' : bsv ? 'sessão de BSV' : acup ? 'acupuntura' : 'consulta';
   }
   const QUALQUER_COISA = 'Qualquer coisa é só chamar.';
+  /** RascunhosDaConversa.NaFraseDoRotulo (#414): "Acupuntura (apenas)" vira "acupuntura"; sem rótulo, "o atendimento". */
+  const naFraseDoRotulo = atendimento => String(atendimento || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase() || 'o atendimento';
   const Mensagens = {
+    // A reserva sem ficha (Clinica #414, RascunhosDaConversa.Reserva / RemarcacaoDaReserva / CancelamentoDaReserva), palavra por palavra.
+    reserva: ({ nome, servico, inicio, profissional, convenio }, hoje) => {
+      const quem = quemFala(nome), carteirinha = String(convenio || '').trim() ? `, e traga a carteirinha da ${String(convenio).trim()}` : '';
+      return `Pronto${quem ? ', ' + quem : ''}! Reservei ${naFraseDoRotulo(servico)} para ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. `
+        + `No dia, chegue 10 minutos antes para fazermos o seu cadastro${carteirinha}. ${QUALQUER_COISA}`;
+    },
+    reservaRemarcada: ({ nome, servico, antes, inicio, profissional }, hoje) => {
+      const quem = quemFala(nome);
+      return `Pronto${quem ? ', ' + quem : ''}! A sua reserva de ${naFraseDoRotulo(servico)} passou de ${quandoPorExtenso(antes, hoje)} para ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. ${QUALQUER_COISA}`;
+    },
+    reservaCancelada: ({ nome, inicio }, hoje) => {
+      const quem = quemFala(nome);
+      return `${quem ? quem + ', c' : 'Olá! C'}ancelei a sua reserva de ${quandoPorExtenso(inicio, hoje)}. Quando quiser outro horário, é só me chamar por aqui.`;
+    },
     marcado: ({ paciente, servico, inicio, profissional }, hoje) => {
       const quem = quemFala(paciente);
       return `Pronto${quem ? ', ' + quem : ''}! Marquei a sua ${naFrase(servico)} para ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. ${QUALQUER_COISA}`;
