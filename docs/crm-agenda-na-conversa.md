@@ -40,11 +40,13 @@ A recusa da agenda aparece no próprio painel, com a frase da ponte. Exemplos: p
 
 **Nada sai sozinho.** Depois de marcar, remarcar ou desmarcar, a mensagem pronta vai para o campo da conversa, com a faixa "Mensagem pronta. Revise e toque em enviar". "Enviar estes horários" cola 3 opções.
 
-Os textos ficam num lugar só: `wwwroot/agenda-na-conversa.js`, objeto `Mensagens`, com teste em `tests/agenda-na-conversa.test.cjs`.
+**Os textos são os mesmos dos apps.** O objeto `Mensagens` em `wwwroot/agenda-na-conversa.js` é cópia literal de `RascunhosDaConversa` (Marcação, Remarcação, Cancelamento e ComQuem) e de `AgendaDaConversa.HorariosLivres`, no Clinica (#408). Vale a regra "o mesmo fato tem a mesma palavra nas duas pontas".
+
+`tests/agenda-na-conversa.test.cjs` compara, caractere a caractere, com os exemplos do Clinica. Mudou lá, muda aqui e o teste acusa.
 
 **A ficha pelo telefone.**
 - A ponte marca `ClinicPatientCard.AutoVincular`. É um campo no fim do record, com padrão `false`, e o `ClinicContracts.cs` continua idêntico nos dois repositórios.
-- A regra de ser a ÚNICA ficha do número mora no Clinica.
+- A regra de ser a ÚNICA ficha do número mora no Clinica: `Clinica.Domain.FichaPeloTelefone`, com o 9º dígito do celular antigo, a mesma comparação dos apps.
 - O CRM (`PatientIdentity.Candidates`) só grava, com a trilha "Ficha vinculada pelo telefone (única com este número)".
 - Nunca desfaz a escolha da recepção e nunca religa uma ficha que a recepção desligou.
 - Ponte antiga não manda o campo, então nada se vincula sozinho.
