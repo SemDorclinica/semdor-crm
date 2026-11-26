@@ -142,3 +142,19 @@ test('desmarcar a reserva oferece exatamente os 3 motivos da clínica', () => {
   assert.equal((html.match(/name="agMotivo"/g) || []).length, 3);
   assert.match(html, /value="Não respondeu" checked/);
 });
+
+test('a resposta ao lembrete da reserva tem as mesmas palavras da agenda dos apps (ReservasNaAgendaDoDia.Resposta)', () => {
+  assert.deepEqual(['confirmed', 'reschedule-requested', 'cancel-requested', 'sent'].map(c => A.respostaDoLembrete(c)[0]),
+    ['Confirmou', 'Não vem — remarcar', 'Pediu para cancelar', 'Não confirmou']);
+  assert.equal(A.respostaDoLembrete(''), null);
+  const cartao = A.htmlReservas({ podeMexer: true, reservas: [{ id: 3, quando: 'sex 27/11 · 14:00', linha: 'Acupuntura', lembrete: 'cancel-requested' }] });
+  assert.match(cartao, /sem ficha/); assert.match(cartao, /Pediu para cancelar/);
+  assert.doesNotMatch(A.htmlReservas({ podeMexer: true, reservas: [{ id: 3, quando: 'x', linha: 'y', lembrete: '' }] }), /Confirmou|Não confirmou/);
+});
+
+test('o rodapé da reserva tem Voltar e o botão principal; desmarcar só com motivo', () => {
+  assert.match(A.htmlRodapeReservar({ remarcando: false, enviando: false }), /data-ag="voltar">Voltar<\/button>.*data-ag="reservar" >Reservar</);
+  assert.match(A.htmlRodapeReservar({ remarcando: true, enviando: false }), />Remarcar</);
+  assert.match(A.htmlRodapeDesmarcarReserva({ motivo: '', enviando: false }), /disabled/);
+  assert.doesNotMatch(A.htmlRodapeDesmarcarReserva({ motivo: 'A pessoa pediu', enviando: false }), /disabled/);
+});

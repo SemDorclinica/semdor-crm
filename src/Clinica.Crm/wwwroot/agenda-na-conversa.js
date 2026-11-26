@@ -212,11 +212,26 @@
   const ICONE_VOLTA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
   const ICONE_SETA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
   const recusa = aviso => aviso ? `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${escHtml(aviso)}</span></div>` : '';
-  /** As reservas abertas deste telefone: [{ id, quando, linha }]. Virar paciente é no balcão (a ponte não cria ficha). */
+  /**
+   * A resposta ao lembrete da véspera com as MESMAS palavras da agenda dos apps (ReservasNaAgendaDoDia.Resposta, Clinica #416):
+   * [texto, tom] ou null quando o lembrete não saiu. O código vem da ponte (ClinicReservation.Reminder).
+   */
+  function respostaDoLembrete(codigo) {
+    return ({ confirmed: ['Confirmou', 'ag-ok'], 'cancel-requested': ['Pediu para cancelar', 'ag-er'], 'reschedule-requested': ['Não vem — remarcar', 'ag-av'],
+      sent: ['Não confirmou', 'ag-neu'] })[codigo] || null;
+  }
+  /** O rodapé preso embaixo do painel nas telas de decisão: o botão principal sempre ao alcance. */
+  function htmlRodapeReservar({ remarcando, enviando }) {
+    return `<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-pri" data-ag="reservar" ${enviando ? 'disabled' : ''}>${enviando ? 'Gravando…' : remarcando ? 'Remarcar' : 'Reservar'}</button>`;
+  }
+  function htmlRodapeDesmarcarReserva({ motivo, enviando }) {
+    return `<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-perigo ag-cheio" data-ag="desmarcar-reserva" ${!motivo || enviando ? 'disabled' : ''}>${enviando ? 'Desmarcando…' : 'Desmarcar'}</button>`;
+  }
+  /** As reservas abertas deste telefone: [{ id, quando, linha, lembrete }]. Virar paciente é no balcão (a ponte não cria ficha). */
   function htmlReservas({ reservas, podeMexer }) {
     if (!reservas.length) return '';
     return `<section class="ag-sec"><h3>${reservas.length === 1 ? 'Reserva' : 'Reservas'}</h3><div class="ag-lista">` + reservas.map(r =>
-      `<div class="ag-reserva"><div class="ag-linha"><div><b>Reserva · ${escHtml(r.quando)}</b><small>${escHtml(r.linha)}</small></div><span class="ag-selo ag-res">sem ficha</span></div>`
+      `<div class="ag-reserva"><div class="ag-linha"><div><b>Reserva · ${escHtml(r.quando)}</b><small>${escHtml(r.linha)}</small></div><span class="ag-selos"><span class="ag-selo ag-res">sem ficha</span>${(t => t ? `<span class="ag-selo ${t[1]}">${t[0]}</span>` : '')(respostaDoLembrete(r.lembrete))}</span></div>`
       + (podeMexer ? `<div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-ag="remarcar-reserva" data-id="${r.id}">Remarcar</button><button type="button" class="ag-btn ag-mini ag-perigo" data-ag="pedir-desmarcar-reserva" data-id="${r.id}">Desmarcar</button></div>` : '')
       + '<small>Virar paciente: no balcão, na agenda da clínica.</small></div>').join('') + '</div></section>'
       + (reservas.length >= LIMITE_DE_RESERVAS ? `<div class="ag-aviso" role="status"><b>Este telefone já tem ${reservas.length} reservas abertas</b><span>Desmarque uma ou faça o cadastro no balcão ("Virar paciente") para reservar outro horário.</span></div>` : '');
@@ -241,7 +256,7 @@
       + recusa(aviso) + '<p class="ag-dica">O horário volta a ficar livre. A reserva fica no histórico. Nenhuma mensagem sai sozinha: a mensagem pronta fica no campo para você revisar.</p>';
   }
 
-  const api = { Mensagens, CONVENIOS, MOTIVOS_DA_RESERVA, LIMITE_DE_RESERVAS, htmlReservas, htmlReservar, htmlDesmarcarReserva, quandoPorExtenso, gradeDoMes, mesesParaEscolher, nomeDoMes, fimDoMes, tituloDoDia, doDia, htmlCalendario, htmlSlots, htmlFiltros, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
+  const api = { Mensagens, CONVENIOS, MOTIVOS_DA_RESERVA, LIMITE_DE_RESERVAS, htmlReservas, htmlReservar, htmlDesmarcarReserva, htmlRodapeReservar, htmlRodapeDesmarcarReserva, respostaDoLembrete, quandoPorExtenso, gradeDoMes, mesesParaEscolher, nomeDoMes, fimDoMes, tituloDoDia, doDia, htmlCalendario, htmlSlots, htmlFiltros, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // =========================================================================================================
@@ -517,8 +532,8 @@
       const podeMexer = own(c) && !c.closed;
       if (!c.patientId) {
         // Sem ficha (reserva de horário sem ficha, nov/2026): as vagas, o calendário, "Enviar estes horários" e RESERVAR só com o nome.
-        if (s.tela === 'resumo' && s.alvo) { el.innerHTML = h + telaReservar(s); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-pri" data-ag="reservar" ${s.enviando ? 'disabled' : ''}>${s.enviando ? 'Gravando…' : s.reservaRemarcar ? 'Remarcar' : 'Reservar'}</button>`); return; }
-        if (s.tela === 'desmarcar' && s.reservaDesmarcar) { el.innerHTML = h + telaDesmarcarReserva(s); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-perigo ag-cheio" data-ag="desmarcar-reserva" ${!s.motivo || s.enviando ? 'disabled' : ''}>${s.enviando ? 'Desmarcando…' : 'Desmarcar'}</button>`); return; }
+        if (s.tela === 'resumo' && s.alvo) { el.innerHTML = h + telaReservar(s); rodape(htmlRodapeReservar({ remarcando: !!s.reservaRemarcar, enviando: s.enviando })); return; }
+        if (s.tela === 'desmarcar' && s.reservaDesmarcar) { el.innerHTML = h + telaDesmarcarReserva(s); rodape(htmlRodapeDesmarcarReserva({ motivo: s.motivo, enviando: s.enviando })); return; }
         if (s.tela === 'feito' && s.feito) { el.innerHTML = h + telaFeito(s); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Ver a agenda</button><button type="button" class="ag-btn ag-pri" data-ag="ir-mensagem">Ir para a mensagem</button>`); return; }
         h += secaoReservas(s, podeMexer);
         if (!podeMexer) h += '<p class="ag-dica">Assuma a conversa para consultar as vagas e reservar daqui.</p>';
@@ -614,7 +629,7 @@
     // A reserva tem a cara da reserva na grade (opção A do dono): contorno tracejado azul e o selo "sem ficha".
     function secaoReservas(s, podeMexer) {
       return htmlReservas({ podeMexer, reservas: reservasAbertas(s).map(r => ({ id: r.id, quando: `${rotuloDoDia(diaDe(r.startsAt), hojeBr())} · ${horaDe(r.startsAt)}`,
-        linha: [rotuloDoServico(s, r), profissionalCurto(r.professionalName), viaDa(r)].join(' · ') })) });
+        linha: [rotuloDoServico(s, r), profissionalCurto(r.professionalName), viaDa(r)].join(' · '), lembrete: r.reminder || '' })) });
     }
     function telaReservar(s) {
       const a = s.alvo, r = s.reservaRemarcar;
