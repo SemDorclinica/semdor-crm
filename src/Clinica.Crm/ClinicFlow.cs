@@ -250,6 +250,14 @@ public sealed partial class Store
         jobs.Any(j => j.Kind == "booked" && j.Appointment is { } avisado && avisado.Id == atual.Id && avisado.StartsAt == atual.StartsAt
             && j.State is "accepted" or "delivered" or "seen" or "simulated" or "queued" or "planned" or "processing");
 
+    /// <summary>A reserva sem ficha vem no snapshot com Id negativo (ClinicSnapshot.Reservations).</summary>
+    public static bool ReservaDoSnapshot(ClinicAppointment ap) => ap.Id < 0;
+
+    /// <summary>O lembrete já saiu (ou vai sair) para a reserva deste telefone neste horário. Puro, com teste.</summary>
+    public static bool JaLembradoPelaReserva(ClinicAppointment ap, IEnumerable<ClinicFlowJob> jobs) =>
+        jobs.Any(j => j.Kind == "reminder" && j.Appointment is { } r && ReservaDoSnapshot(r) && r.Phone == ap.Phone && r.StartsAt == ap.StartsAt
+            && j.State is not ("blocked" or "failed" or "skipped"));
+
     public static bool LembreteAindaVale(ClinicAppointment? atual, ClinicAppointment planejado, DateTimeOffset now) =>
         atual is not null && atual.Status == "scheduled" && atual.Revision == planejado.Revision && atual.StartsAt > now
         && atual.Confirmation is "pending" or "notified";
@@ -269,9 +277,14 @@ public sealed partial class Store
         if(!config.RemindersEnabled && !config.BookingEnabled || snapshot is null || now-snapshot.SyncedAt>TimeSpan.FromMinutes(5))return false;
         var jobs=FlowJobs(db);
         List<Conversation> conversas=SmsChannel.Is(config.Sender)?[]:All(db).Where(c=>c.Sender==config.Sender).ToList();
-        foreach(var ap in snapshot.Appointments)
+        // As reservas sem ficha (nov/2026, decisão do dono) recebem o MESMO pedido de confirmação — e só ele: a mensagem
+        // de agendamento feito não sai para reserva (ReservaDoSnapshot).
+        foreach(var ap in snapshot.Appointments.Concat(snapshot.Reservations??[]))
         {
             if(!Regex.IsMatch(ap.Phone,"^[0-9]{10,15}$") || !settings.AllowsRecipient(ap.Phone))continue;
+            // A reserva que virou paciente vira um agendamento novo no MESMO horário: quem já recebeu o lembrete pela
+            // reserva não recebe o segundo.
+            if(!ReservaDoSnapshot(ap) && JaLembradoPelaReserva(ap,jobs))continue;
             // O número é conferido ANTES do WhatsApp (NumeroWhatsApp): fixo ou já recusado pela
             // Meta não recebe o modelo. Com conversa, o motivo fica num envio bloqueado que a
             // recepção vê; sem conversa, a rodada do Clinica já mostra o paciente como não avisado.
@@ -283,7 +296,7 @@ public sealed partial class Store
                 if(problema is not null){job.State="blocked";job.Description=problema;FlowPut(db,"flowjob",job.Id,job);}
                 return job;}
             // Uma mensagem ao marcar por HORÁRIO: remarcar não repete o aviso.
-            if(config.BookingEnabled && AvisaMarcacaoAgora(ap,now) && !jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))
+            if(config.BookingEnabled && !ReservaDoSnapshot(ap) && AvisaMarcacaoAgora(ap,now) && !jobs.Any(j=>j.Kind=="booked" && j.Appointment?.Id==ap.Id))
                 jobs.Add(Planejar("booked","Mensagem de agendamento aguardando envio"));
             if(!config.RemindersEnabled || !PedeConfirmacaoAgora(ap,now,config.ReminderHour,config.ReminderMinute,config.ReminderDayBefore))continue;
             if(jobs.Any(j=>j.Kind=="reminder" && j.Appointment?.Id==ap.Id && j.Appointment.Revision==ap.Revision))continue;

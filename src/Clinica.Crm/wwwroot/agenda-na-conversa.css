@@ -5,7 +5,9 @@
 /* O painel do contato alarga quando a aba Agenda está à vista: a agenda precisa de ~380 px. */
 .contact-panel.ag-larga { width: 380px !important; flex: 0 0 380px !important; min-width: 380px; }
 @media (min-width: 1600px) { .contact-panel.ag-larga { width: 420px !important; flex-basis: 420px !important; min-width: 420px; } }
-@media (max-width: 1279px) { .contact-panel.ag-larga.is-open { position: fixed !important; right: 0; bottom: 0; z-index: 40; box-shadow: var(--sh-3); } }
+/* Por cima da conversa (≤ 1279 px) o painel é uma COLUNA da altura da janela: a aba rola por dentro e o rodapé de decisão
+   (Reservar, Marcar, Desmarcar) fica preso embaixo. Como bloco, a aba crescia além da tela e o botão sumia (QA nov/2026). */
+@media (max-width: 1279px) { .contact-panel.ag-larga.is-open { position: fixed !important; right: 0; bottom: 0; z-index: 40; box-shadow: var(--sh-3); display: flex !important; flex-direction: column; overflow: hidden !important; } }
 /* Notebook (< 1600 px): com a agenda aberta, a lista de conversas encolhe para a conversa respirar (como no protótipo). */
 @media (min-width: 761px) and (max-width: 1599px) { #page-inbox:has(.contact-panel.ag-larga:not([hidden])) .inbox-list { width: 272px !important; flex-basis: 272px !important; min-width: 272px; } }
 /* Celular: a agenda vira folha de tela cheia; ao concluir, volta para a conversa com a mensagem pronta. */
@@ -144,3 +146,23 @@
 
 /* Na aba Agenda, o rodapé "Canais" do painel sai de cena: os botões da decisão ficam embaixo, no alcance do polegar. */
 .contact-panel.ag-larga .channel-actions { display: none !important; }
+
+/* ---- Reserva de horário sem ficha (nov/2026; proposta do Design SemDor, opção A do dono): a reserva tem cara de reserva —
+   fundo branco, contorno TRACEJADO azul (a forma, não só a cor, diz o que é) e o selo "sem ficha". Só tokens da casa. ---- */
+.ag-reserva { border: 1.5px dashed var(--brand); border-radius: var(--r); padding: 12px 16px; display: flex; flex-direction: column; gap: 8px; background: #fff; }
+.ag-reserva > small { color: var(--ink-3); }
+.ag-selo.ag-res { background: #fff; color: var(--brand); border: 1px dashed var(--brand); }
+.ag-form { display: flex; flex-direction: column; gap: 16px; }
+.ag-campo { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+.ag-campo input, .ag-campo select { min-height: 40px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 0 12px; font: inherit; font-size: 14px; font-weight: 400; color: var(--ink); background: #fff; }
+.ag-campo small { font-weight: 400; }
+.ag-seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 2px; gap: 2px; background: var(--surface-2); }
+.ag-seg button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 6px; background: none; font: inherit; font-weight: 600; color: var(--ink-3); cursor: pointer; }
+.ag-seg button[aria-pressed="true"] { background: var(--brand); color: #fff; box-shadow: var(--sh-1); }
+.ag-aviso.ag-info { background: var(--brand-50); border-color: var(--brand-100); color: var(--brand); }
+@media (max-width: 760px) { .ag-seg button, .ag-campo input, .ag-campo select { min-height: 44px; } .ag-campo input, .ag-campo select { font-size: 16px; } }
+.ag-selos { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.ag-selo.ag-er { background: var(--stop-50); color: var(--stop); }
+/* O alvo de 44 px no celular vem DEPOIS das regras gerais (.ag-btn tem 40 px lá em cima, e a regra que vem depois vence):
+   no bloco do celular do topo ele nunca valia. Conferido em tools/responsivo/fotos-reserva.mjs. */
+@media (max-width: 760px) { .ag-btn, .ag-vaga, .ag-slot, .ag-dia { min-height: 44px; } }

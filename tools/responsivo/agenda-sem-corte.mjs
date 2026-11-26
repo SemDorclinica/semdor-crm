@@ -27,11 +27,24 @@ const filtros = A.htmlFiltros({
 const tela = mes => `<div class="ag"><section class="ag-sec">${filtros}</section>`
   + A.htmlCalendario({ mes, hoje, diasComVaga: new Set(['2026-11-27', '2026-11-30', '2026-12-02', '2027-02-03']), dia: '2026-11-27', carregando: false })
   + A.htmlSlots({ dia: '2026-11-27', vagas: A.doDia(vagas, '2026-11-27', true), profissionalFixo: false }) + '</div>';
-const pagina = mes => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
+// Reserva de horário sem ficha (nov/2026): as três telas da reserva, com nome e convênio compridos de propósito.
+const reservas = {
+  lista: A.htmlReservas({ podeMexer: true, reservas: [
+    { id: 1, quando: 'sex 27/11 · 14:00', linha: 'Acupuntura · Dra. Maria Auxiliadora · Saúde Petrobras' },
+    { id: 2, quando: 'seg 30/11 · 09:30', linha: 'Consulta médica · Dr. Exemplo · Particular' }] }),
+  reservar: A.htmlReservar({ quando: 'sex 27/11 · 14:00', de: null, profissional: 'Dra. Maria Auxiliadora Fictícia', oque: 'Consulta médica',
+    nome: 'Maria Auxiliadora de Albuquerque Fictícia', via: 'Convênio', convenio: 'Saúde Petrobras', aviso: 'Este telefone já tem 2 reservas abertas. Desmarque uma ou faça o cadastro ("Virar paciente").' }),
+  remarcar: A.htmlReservar({ quando: 'seg 30/11 · 09:30', de: 'sex 27/11 14:00', profissional: 'Dra. Maria Auxiliadora Fictícia', oque: 'Acupuntura', nome: '', via: 'Particular', convenio: '', aviso: '' }),
+  desmarcar: A.htmlDesmarcarReserva({ quando: 'sex 27/11 · 14:00', linha: 'Acupuntura · Dra. Maria Auxiliadora Fictícia', motivo: 'Não respondeu', aviso: '' })
+};
+const pagina = mes => reservas[mes] ? paginaCom(`<div class="ag">${reservas[mes]}</div>`) : paginaCom(tela(mes));
+const paginaCom = corpo => `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
   + folhas.map(f => `<link rel="stylesheet" href="/${f}">`).join('') + `</head><body><main id="page-inbox" class="page"><aside class="contact-panel ag-larga is-open">`
-  + `<div class="side-pane" data-side-pane="agenda">${tela(mes)}</div></aside></main></body></html>`;
+  + `<div class="side-pane" data-side-pane="agenda">${corpo}</div></aside></main></body></html>`;
 
-const larguras = [{ w: 360, h: 760 }, { w: 390, h: 844 }, { w: 430, h: 932 }, { w: 1366, h: 768 }];
+const larguras = [{ w: 360, h: 760 }, { w: 390, h: 844 }, { w: 430, h: 932 }, { w: 1024, h: 768 }, { w: 1366, h: 768 }];
+// FOTOS=pasta: guarda a foto de cada tela da reserva (390, 1024 e 1366) para o QA de design.
+const fotos = process.env.FOTOS;
 const meses = ['2026-11-01', '2027-02-01', '2027-05-01']; // começa no domingo, fevereiro curto, o último do seletor
 const falhas = [];
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
@@ -95,10 +108,31 @@ try {
       alturas.push(r.altura);
       for (const e of r.erros) falhas.push(`${w}px ${mes}: ${e}`);
     }
+    // As telas da reserva: nada sai da caixa, nada rola para o lado, nenhum texto corta e o toque tem 44 px no celular.
+    for (const nome of Object.keys(reservas)) {
+      await page.goto(`http://crm.teste/?mes=${nome}`);
+      await page.evaluate(() => document.fonts.ready);
+      const erros = await page.evaluate(celular => {
+        const erros = [], box = e => e.getBoundingClientRect(), ag = document.querySelector('.ag'), caixa = box(ag);
+        if (document.scrollingElement.scrollWidth > innerWidth + 1) erros.push('a página rola para o lado');
+        for (const e of ag.querySelectorAll('*')) {
+          const b = box(e); if (!b.width && !b.height) continue;
+          if (b.left < caixa.left - 0.5 || b.right > caixa.right + 0.5) erros.push(`${e.tagName.toLowerCase()}.${e.className} sai da caixa`);
+        }
+        for (const e of ag.querySelectorAll('b, small, span, button, label, dd, option'))
+          if (e.getBoundingClientRect().width > 0 && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflow !== 'visible') erros.push(`"${e.textContent.trim().slice(0, 30)}" cortado`);
+        for (const sel of ag.querySelectorAll('select')) if (sel.scrollWidth > sel.clientWidth + 1) erros.push('o convênio corta no campo');
+        if (celular) for (const b of ag.querySelectorAll('.ag-seg button, .ag-campo input, .ag-campo select'))
+          if (box(b).height < 43.5) erros.push(`alvo de toque baixo (${box(b).height.toFixed(0)} px): ${b.textContent.trim() || b.tagName}`);
+        return erros;
+      }, w <= 760);
+      for (const e of erros) falhas.push(`${w}px reserva/${nome}: ${e}`);
+      if (fotos && [390, 1024, 1366].includes(w)) await page.locator('.contact-panel').screenshot({ path: path.join(fotos, `${String(w).padStart(4, '0')}-reserva-${nome}.png`) });
+    }
     if (Math.max(...alturas) - Math.min(...alturas) > 0.5) falhas.push(`${w}px: a altura do calendário muda de um mês para outro (${alturas.map(a => a.toFixed(1)).join(', ')})`);
     console.log(`${w}px: calendário ${alturas[0].toFixed(0)} px de altura em ${meses.length} meses`);
     await page.close();
   }
 } finally { await browser.close(); }
 if (falhas.length) { console.error('Corte na agenda da conversa:\n- ' + [...new Set(falhas)].join('\n- ')); process.exit(1); }
-console.log('Agenda da conversa sem corte em 360, 390, 430 e 1366.');
+console.log('Agenda da conversa (e as telas da reserva sem ficha) sem corte em 360, 390, 430, 1024 e 1366.');

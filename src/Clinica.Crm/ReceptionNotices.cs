@@ -81,7 +81,8 @@ public static class ReceptionNotices
         string? Conversation(string phone) => conversations.Where(c => c.Contact == phone)
             .OrderBy(c => c.Closed).ThenByDescending(c => SmsChannel.Is(c)).ThenByDescending(c => c.UpdatedAt).FirstOrDefault()?.Id;
         var result = new List<ReceptionNotice>();
-        foreach (var a in snapshot.Appointments.Where(a => a.Status == "scheduled" && a.StartsAt > now))
+        // A reserva sem ficha (Id negativo) também avisa: quem confirmou, quem não vem e quem não respondeu ao lembrete.
+        foreach (var a in snapshot.Appointments.Concat(snapshot.Reservations ?? []).Where(a => a.Status == "scheduled" && a.StartsAt > now))
         {
             var kind = a.Answer switch
             {

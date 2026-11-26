@@ -65,7 +65,28 @@
     return bsv && acup ? 'sessão de BSV e acupuntura' : bsv ? 'sessão de BSV' : acup ? 'acupuntura' : 'consulta';
   }
   const QUALQUER_COISA = 'Qualquer coisa é só chamar.';
+  /** RascunhosDaConversa.NaFraseDoRotulo (#414): "Acupuntura (apenas)" vira "acupuntura"; sem rótulo, "o atendimento". */
+  const naFraseDoRotulo = atendimento => String(atendimento || '').replace(/\s*\([^)]*\)/g, '').trim().toLowerCase() || 'o atendimento';
+  // Reserva sem ficha (nov/2026): os convênios atendidos, os motivos (ReservaDeHorario.MotivosDeDesmarcar) e o limite
+  // (ReservaDeHorarioRegras.LimiteAbertasPorTelefone) — quem recusa é o servidor; aqui só se avisa antes.
+  const CONVENIOS = ['Unimed', 'SulAmérica', 'Saúde Petrobras', 'Amil'];
+  const MOTIVOS_DA_RESERVA = ['A pessoa pediu', 'Não respondeu', 'A clínica precisou'];
+  const LIMITE_DE_RESERVAS = 2;
   const Mensagens = {
+    // A reserva sem ficha (Clinica #414, RascunhosDaConversa.Reserva / RemarcacaoDaReserva / CancelamentoDaReserva), palavra por palavra.
+    reserva: ({ nome, servico, inicio, profissional, convenio }, hoje) => {
+      const quem = quemFala(nome), carteirinha = String(convenio || '').trim() ? `, e traga a carteirinha da ${String(convenio).trim()}` : '';
+      return `Pronto${quem ? ', ' + quem : ''}! Reservei ${naFraseDoRotulo(servico)} para ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. `
+        + `No dia, chegue 10 minutos antes para fazermos o seu cadastro${carteirinha}. ${QUALQUER_COISA}`;
+    },
+    reservaRemarcada: ({ nome, servico, antes, inicio, profissional }, hoje) => {
+      const quem = quemFala(nome);
+      return `Pronto${quem ? ', ' + quem : ''}! A sua reserva de ${naFraseDoRotulo(servico)} passou de ${quandoPorExtenso(antes, hoje)} para ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. ${QUALQUER_COISA}`;
+    },
+    reservaCancelada: ({ nome, inicio }, hoje) => {
+      const quem = quemFala(nome);
+      return `${quem ? quem + ', c' : 'Olá! C'}ancelei a sua reserva de ${quandoPorExtenso(inicio, hoje)}. Quando quiser outro horário, é só me chamar por aqui.`;
+    },
     marcado: ({ paciente, servico, inicio, profissional }, hoje) => {
       const quem = quemFala(paciente);
       return `Pronto${quem ? ', ' + quem : ''}! Marquei a sua ${naFrase(servico)} para ${quandoPorExtenso(inicio, hoje)}${comQuemNaFrase(profissional)}. ${QUALQUER_COISA}`;
@@ -186,7 +207,56 @@
       + `<div class="ag-info">${convenio ? `<span class="ag-selo ag-neu">${escHtml(convenio)}</span>` : ''}<span>${escHtml(rotulo || '')}${duracao ? ' · ' + duracao + ' min' : ''} · regras do convênio aplicadas pela agenda da clínica</span></div></div>`;
   }
 
-  const api = { Mensagens, quandoPorExtenso, gradeDoMes, mesesParaEscolher, nomeDoMes, fimDoMes, tituloDoDia, doDia, htmlCalendario, htmlSlots, htmlFiltros, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
+
+  // ---- A RESERVA SEM FICHA (nov/2026; proposta aprovada do Design SemDor): o HTML puro, com teste de corte ----
+  const ICONE_VOLTA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>';
+  const ICONE_SETA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  const recusa = aviso => aviso ? `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${escHtml(aviso)}</span></div>` : '';
+  /**
+   * A resposta ao lembrete da véspera com as MESMAS palavras da agenda dos apps (ReservasNaAgendaDoDia.Resposta, Clinica #416):
+   * [texto, tom] ou null quando o lembrete não saiu. O código vem da ponte (ClinicReservation.Reminder).
+   */
+  function respostaDoLembrete(codigo) {
+    return ({ confirmed: ['Confirmou', 'ag-ok'], 'cancel-requested': ['Pediu para cancelar', 'ag-er'], 'reschedule-requested': ['Não vem — remarcar', 'ag-av'],
+      sent: ['Não confirmou', 'ag-neu'] })[codigo] || null;
+  }
+  /** O rodapé preso embaixo do painel nas telas de decisão: o botão principal sempre ao alcance. */
+  function htmlRodapeReservar({ remarcando, enviando }) {
+    return `<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-pri" data-ag="reservar" ${enviando ? 'disabled' : ''}>${enviando ? 'Gravando…' : remarcando ? 'Remarcar' : 'Reservar'}</button>`;
+  }
+  function htmlRodapeDesmarcarReserva({ motivo, enviando }) {
+    return `<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-perigo ag-cheio" data-ag="desmarcar-reserva" ${!motivo || enviando ? 'disabled' : ''}>${enviando ? 'Desmarcando…' : 'Desmarcar'}</button>`;
+  }
+  /** As reservas abertas deste telefone: [{ id, quando, linha, lembrete }]. Virar paciente é no balcão (a ponte não cria ficha). */
+  function htmlReservas({ reservas, podeMexer }) {
+    if (!reservas.length) return '';
+    return `<section class="ag-sec"><h3>${reservas.length === 1 ? 'Reserva' : 'Reservas'}</h3><div class="ag-lista">` + reservas.map(r =>
+      `<div class="ag-reserva"><div class="ag-linha"><div><b>Reserva · ${escHtml(r.quando)}</b><small>${escHtml(r.linha)}</small></div><span class="ag-selos"><span class="ag-selo ag-res">sem ficha</span>${(t => t ? `<span class="ag-selo ${t[1]}">${t[0]}</span>` : '')(respostaDoLembrete(r.lembrete))}</span></div>`
+      + (podeMexer ? `<div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-ag="remarcar-reserva" data-id="${r.id}">Remarcar</button><button type="button" class="ag-btn ag-mini ag-perigo" data-ag="pedir-desmarcar-reserva" data-id="${r.id}">Desmarcar</button></div>` : '')
+      + '<small>Virar paciente: no balcão, na agenda da clínica.</small></div>').join('') + '</div></section>'
+      + (reservas.length >= LIMITE_DE_RESERVAS ? `<div class="ag-aviso" role="status"><b>Este telefone já tem ${reservas.length} reservas abertas</b><span>Desmarque uma ou faça o cadastro no balcão ("Virar paciente") para reservar outro horário.</span></div>` : '');
+  }
+  /** O resumo da reserva: o nome (do WhatsApp, corrigível) e particular ou convênio. Nada de CPF nem carteirinha. */
+  function htmlReservar({ quando, de, profissional, oque, nome, via, convenio, aviso }) {
+    let h = `<button type="button" class="ag-btn ag-txt ag-mini ag-voltar" data-ag="voltar">${ICONE_VOLTA} Voltar aos horários</button>
+      <section class="ag-sec"><h3>${de ? 'Remarcar a reserva' : 'Reservar o horário'}</h3><div class="ag-cartao ag-resumo"><dl>
+      <dt>Quando</dt><dd>${de ? `<span class="ag-de-para"><s>${escHtml(de)}</s>${ICONE_SETA}${escHtml(quando)}</span>` : escHtml(quando)}</dd>
+      <dt>Com</dt><dd>${escHtml(profissional)}</dd><dt>O quê</dt><dd>${escHtml(oque)}</dd></dl></div></section>`;
+    if (!de) h += `<section class="ag-sec ag-form"><label class="ag-campo">Nome<input data-ag-campo="nome" maxlength="120" autocomplete="off" value="${escHtml(nome)}"><small>Como a pessoa se apresentou no WhatsApp. Dá para corrigir.</small></label>
+      <div class="ag-campo"><span>Atendimento</span><div class="ag-seg" role="group" aria-label="Atendimento">${['Particular', 'Convênio'].map(v => `<button type="button" data-ag="via" data-via="${v}" aria-pressed="${via === v}">${v}</button>`).join('')}</div></div>
+      ${via !== 'Particular' ? `<label class="ag-campo">Qual convênio<select data-ag-campo="convenio">${CONVENIOS.map(v => `<option ${v === convenio ? 'selected' : ''}>${escHtml(v)}</option>`).join('')}</select><small>Sem carteirinha agora: ela traz no dia.</small></label>` : ''}
+      <div class="ag-aviso ag-info" role="note"><span>É uma reserva, não um cadastro. Ficam só o nome e este telefone, e o horário fica ocupado na agenda. No balcão, Virar paciente completa a ficha.</span></div></section>`;
+    return h + recusa(aviso);
+  }
+  /** Desmarcar a reserva: um dos três motivos (ReservaDeHorario.MotivosDeDesmarcar). */
+  function htmlDesmarcarReserva({ quando, linha, motivo, aviso }) {
+    return `<button type="button" class="ag-btn ag-txt ag-mini ag-voltar" data-ag="voltar">${ICONE_VOLTA} Voltar</button>
+      <section class="ag-sec"><h3>Desmarcar a reserva</h3><div class="ag-cartao"><b>${escHtml(quando)}</b><div class="ag-mudo">${escHtml(linha)}</div></div></section>
+      <section class="ag-sec"><h3>Motivo</h3><div class="ag-motivos">${MOTIVOS_DA_RESERVA.map(m => `<label><input type="radio" name="agMotivo" value="${m}" ${motivo === m ? 'checked' : ''}> ${m}</label>`).join('')}</div></section>`
+      + recusa(aviso) + '<p class="ag-dica">O horário volta a ficar livre. A reserva fica no histórico. Nenhuma mensagem sai sozinha: a mensagem pronta fica no campo para você revisar.</p>';
+  }
+
+  const api = { Mensagens, CONVENIOS, MOTIVOS_DA_RESERVA, LIMITE_DE_RESERVAS, htmlReservas, htmlReservar, htmlDesmarcarReserva, htmlRodapeReservar, htmlRodapeDesmarcarReserva, respostaDoLembrete, quandoPorExtenso, gradeDoMes, mesesParaEscolher, nomeDoMes, fimDoMes, tituloDoDia, doDia, htmlCalendario, htmlSlots, htmlFiltros, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
 
   // =========================================================================================================
@@ -222,7 +292,9 @@
     function novo(c) {
       return { id: c.id, tela: 'lista', carregando: true, erro: '', contexto: null, fichas: [], catalogo: null, opcao: null, profissionalId: '',
         vagas: null, buscando: false, mes: hojeBr().slice(0, 8) + '01', dia: null, meses: {}, carregandoMes: false, alvo: null, remarcar: null, ofertaRemarcar: null,
-        desmarcar: null, motivo: '', outroMotivo: '', feito: null, aviso: '', enviando: false };
+        desmarcar: null, motivo: '', outroMotivo: '', feito: null, aviso: '', enviando: false,
+        // Reserva de horário SEM FICHA (nov/2026): as reservas deste telefone e o formulário (só o nome e particular/convênio).
+        reservas: [], nome: c.name || '', via: 'Particular', convenio: CONVENIOS[0], reservaRemarcar: null, reservaDesmarcar: null };
     }
 
     // ---- abrir (botão Agenda, "Agendar", "Remarcar" do aviso) ----
@@ -258,6 +330,7 @@
           if (!valido(s)) return;
           const opcoes = opcoesDeAtendimento(s.catalogo);
           s.opcao = opcoes.find(o => o.rotulo === c.specialtyName) || opcoes[0] || null;
+          await lerReservas(s); if (!valido(s)) return;
         } else s.semMarcar = 'Marcar horário novo ainda não está habilitado nesta instalação.';
       } catch (e) { if (valido(s)) s.erro = e.message; }
       finally { if (valido(s)) { s.carregando = false; desenhar(); if (s.catalogo && own(atual()) && !atual().closed) void buscarVagas(s); } }
@@ -370,6 +443,66 @@
       try { await refresh(); } catch { /* idem */ }
     }
 
+    // ---- a RESERVA SEM FICHA (nov/2026): só o nome e particular/convênio; o telefone é o da conversa (o servidor põe) ----
+    async function lerReservas(s) {
+      try { s.reservas = (await chamar('conversations/' + encodeURIComponent(s.id) + '/reservations')).items || []; }
+      catch { s.reservas = []; /* ponte antiga: a aba continua com vagas e "Enviar estes horários" */ }
+    }
+    const reservasAbertas = s => (s.reservas || []).filter(r => r.status === 'reserved' && new Date(r.startsAt) > Date.now())
+      .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+    const viaDa = r => r.private ? 'Particular' : (r.insurance || 'Convênio');
+    function rotuloDoServico(s, r) {
+      const o = s.catalogo ? opcoesDeAtendimento(s.catalogo).find(x => x.servico === r.serviceCode && (x.especialidade || null) === (r.specialtyCode || null)) : null;
+      return o?.rotulo || 'Atendimento';
+    }
+    function comecarRemarcarReserva(r) {
+      const s = st, c = atual(); if (!valido(s)) return;
+      if (!own(c) || c.closed) { toast('Assuma a conversa antes de remarcar.'); return; }
+      // Remarcar a reserva = o mesmo atendimento e a mesma profissional, outro horário (a mesma reserva, o mesmo número).
+      const o = s.catalogo ? opcoesDeAtendimento(s.catalogo).find(x => x.servico === r.serviceCode && (x.especialidade || null) === (r.specialtyCode || null)) : null;
+      if (o) s.opcao = o;
+      s.profissionalId = String(r.professionalId); s.reservaRemarcar = r; s.tela = 'lista'; s.dia = null; s.vagas = null; s.meses = {}; s.aviso = '';
+      desenhar(); topo(); void buscarVagas(s);
+    }
+    async function reservar() {
+      const s = st, c = atual(); if (!valido(s) || !s.alvo || s.enviando) return;
+      const caminho = 'conversations/' + encodeURIComponent(s.id) + '/reservations';
+      const r0 = s.reservaRemarcar;
+      if (!r0 && !s.nome.trim()) { s.aviso = 'Informe o nome que a pessoa deu na conversa.'; desenhar(); return; }
+      s.enviando = true; s.aviso = ''; desenhar();
+      try {
+        const a = s.alvo;
+        if (r0) {
+          const r = await chamar(caminho + '/' + r0.id + '/reschedule', { revision: r0.revision, startsAt: a.inicio });
+          s.feito = { titulo: 'Reserva remarcada', linha: `${rotuloDoDia(diaDe(r.startsAt), hojeBr())} · ${horaDe(r.startsAt)} · ${rotuloDoServico(s, r)} · ${profissionalCurto(r.professionalName)} · sem ficha` };
+          pronta(Mensagens.reservaRemarcada({ nome: r.name, servico: rotuloDoServico(s, r), antes: r0.startsAt, inicio: r.startsAt, profissional: r.professionalName }, hojeBr()));
+        } else {
+          const prof = (s.catalogo?.professionals || []).find(p => p.id === a.profissionalId);
+          const particular = s.via === 'Particular';
+          const r = await chamar(caminho, { name: s.nome.trim(), professionalId: a.profissionalId, roomId: null, serviceCode: s.opcao.servico,
+            specialtyCode: s.opcao.especialidade, duration: prof?.duration || 30, startsAt: a.inicio, private: particular, insurance: particular ? null : s.convenio });
+          s.feito = { titulo: 'Reservado', linha: `${rotuloDoDia(diaDe(r.startsAt), hojeBr())} · ${horaDe(r.startsAt)} · ${s.opcao.rotulo} · ${profissionalCurto(r.professionalName)} · ${viaDa(r)} · sem ficha` };
+          pronta(Mensagens.reserva({ nome: r.name, servico: s.opcao.rotulo, inicio: r.startsAt, profissional: r.professionalName, convenio: particular ? null : r.insurance }, hojeBr()));
+        }
+        s.tela = 'feito'; s.alvo = null; s.reservaRemarcar = null; s.vagas = null; s.meses = {};
+        await lerReservas(s); try { await refresh(); } catch { /* a conversa se atualiza no próximo ciclo */ }
+      } catch (e) { if (valido(s)) s.aviso = e.message; }
+      finally { if (valido(s)) { s.enviando = false; desenhar(); } }
+    }
+    async function desmarcarReserva() {
+      const s = st; if (!valido(s) || !s.reservaDesmarcar || !s.motivo || s.enviando) return;
+      s.enviando = true; s.aviso = ''; desenhar();
+      try {
+        const r0 = s.reservaDesmarcar;
+        const r = await chamar('conversations/' + encodeURIComponent(s.id) + '/reservations/' + r0.id + '/cancel', { revision: r0.revision, reason: s.motivo });
+        s.feito = { titulo: 'Reserva desmarcada', linha: `${rotuloDoDia(diaDe(r.startsAt), hojeBr())} · ${horaDe(r.startsAt)} · ${rotuloDoServico(s, r)} · motivo: ${s.motivo.toLowerCase()}` };
+        pronta(Mensagens.reservaCancelada({ nome: r.name, inicio: r.startsAt }, hojeBr()));
+        s.tela = 'feito'; s.reservaDesmarcar = null; s.vagas = null; s.meses = {};
+        await lerReservas(s); try { await refresh(); } catch { /* idem */ }
+      } catch (e) { if (valido(s)) s.aviso = e.message; }
+      finally { if (valido(s)) { s.enviando = false; desenhar(); } }
+    }
+
     // ---- a mensagem pronta: vai para o campo, a secretária revisa e envia ----
     function pronta(texto) {
       const campo = $('replyText');
@@ -379,8 +512,6 @@
     }
     function marcarPronta(on) { const b = $('mensagemPronta'); if (b) b.hidden = !on; $('replyText').classList.toggle('ag-realce', on); }
     function fecharFolha() { $('contactPanel').classList.remove('is-open'); $('toggleDetails')?.setAttribute('aria-expanded', 'false'); }
-    // Sem ficha (passo 1 da reserva sem ficha): o horário se manda; marcar pede a ficha — até a "Reserva sem ficha".
-    const SEM_FICHA_PARA_MARCAR = 'Para marcar este horário, busque ou cadastre a ficha da paciente. Os horários livres podem ser enviados agora, pelo "Enviar estes horários".';
     function enviarHorarios() {
       const s = st, c = atual(); if (!valido(s)) return;
       const vagas = vagasAtuais(s); if (!vagas.length) { toast('Nenhuma vaga para sugerir agora.'); return; }
@@ -400,8 +531,12 @@
       let h = secaoFicha(s, c);
       const podeMexer = own(c) && !c.closed;
       if (!c.patientId) {
-        // Sem ficha: as vagas, o calendário e "Enviar estes horários" funcionam; escolher um horário explica o que falta.
-        if (!podeMexer) h += '<p class="ag-dica">Assuma a conversa para consultar as vagas daqui.</p>';
+        // Sem ficha (reserva de horário sem ficha, nov/2026): as vagas, o calendário, "Enviar estes horários" e RESERVAR só com o nome.
+        if (s.tela === 'resumo' && s.alvo) { el.innerHTML = h + telaReservar(s); rodape(htmlRodapeReservar({ remarcando: !!s.reservaRemarcar, enviando: s.enviando })); return; }
+        if (s.tela === 'desmarcar' && s.reservaDesmarcar) { el.innerHTML = h + telaDesmarcarReserva(s); rodape(htmlRodapeDesmarcarReserva({ motivo: s.motivo, enviando: s.enviando })); return; }
+        if (s.tela === 'feito' && s.feito) { el.innerHTML = h + telaFeito(s); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Ver a agenda</button><button type="button" class="ag-btn ag-pri" data-ag="ir-mensagem">Ir para a mensagem</button>`); return; }
+        h += secaoReservas(s, podeMexer);
+        if (!podeMexer) h += '<p class="ag-dica">Assuma a conversa para consultar as vagas e reservar daqui.</p>';
         else h += secaoMarcar(s);
         el.innerHTML = h; return;
       }
@@ -427,7 +562,7 @@
           : `<div class="ag-cartao ag-ficha"><span class="ag-ok">${icone.ok}</span><div><b>${esc(c.patientName)}</b><small>${esc(extra)}</small></div><button type="button" class="ag-btn ag-txt ag-mini" data-patient-search>Trocar</button></div>`;
       } else {
         const doTelefone = s.fichas.filter(f => f.phoneMatch);
-        if (doTelefone.length === 0) h += `<div class="ag-aviso"><b>Nenhuma ficha com este telefone</b><span>Busque pelo nome ou pelo documento. Se for paciente novo, cadastre no sistema da clínica e volte aqui.</span><div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-patient-search>Buscar ficha</button></div></div>`;
+        if (doTelefone.length === 0) h += `<div class="ag-cartao ag-ficha"><div><b>${esc(c.name || 'Sem nome')}</b> <span class="ag-selo ag-neu">Sem ficha</span><small>Nenhuma ficha com este número. Dá para reservar só com o nome; o cadastro fica para o balcão.</small><button type="button" class="ag-btn ag-txt ag-mini ag-trocar" data-patient-search>Buscar ficha</button></div></div>`;
         else h += `<div class="ag-aviso"><b>Confira a ficha antes de marcar</b><span>Este número aparece em ${doTelefone.length} ${doTelefone.length === 1 ? 'ficha' : 'fichas'}. A conversa continua normalmente.</span>`
           + doTelefone.map(f => `<div class="ag-candidata"><div><b>${esc(f.name)}</b><small>${esc([f.birthDate ? 'nasc. ' + f.birthDate.split('-').reverse().join('/') : '', f.documentEnd ? 'CPF final ' + f.documentEnd : '', f.upcoming?.[0] ? 'horário ' + rotuloDoDia(diaDe(f.upcoming[0].startsAt), hojeBr()) : 'sem horário'].filter(Boolean).join(' · '))}</small></div><button type="button" class="ag-btn ag-mini" data-patient-confirm="${f.id}">É esta</button></div>`).join('')
           + `<div class="ag-acoes"><button type="button" class="ag-btn ag-txt ag-mini" data-patient-search>Buscar outra ficha</button></div></div>`;
@@ -447,7 +582,9 @@
     }
     function secaoMarcar(s) {
       if (s.semMarcar && !s.remarcar) return `<p class="ag-dica">${esc(s.semMarcar)}</p>`;
-      let h = `<section class="ag-sec"><h3>${s.remarcar ? 'Novo horário' : 'Marcar horário'}</h3>`;
+      const semFicha = !atual().patientId;
+      let h = `<section class="ag-sec"><h3>${s.remarcar ? 'Novo horário' : !semFicha ? 'Marcar horário' : s.reservaRemarcar ? 'Novo horário da reserva' : reservasAbertas(s).length ? 'Outro horário' : 'Reservar horário'}</h3>`;
+      if (s.reservaRemarcar) h += `<div class="ag-modo">Remarcando a reserva de ${esc(rotuloDoDia(diaDe(s.reservaRemarcar.startsAt), hojeBr()))} ${esc(horaDe(s.reservaRemarcar.startsAt))}: escolha o novo horário <button type="button" class="ag-btn ag-txt ag-mini" data-ag="cancelar-remarcar">Cancelar</button></div>`;
       if (s.remarcar) h += `<div class="ag-modo">Remarcando ${esc(rotuloDoDia(diaDe(s.remarcar.startsAt), hojeBr()))} ${esc(horaDe(s.remarcar.startsAt))}: escolha o novo horário <button type="button" class="ag-btn ag-txt ag-mini" data-ag="cancelar-remarcar">Cancelar</button></div>`;
       else if (s.catalogo) {
         const profs = s.opcao ? profissionaisDe(s.catalogo, s.opcao) : [];
@@ -456,9 +593,7 @@
           convenio: ficha?.insurance, rotulo: s.opcao?.rotulo, duracao: prof ? (prof.duration || 30) : null });
       }
       h += '</section>';
-      if (s.aviso) h += s.aviso === SEM_FICHA_PARA_MARCAR
-        ? `<div class="ag-aviso" role="status"><b>Falta a ficha</b><span>${esc(s.aviso)}</span><div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-patient-search>Buscar ficha</button></div></div>`
-        : `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>`;
+      if (s.aviso) h += `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>`;
       const vagas = vagasAtuais(s);
       if (s.buscando || (!s.remarcar && s.vagas === null && !s.aviso) || (s.remarcar && !s.ofertaRemarcar && !s.aviso)) return h + '<p class="ag-vazio">Buscando vagas…</p>';
       h += `<section class="ag-sec"><h3>Próximas vagas ${vagas.length ? '<button type="button" class="ag-btn ag-txt ag-mini" data-ag="enviar-horarios">Enviar estes horários</button>' : ''}</h3><div class="ag-proximas">`
@@ -491,6 +626,20 @@
         + (s.aviso ? `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>` : '')
         + '<p class="ag-dica">O horário volta a ficar livre e as guias são suspensas pela agenda da clínica. Nenhuma mensagem sai sozinha: a mensagem pronta fica no campo para você revisar.</p>';
     }
+    // A reserva tem a cara da reserva na grade (opção A do dono): contorno tracejado azul e o selo "sem ficha".
+    function secaoReservas(s, podeMexer) {
+      return htmlReservas({ podeMexer, reservas: reservasAbertas(s).map(r => ({ id: r.id, quando: `${rotuloDoDia(diaDe(r.startsAt), hojeBr())} · ${horaDe(r.startsAt)}`,
+        linha: [rotuloDoServico(s, r), profissionalCurto(r.professionalName), viaDa(r)].join(' · '), lembrete: r.reminder || '' })) });
+    }
+    function telaReservar(s) {
+      const a = s.alvo, r = s.reservaRemarcar;
+      return htmlReservar({ quando: `${rotuloDoDia(diaDe(a.inicio), hojeBr())} · ${horaDe(a.inicio)}`, de: r ? `${rotuloDoDia(diaDe(r.startsAt), hojeBr())} ${horaDe(r.startsAt)}` : null,
+        profissional: a.profissional, oque: r ? rotuloDoServico(s, r) : s.opcao.rotulo, nome: s.nome, via: s.via, convenio: s.convenio, aviso: s.aviso });
+    }
+    function telaDesmarcarReserva(s) {
+      const r = s.reservaDesmarcar;
+      return htmlDesmarcarReserva({ quando: `${rotuloDoDia(diaDe(r.startsAt), hojeBr())} · ${horaDe(r.startsAt)}`, linha: [rotuloDoServico(s, r), r.professionalName].join(' · '), motivo: s.motivo, aviso: s.aviso });
+    }
     function telaFeito(s) {
       return `<div class="ag-feito" role="status"><b>${icone.ok} ${esc(s.feito.titulo)}</b><span>${esc(s.feito.linha)}</span>${(s.feito.avisos || []).map(w => `<span class="ag-mudo">Atenção: ${esc(w)}</span>`).join('')}<span class="ag-mudo">Já está na agenda da clínica. A mensagem pronta está no campo da conversa: revise e envie.</span></div>`;
     }
@@ -502,16 +651,20 @@
       const b = e.target.closest('[data-ag]'); if (!b || !st) return;
       const s = st, acao = b.dataset.ag, vagas = vagasAtuais(s);
       if (acao === 'recarregar') { st = novo(atual()); run(() => carregar(st)); return; }
-      if (acao === 'voltar') { s.tela = 'lista'; s.aviso = ''; s.alvo = null; desenhar(); if (s.vagas === null && !s.remarcar) void buscarVagas(s); return; }
-      if ((acao === 'escolher' || acao === 'escolher-dia') && !atual()?.patientId) { s.aviso = SEM_FICHA_PARA_MARCAR; desenhar(); return; }
+      if (acao === 'voltar') { s.tela = 'lista'; s.aviso = ''; s.alvo = null; s.reservaDesmarcar = null; desenhar(); if (s.vagas === null && !s.remarcar) void buscarVagas(s); return; }
       if (acao === 'escolher') { s.alvo = vagas[Number(b.dataset.i)]; s.tela = 'resumo'; s.aviso = ''; desenhar(); topo(); return; }
       if (acao === 'escolher-dia') { s.alvo = doDia(vagasDoMes(s) || [], s.dia, !s.profissionalId && !s.remarcar)[Number(b.dataset.i)]; if (!s.alvo) return; s.tela = 'resumo'; s.aviso = ''; desenhar(); topo(); return; }
       if (acao === 'confirmar') { run(confirmar); return; }
       if (acao === 'desmarcar') { run(desmarcar); return; }
+      if (acao === 'reservar') { run(reservar); return; }
+      if (acao === 'desmarcar-reserva') { run(desmarcarReserva); return; }
+      if (acao === 'via') { s.via = b.dataset.via; s.aviso = ''; desenhar(); return; }
+      if (acao === 'remarcar-reserva') { const r = (s.reservas || []).find(x => String(x.id) === b.dataset.id); if (r) comecarRemarcarReserva(r); return; }
+      if (acao === 'pedir-desmarcar-reserva') { s.reservaDesmarcar = (s.reservas || []).find(x => String(x.id) === b.dataset.id); s.motivo = ''; s.aviso = ''; s.tela = 'desmarcar'; desenhar(); topo(); return; }
       if (acao === 'ir-mensagem') { fecharFolhaNoCelular(); $('replyText').focus(); return; }
       if (acao === 'enviar-horarios') { enviarHorarios(); return; }
       if (acao === 'remarcar') { const a = (s.contexto?.appointments || []).find(x => String(x.id) === b.dataset.id); if (a) run(() => comecarRemarcar(a)); return; }
-      if (acao === 'cancelar-remarcar') { s.remarcar = null; s.ofertaRemarcar = null; s.aviso = ''; desenhar(); if (!s.vagas) void buscarVagas(s); return; }
+      if (acao === 'cancelar-remarcar') { s.remarcar = null; s.ofertaRemarcar = null; s.reservaRemarcar = null; s.aviso = ''; desenhar(); if (!s.vagas) void buscarVagas(s); return; }
       if (acao === 'pedir-desmarcar') { s.desmarcar = (s.contexto?.appointments || []).find(x => String(x.id) === b.dataset.id); s.motivo = ''; s.outroMotivo = ''; s.aviso = ''; s.tela = 'desmarcar'; desenhar(); return; }
       if (acao === 'mes' || acao === 'mes-hoje') {
         const meses = mesesParaEscolher(hojeBr()), atualI = meses.indexOf(s.mes);
@@ -528,10 +681,11 @@
       if (e.target.name === 'agMotivo') { s.motivo = e.target.value; s.aviso = ''; desenhar(); return; }
       const campo = e.target.closest?.('[data-ag-campo]')?.dataset.agCampo; if (!campo) return;
       if (campo === 'mes') { trocarMes(s, e.target.value); return; }
+      if (campo === 'convenio') { s.convenio = e.target.value; return; }
       if (campo === 'opcao') { s.opcao = opcoesDeAtendimento(s.catalogo).find(o => o.chave === e.target.value) || null; s.profissionalId = ''; s.dia = null; s.vagas = null; s.aviso = ''; void buscarVagas(s); }
       if (campo === 'profissional') { s.profissionalId = e.target.value; s.dia = null; s.vagas = null; s.aviso = ''; void buscarVagas(s); }
     });
-    document.addEventListener('input', e => { if (st && e.target.dataset?.agCampo === 'outro') st.outroMotivo = e.target.value; });
+    document.addEventListener('input', e => { if (st && e.target.dataset?.agCampo === 'outro') st.outroMotivo = e.target.value; if (st && e.target.dataset?.agCampo === 'nome') st.nome = e.target.value; });
 
     // Trocou de conversa ou de ficha: a aba recomeça na próxima vez que abrir (ou já, se estiver à vista).
     setInterval(() => {
