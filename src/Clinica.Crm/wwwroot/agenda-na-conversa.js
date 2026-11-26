@@ -249,16 +249,16 @@
         // A ponte marcou a ÚNICA ficha deste telefone e o servidor já a vinculou (com a trilha): relê a conversa.
         if (!atual().patientId && fichas.filter(f => f.autoVincular).length === 1) { await refresh(); if (!valido(s)) return; }
         const c = atual();
-        if (c.patientId) {
-          const historia = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking');
+        // Sem ficha a agenda também abre (nov/2026, "reserva de horário sem ficha", passo 1): vagas e "Enviar estes
+        // horários" não dependem de quem pergunta — a ponte busca com patientId 0. Marcar continua pedindo a ficha.
+        const historia = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking');
+        if (!valido(s)) return;
+        if (historia.enabled) {
+          s.catalogo = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking/catalog');
           if (!valido(s)) return;
-          if (historia.enabled) {
-            s.catalogo = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking/catalog');
-            if (!valido(s)) return;
-            const opcoes = opcoesDeAtendimento(s.catalogo);
-            s.opcao = opcoes.find(o => o.rotulo === c.specialtyName) || opcoes[0] || null;
-          } else s.semMarcar = 'Marcar horário novo ainda não está habilitado nesta instalação.';
-        }
+          const opcoes = opcoesDeAtendimento(s.catalogo);
+          s.opcao = opcoes.find(o => o.rotulo === c.specialtyName) || opcoes[0] || null;
+        } else s.semMarcar = 'Marcar horário novo ainda não está habilitado nesta instalação.';
       } catch (e) { if (valido(s)) s.erro = e.message; }
       finally { if (valido(s)) { s.carregando = false; desenhar(); if (s.catalogo && own(atual()) && !atual().closed) void buscarVagas(s); } }
     }
@@ -274,7 +274,7 @@
       const resultados = [];
       for (const p of lista) { // em fila: cada busca grava a oferta da conversa
         const oferta = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking/slots', { version: versao, query: {
-          phone: '', patientId: c.patientId, professionalId: p.id, roomId: null, serviceCode: s.opcao.servico, specialtyCode: s.opcao.especialidade,
+          phone: '', patientId: c.patientId || 0, professionalId: p.id, roomId: null, serviceCode: s.opcao.servico, specialtyCode: s.opcao.especialidade,
           duration: p.duration || 30, from: de, through: ate, after: '06:00:00', before: '22:00:00', weekdays: [0, 1, 2, 3, 4, 5, 6] } });
         if (!valido(s)) return null;
         resultados.push({ profissional: p, ofertaId: oferta.id, inicios: oferta.slots.slots });
@@ -283,7 +283,7 @@
     }
     async function buscarVagas(s) {
       if (!valido(s) || !s.opcao || !s.catalogo) return;
-      const c = atual(); if (!c.patientId || !own(c) || c.closed) return;
+      const c = atual(); if (!own(c) || c.closed) return;
       s.buscando = true; s.meses = {}; desenhar();
       try { const vagas = await consultarVagas(s, hojeBr(), fimDaJanela()); if (vagas) s.vagas = vagas; }
       catch (e) { if (valido(s)) s.aviso = e.message; }
@@ -379,6 +379,8 @@
     }
     function marcarPronta(on) { const b = $('mensagemPronta'); if (b) b.hidden = !on; $('replyText').classList.toggle('ag-realce', on); }
     function fecharFolha() { $('contactPanel').classList.remove('is-open'); $('toggleDetails')?.setAttribute('aria-expanded', 'false'); }
+    // Sem ficha (passo 1 da reserva sem ficha): o horário se manda; marcar pede a ficha — até a "Reserva sem ficha".
+    const SEM_FICHA_PARA_MARCAR = 'Para marcar este horário, busque ou cadastre a ficha da paciente. Os horários livres podem ser enviados agora, pelo "Enviar estes horários".';
     function enviarHorarios() {
       const s = st, c = atual(); if (!valido(s)) return;
       const vagas = vagasAtuais(s); if (!vagas.length) { toast('Nenhuma vaga para sugerir agora.'); return; }
@@ -396,8 +398,13 @@
       if (s.carregando) { el.innerHTML = '<p class="ag-vazio">Consultando a agenda da clínica…</p>'; return; }
       if (s.erro) { el.innerHTML = `<div class="ag-aviso ag-er"><b>Não foi possível abrir a agenda</b><span>${esc(s.erro)}</span><div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-ag="recarregar">Tentar de novo</button></div></div>`; return; }
       let h = secaoFicha(s, c);
-      if (!c.patientId) { el.innerHTML = h; return; }
       const podeMexer = own(c) && !c.closed;
+      if (!c.patientId) {
+        // Sem ficha: as vagas, o calendário e "Enviar estes horários" funcionam; escolher um horário explica o que falta.
+        if (!podeMexer) h += '<p class="ag-dica">Assuma a conversa para consultar as vagas daqui.</p>';
+        else h += secaoMarcar(s);
+        el.innerHTML = h; return;
+      }
       if (!podeMexer) h += '<p class="ag-dica">Assuma a conversa para marcar, remarcar ou desmarcar daqui.</p>';
       if (s.tela === 'resumo' && s.alvo) { el.innerHTML = h + telaResumo(s, c); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-pri" data-ag="confirmar" ${s.enviando ? 'disabled' : ''}>${s.enviando ? 'Gravando…' : s.remarcar ? 'Remarcar' : 'Marcar'}</button>`); return; }
       if (s.tela === 'desmarcar' && s.desmarcar) { el.innerHTML = h + telaDesmarcar(s); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-perigo ag-cheio" data-ag="desmarcar" ${!s.motivo || s.enviando ? 'disabled' : ''}>${s.enviando ? 'Desmarcando…' : 'Desmarcar'}</button>`); return; }
@@ -449,7 +456,9 @@
           convenio: ficha?.insurance, rotulo: s.opcao?.rotulo, duracao: prof ? (prof.duration || 30) : null });
       }
       h += '</section>';
-      if (s.aviso) h += `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>`;
+      if (s.aviso) h += s.aviso === SEM_FICHA_PARA_MARCAR
+        ? `<div class="ag-aviso" role="status"><b>Falta a ficha</b><span>${esc(s.aviso)}</span><div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-patient-search>Buscar ficha</button></div></div>`
+        : `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>`;
       const vagas = vagasAtuais(s);
       if (s.buscando || (!s.remarcar && s.vagas === null && !s.aviso) || (s.remarcar && !s.ofertaRemarcar && !s.aviso)) return h + '<p class="ag-vazio">Buscando vagas…</p>';
       h += `<section class="ag-sec"><h3>Próximas vagas ${vagas.length ? '<button type="button" class="ag-btn ag-txt ag-mini" data-ag="enviar-horarios">Enviar estes horários</button>' : ''}</h3><div class="ag-proximas">`
@@ -494,6 +503,7 @@
       const s = st, acao = b.dataset.ag, vagas = vagasAtuais(s);
       if (acao === 'recarregar') { st = novo(atual()); run(() => carregar(st)); return; }
       if (acao === 'voltar') { s.tela = 'lista'; s.aviso = ''; s.alvo = null; desenhar(); if (s.vagas === null && !s.remarcar) void buscarVagas(s); return; }
+      if ((acao === 'escolher' || acao === 'escolher-dia') && !atual()?.patientId) { s.aviso = SEM_FICHA_PARA_MARCAR; desenhar(); return; }
       if (acao === 'escolher') { s.alvo = vagas[Number(b.dataset.i)]; s.tela = 'resumo'; s.aviso = ''; desenhar(); topo(); return; }
       if (acao === 'escolher-dia') { s.alvo = doDia(vagasDoMes(s) || [], s.dia, !s.profissionalId && !s.remarcar)[Number(b.dataset.i)]; if (!s.alvo) return; s.tela = 'resumo'; s.aviso = ''; desenhar(); topo(); return; }
       if (acao === 'confirmar') { run(confirmar); return; }
