@@ -71,7 +71,7 @@ public sealed partial class Store
         if (result is not null) {
             var snapshot = FlowRead<ClinicSnapshot>(db, "clinic", "snapshot");
             if (snapshot is not null) FlowPut(db, "clinic", "snapshot", snapshot with { Appointments = snapshot.Appointments.Select(a => a.Id == result.AppointmentId && a.Revision == offer.Appointment.Revision
-                ? a with { StartsAt = result.StartsAt, Revision = result.Revision, Confirmation = "pending" } : a).ToArray() });
+                ? a with { StartsAt = result.StartsAt, Revision = result.Revision, Confirmation = "pending", Answer = "", AnsweredAt = null } : a).ToArray() }); // a resposta ("não vem") era do horário antigo
             foreach (var job in FlowJobs(db).Where(j => j.ConversationId == c.Id && j.Kind == "reschedule" && j.State == "attention" && j.Appointment?.Id == result.AppointmentId)) {
                 job.State = "done"; job.Description = "Remarcação confirmada pela clínica; comunicação ao paciente pendente de envio humano."; FlowPut(db, "flowjob", job.Id, job);
             }

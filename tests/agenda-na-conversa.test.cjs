@@ -1,0 +1,56 @@
+'use strict';
+// A agenda dentro da conversa (26/11/2026): as mensagens prontas (os textos do protótipo aprovado) e o que a aba oferece.
+// Só dados fictícios.
+const { test } = require('node:test'), assert = require('node:assert/strict');
+const A = require('../src/Clinica.Crm/wwwroot/agenda-na-conversa.js');
+const hoje = '2026-11-26'; // quinta
+const iso = (dia, hora) => `${dia}T${hora}:00-03:00`;
+
+test('rótulo do dia: hoje, amanhã e dia da semana com data', () => {
+  assert.equal(A.rotuloDoDia('2026-11-26', hoje), 'hoje');
+  assert.equal(A.rotuloDoDia('2026-11-27', hoje), 'amanhã');
+  assert.equal(A.rotuloDoDia('2026-12-03', hoje), 'qui 03/12');
+});
+
+test('as mensagens prontas são as do Clinica (RascunhosDaConversa e AgendaDaConversa, PR #408), palavra por palavra', () => {
+  // Os mesmos exemplos de tests/Clinica.Tests/AgendaDaConversaTests.cs (Hoje = quinta 26/11/2026).
+  assert.equal(A.Mensagens.marcado({ paciente: 'Maria das Graças', servico: 'Acupuntura', inicio: iso('2026-11-27', '10:00'), profissional: 'Dra. Helena' }, hoje),
+    'Pronto, Maria! Marquei a sua acupuntura para amanhã às 10:00 com a Dra. Helena. Qualquer coisa é só chamar.');
+  assert.equal(A.Mensagens.remarcado({ paciente: 'Maria', servico: 'Acupuntura', antes: iso('2026-11-26', '14:00'), inicio: iso('2026-11-27', '10:00'), profissional: 'Dra. Helena' }, hoje),
+    'Pronto, Maria! A sua acupuntura passou de hoje às 14:00 para amanhã às 10:00 com a Dra. Helena. Qualquer coisa é só chamar.');
+  assert.equal(A.Mensagens.desmarcado({ paciente: 'Maria', inicio: iso('2026-11-27', '10:00'), profissional: 'Dra. Helena' }, hoje),
+    'Maria, desmarquei o seu horário de amanhã às 10:00 com a Dra. Helena. Quando quiser remarcar, é só me chamar por aqui.');
+  const helena = [iso('2026-11-27', '08:30'), iso('2026-11-27', '10:00'), iso('2026-11-30', '14:00'), iso('2026-12-01', '09:00')].map(inicio => ({ inicio, profissional: 'Dra. Helena' }));
+  assert.equal(A.Mensagens.horarios({ paciente: 'Maria das Graças', servico: 'Acupuntura', profissional: 'Dra. Helena', vagas: helena }, hoje),
+    'Maria, tenho estes horários de acupuntura com a Dra. Helena: amanhã às 08:30, amanhã às 10:00 ou segunda-feira, 30/11 às 14:00. Qual fica melhor?');
+  // "Qualquer um": o mesmo horário de dois profissionais é UMA opção; o "(apenas)" do catálogo não vai à paciente.
+  const mesmaHora = [{ inicio: iso('2026-11-27', '13:30'), profissional: 'Bianca' }, { inicio: iso('2026-11-27', '13:30'), profissional: 'Joana' }, { inicio: iso('2026-11-27', '14:00'), profissional: 'Joana' }];
+  assert.equal(A.Mensagens.horarios({ paciente: 'Maria', servico: 'Acupuntura (apenas)', profissional: null, vagas: mesmaHora }, hoje),
+    'Maria, tenho estes horários de acupuntura: amanhã às 13:30 (Bianca) ou amanhã às 14:00 (Joana). Qual fica melhor?');
+  assert.equal(A.Mensagens.horarios({ paciente: 'Maria', servico: 'Acupuntura', profissional: null, vagas: [] }, hoje), null);
+  assert.equal(A.Mensagens.desmarcado({ paciente: '', inicio: iso('2026-12-03', '09:30'), profissional: 'Dr. Marcos' }, hoje),
+    'Olá! Desmarquei o seu horário de quinta-feira, 03/12 às 09:30 com o Dr. Marcos. Quando quiser remarcar, é só me chamar por aqui.');
+  assert.equal(A.quandoPorExtenso(iso('2026-11-29', '08:00'), hoje), 'domingo, 29/11 às 08:00');
+});
+
+test('todas as especialidades aparecem, desde que alguém atenda', () => {
+  const catalogo = {
+    services: [{ code: 'acup', name: 'Acupuntura', requiresSpecialty: false }, { code: 'cons', name: 'Consulta', requiresSpecialty: true }],
+    specialties: [{ code: 'dor', name: 'Clínica da dor' }, { code: 'gine', name: 'Ginecologia' }, { code: 'ninguem', name: 'Sem profissional' }],
+    professionals: [
+      { id: 1, name: 'Dra. Helena', qualifications: [{ serviceCode: 'acup', specialtyCode: null }] },
+      { id: 2, name: 'Dr. Marcos', qualifications: [{ serviceCode: 'cons', specialtyCode: 'dor' }] },
+      { id: 3, name: 'Dra. Sônia', qualifications: [{ serviceCode: 'cons', specialtyCode: 'gine' }] }]
+  };
+  const opcoes = A.opcoesDeAtendimento(catalogo);
+  assert.deepEqual(opcoes.map(o => o.rotulo), ['Acupuntura', 'Clínica da dor', 'Ginecologia']);
+  assert.deepEqual(A.profissionaisDe(catalogo, opcoes[1]).map(p => p.id), [2]);
+});
+
+test('vagas de vários profissionais numa lista só, por hora, e agrupadas por dia', () => {
+  const vagas = A.juntarVagas([
+    { profissional: { id: 1, name: 'Dra. Helena' }, ofertaId: 'o1', inicios: [iso('2026-11-27', '10:00'), iso('2026-11-28', '08:00')] },
+    { profissional: { id: 2, name: 'Dr. Túlio' }, ofertaId: 'o2', inicios: [iso('2026-11-27', '09:00')] }]);
+  assert.deepEqual(vagas.map(v => v.ofertaId), ['o2', 'o1', 'o1']);
+  assert.deepEqual(Object.keys(A.porDia(vagas)), ['2026-11-27', '2026-11-28']);
+});
