@@ -1,0 +1,422 @@
+'use strict';
+// A AGENDA DENTRO DA CONVERSA (26/11/2026, pedido do dono, proposta aprovada do Design SemDor:
+// Shared/Clinica/crm-ux/proposta/agenda-na-conversa/). A secretária marca, remarca, desmarca e confere vagas SEM sair da
+// conversa: a aba "Agenda" do painel do contato. Nenhuma regra de agenda mora aqui — tudo passa pelas rotas da conversa
+// que já falam com a ponte do Clinica:
+//   horários da paciente  GET  conversations/{id}/clinic-context        (a agenda da clínica, com a ficha conferida)
+//   vagas                 POST conversations/{id}/booking/slots         (BuscaDeVagas do Clinica, por profissional)
+//   marcar                POST .../booking/hold  →  .../booking/confirm (AgendaService.AgendarAsync)
+//   remarcar              POST .../scheduling/slots → .../scheduling/reschedule
+//   desmarcar             POST .../scheduling/cancel                    (CancelarAsync: suspende as guias)
+// Nada sai sozinho: depois de cada ação a mensagem pronta vai para o campo da conversa, para a secretária revisar e enviar.
+(function (raiz) {
+  const FUSO = 'America/Sao_Paulo';
+  const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+  // ---- datas no horário de Brasília (a agenda é da clínica, não do navegador) ----
+  const diaDe = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone: FUSO });            // "2026-11-27"
+  const horaDe = iso => new Date(iso).toLocaleTimeString('pt-BR', { timeZone: FUSO, hour: '2-digit', minute: '2-digit' });
+  const ddmm = dia => dia.slice(8, 10) + '/' + dia.slice(5, 7);
+  const semanaDe = dia => SEMANA[new Date(dia + 'T12:00:00Z').getUTCDay()];
+  /** "hoje", "amanhã" ou "sex 27/11" — o rótulo da proposta. */
+  function rotuloDoDia(dia, hoje) {
+    if (dia === hoje) return 'hoje';
+    const amanha = new Date(hoje + 'T12:00:00Z'); amanha.setUTCDate(amanha.getUTCDate() + 1);
+    if (dia === amanha.toISOString().slice(0, 10)) return 'amanhã';
+    return semanaDe(dia) + ' ' + ddmm(dia);
+  }
+  /** "14h", "8h30" — como se fala na mensagem. */
+  function horaFalada(iso) { const [h, m] = horaDe(iso).split(':'); return Number(h) + 'h' + (m === '00' ? '' : m); }
+  /** "Dra. Helena Duarte" → "Dra. Helena"; sem título, o primeiro nome e o sobrenome. */
+  function profissionalCurto(nome) {
+    const n = String(nome || '').trim().split(/\s+/);
+    return /^dra?\.?$/i.test(n[0] || '') ? n.slice(0, 2).join(' ') : n.slice(0, 2).join(' ');
+  }
+  /** "com a Dra. Helena", "com o Dr. Túlio", "com Helena Duarte" (sem título, sem artigo). */
+  function comQuem(nome) {
+    const curto = profissionalCurto(nome);
+    return /^dra\b/i.test(curto) ? 'com a ' + curto : /^dr\b/i.test(curto) ? 'com o ' + curto : curto ? 'com ' + curto : '';
+  }
+  const primeiroNome = nome => String(nome || '').trim().split(/\s+/)[0] || '';
+  const juntar = lista => lista.length <= 1 ? lista.join('') : lista.slice(0, -1).join(', ') + ' ou ' + lista[lista.length - 1];
+
+  // ---- AS MENSAGENS PRONTAS (os textos do protótipo aprovado; os mesmos dos apps Recepção/Gerente) ----
+  const Mensagens = {
+    marcado: ({ paciente, servico, inicio, profissional }, hoje) =>
+      `Pronto, ${primeiroNome(paciente)}! Marquei ${String(servico).toLowerCase()} para ${rotuloDoDia(diaDe(inicio), hoje)} às ${horaFalada(inicio)}${comQuem(profissional) ? ' ' + comQuem(profissional) : ''}. Qualquer coisa é só chamar.`,
+    remarcado: ({ paciente, servico, antes, inicio, profissional }, hoje) =>
+      `Pronto, ${primeiroNome(paciente)}! Sua sessão de ${String(servico).toLowerCase()} passou de ${rotuloDoDia(diaDe(antes), hoje)} às ${horaFalada(antes)} para ${rotuloDoDia(diaDe(inicio), hoje)} às ${horaFalada(inicio)}${comQuem(profissional) ? ' ' + comQuem(profissional) : ''}. Qualquer coisa é só chamar.`,
+    desmarcado: ({ paciente, inicio, profissional }, hoje) =>
+      `${primeiroNome(paciente)}, desmarquei seu horário de ${rotuloDoDia(diaDe(inicio), hoje)} às ${horaFalada(inicio)}${comQuem(profissional) ? ' ' + comQuem(profissional) : ''}. Quando quiser remarcar, é só me chamar por aqui.`,
+    /** "Enviar estes horários": 3 opções para a paciente escolher. */
+    horarios: ({ paciente, servico, profissional, vagas }, hoje) =>
+      `${primeiroNome(paciente)}, tenho estes horários de ${String(servico).toLowerCase()}${profissional ? ' ' + comQuem(profissional) : ''}: `
+      + juntar(vagas.map(v => `${rotuloDoDia(diaDe(v.inicio), hoje)} às ${horaFalada(v.inicio)}${profissional ? '' : ` (${profissionalCurto(v.profissional)})`}`))
+      + '. Qual fica melhor?'
+  };
+
+  // ---- o que a tela oferece (puro, com teste) ----
+  /**
+   * "Especialidade" da proposta = o atendimento da agenda: o serviço que não pede especialidade (Acupuntura, BSV…) e,
+   * para o que pede, cada especialidade. TODAS aparecem (decisão do dono), desde que alguém atenda.
+   */
+  function opcoesDeAtendimento(catalogo) {
+    const pedem = catalogo.services.filter(s => s.requiresSpecialty);
+    const opcoes = [];
+    for (const s of catalogo.services) {
+      if (!s.requiresSpecialty) opcoes.push({ chave: 's:' + s.code, rotulo: s.name, servico: s.code, especialidade: null });
+      else for (const e of catalogo.specialties)
+        opcoes.push({ chave: 'e:' + s.code + ':' + e.code, rotulo: pedem.length > 1 ? e.name + ' · ' + s.name : e.name, servico: s.code, especialidade: e.code });
+    }
+    return opcoes.filter(o => profissionaisDe(catalogo, o).length > 0);
+  }
+  /** Quem atende este atendimento (a mesma conferência das qualificações do painel antigo). */
+  function profissionaisDe(catalogo, opcao) {
+    return catalogo.professionals.filter(p =>
+      (!p.qualifications || p.qualifications.some(q => q.serviceCode === opcao.servico && (q.specialtyCode || null) === (opcao.especialidade || null)))
+      && (p.specialtyCode !== 'Psicologia' || opcao.especialidade === 'Psicologia'));
+  }
+  /** As vagas de vários profissionais numa lista só, em ordem de hora; no empate, pela ordem dos profissionais. */
+  function juntarVagas(porProfissional) {
+    return porProfissional.flatMap(({ profissional, ofertaId, inicios }) => inicios.map(inicio => ({ inicio, profissional: profissional.name, profissionalId: profissional.id, ofertaId })))
+      .sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+  }
+  const porDia = vagas => vagas.reduce((m, v) => { const d = diaDe(v.inicio); (m[d] ||= []).push(v); return m; }, {});
+
+  const api = { Mensagens, rotuloDoDia, horaFalada, profissionalCurto, comQuem, opcoesDeAtendimento, profissionaisDe, juntarVagas, porDia, diaDe };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+
+  // =========================================================================================================
+  // A TELA
+  // =========================================================================================================
+  function mount({ current: atual, $, esc, api: chamar, own, run, toast, refresh }) {
+    const hojeBr = () => diaDe(new Date().toISOString());
+    const icone = { ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg>', volta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+      seta: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>', ant: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
+      prox: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>' };
+
+    // A aba Agenda do painel do contato ganha a agenda (o que havia nela — a especialidade da conversa — fica embaixo).
+    const pane = document.querySelector('[data-side-pane="agenda"]');
+    pane.insertAdjacentHTML('afterbegin', '<div id="agendaConversa" class="ag" aria-live="polite"></div><div id="agendaConversaPe" class="ag-pe" hidden></div>');
+    document.getElementById('conversationAppointments')?.setAttribute('hidden', '');
+    // "Mensagem pronta. Revise e toque em enviar." acima do campo.
+    $('replyForm').insertAdjacentHTML('beforebegin', '<p id="mensagemPronta" class="ag-pronta" role="status" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg>Mensagem pronta. Revise e toque em enviar.</p>');
+    // A faixa some quando a secretária mexe no texto, quando o campo esvazia (mensagem enviada) e no envio.
+    $('replyText').addEventListener('input', e => { if (e.isTrusted || !$('replyText').value.trim()) marcarPronta(false); });
+    $('replyForm').addEventListener('submit', () => marcarPronta(false));
+    // O painel do contato alarga quando a aba Agenda está à vista (a agenda precisa de ~380 px).
+    const alargar = () => $('contactPanel').classList.toggle('ag-larga', !pane.hidden);
+    document.addEventListener('click', e => { if (e.target.closest('[data-side-tab]')) setTimeout(alargar, 0); });
+    alargar();
+
+    let st = null; // o estado da aba, preso a UMA conversa (troca de conversa = estado novo)
+    const corpo = () => $('agendaConversa'), pe = () => $('agendaConversaPe');
+    const valido = s => s && st === s && atual()?.id === s.id;
+
+    function novo(c) {
+      return { id: c.id, tela: 'lista', carregando: true, erro: '', contexto: null, fichas: [], catalogo: null, opcao: null, profissionalId: '',
+        vagas: null, buscando: false, mes: hojeBr().slice(0, 8) + '01', dia: null, vagasDoDia: null, alvo: null, remarcar: null, ofertaRemarcar: null,
+        desmarcar: null, motivo: '', outroMotivo: '', feito: null, aviso: '', enviando: false };
+    }
+
+    // ---- abrir (botão Agenda, "Agendar", "Remarcar" do aviso) ----
+    async function abrir({ remarcar } = {}) {
+      const c = atual(); if (!c) return;
+      // No notebook e no monitor largo o painel já está ao lado da conversa; só quando a largura o esconde (≤ 1279 px) ele abre
+      // por cima (e, no celular, em folha de tela cheia).
+      const painel = $('contactPanel'); painel.hidden = false;
+      if (getComputedStyle(painel).display === 'none') { painel.classList.add('is-open'); $('toggleDetails')?.setAttribute('aria-expanded', 'true'); }
+      document.querySelector('[data-side-tab="agenda"]')?.click(); alargar();
+      if (!st || st.id !== c.id) { st = novo(c); await carregar(st); }
+      if (remarcar && valido(st)) { const a = (st.contexto?.appointments || []).find(x => x.id === remarcar) || proximoHorario(); if (a) await comecarRemarcar(a); }
+      desenhar(); topo();
+    }
+    function topo() { const rolante = pane.closest('.contact-panel'); if (rolante) rolante.scrollTop = 0; pane.scrollTop = 0; }
+    function proximoHorario() { return (st?.contexto?.appointments || []).filter(a => a.status === 'scheduled').sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt))[0]; }
+
+    async function carregar(s) {
+      s.carregando = true; s.erro = ''; desenhar();
+      try {
+        const [fichas, contexto] = await Promise.all([chamar('conversations/' + encodeURIComponent(s.id) + '/patients'), chamar('conversations/' + encodeURIComponent(s.id) + '/clinic-context')]);
+        if (!valido(s)) return;
+        s.fichas = fichas; s.contexto = contexto;
+        // A ponte marcou a ÚNICA ficha deste telefone e o servidor já a vinculou (com a trilha): relê a conversa.
+        if (!atual().patientId && fichas.filter(f => f.autoVincular).length === 1) { await refresh(); if (!valido(s)) return; }
+        const c = atual();
+        if (c.patientId) {
+          const historia = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking');
+          if (!valido(s)) return;
+          if (historia.enabled) {
+            s.catalogo = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking/catalog');
+            if (!valido(s)) return;
+            const opcoes = opcoesDeAtendimento(s.catalogo);
+            s.opcao = opcoes.find(o => o.rotulo === c.specialtyName) || opcoes[0] || null;
+          } else s.semMarcar = 'Marcar horário novo ainda não está habilitado nesta instalação.';
+        }
+      } catch (e) { if (valido(s)) s.erro = e.message; }
+      finally { if (valido(s)) { s.carregando = false; desenhar(); if (s.catalogo && own(atual()) && !atual().closed) void buscarVagas(s); } }
+    }
+
+    // ---- vagas: uma busca por profissional elegível (a ponte calcula; o CRM só junta e ordena) ----
+    async function buscarVagas(s, { de, ate } = {}) {
+      if (!valido(s) || !s.opcao || !s.catalogo) return;
+      const c = atual(); if (!c.patientId || !own(c) || c.closed) return;
+      const lista = s.profissionalId ? profissionaisDe(s.catalogo, s.opcao).filter(p => String(p.id) === String(s.profissionalId)) : profissionaisDe(s.catalogo, s.opcao).slice(0, 6);
+      const hoje = hojeBr(), fim = new Date(hoje + 'T12:00:00Z'); fim.setUTCDate(fim.getUTCDate() + 30);
+      const periodo = { from: de || hoje, through: ate || fim.toISOString().slice(0, 10) };
+      if (!de) { s.buscando = true; desenhar(); }
+      try {
+        const versao = (await chamar('conversations/' + encodeURIComponent(s.id))).version;
+        const resultados = [];
+        for (const p of lista) { // em fila: cada busca grava a oferta da conversa
+          const oferta = await chamar('conversations/' + encodeURIComponent(s.id) + '/booking/slots', { version: versao, query: {
+            phone: '', patientId: c.patientId, professionalId: p.id, roomId: null, serviceCode: s.opcao.servico, specialtyCode: s.opcao.especialidade,
+            duration: p.duration || 30, from: periodo.from, through: periodo.through, after: '06:00:00', before: '22:00:00', weekdays: [0, 1, 2, 3, 4, 5, 6] } });
+          if (!valido(s)) return;
+          resultados.push({ profissional: p, ofertaId: oferta.id, inicios: oferta.slots.slots });
+        }
+        const vagas = juntarVagas(resultados);
+        if (de) { s.vagasDoDia = vagas.filter(v => diaDe(v.inicio) === de); }
+        else { s.vagas = vagas; }
+      } catch (e) { if (valido(s)) s.aviso = e.message; }
+      finally { if (valido(s)) { s.buscando = false; desenhar(); } }
+    }
+
+    // ---- remarcar: a busca da ponte para AQUELE horário (mesmo profissional e atendimento) ----
+    async function comecarRemarcar(a) {
+      const s = st, c = atual(); if (!valido(s)) return;
+      if (!own(c) || c.closed) { toast('Assuma a conversa antes de remarcar.'); return; }
+      s.remarcar = a; s.tela = 'lista'; s.dia = null; s.vagasDoDia = null; s.aviso = ''; desenhar();
+      try {
+        const versao = (await chamar('conversations/' + encodeURIComponent(s.id))).version;
+        const amanha = new Date(Date.now() + 36e5); // a partir de agora: a ponte devolve as próximas vagas do mesmo profissional
+        const oferta = await chamar('conversations/' + encodeURIComponent(s.id) + '/scheduling/slots', { version: versao, appointmentId: a.id, patientId: a.patientId, from: amanha.toISOString() });
+        if (!valido(s) || s.remarcar !== a) return;
+        s.ofertaRemarcar = oferta;
+      } catch (e) { if (valido(s)) s.aviso = e.message; }
+      finally { if (valido(s)) desenhar(); }
+    }
+    const vagasAtuais = s => s.remarcar ? (s.ofertaRemarcar?.slots || []).map(inicio => ({ inicio, profissional: s.remarcar.professional, ofertaId: s.ofertaRemarcar.id })) : (s.vagas || []);
+
+    // ---- confirmar (marcar ou remarcar) e desmarcar ----
+    async function confirmar() {
+      const s = st, c = atual(); if (!valido(s) || !s.alvo || s.enviando) return;
+      s.enviando = true; s.aviso = ''; desenhar();
+      const caminho = 'conversations/' + encodeURIComponent(s.id);
+      try {
+        if (s.remarcar) {
+          const antes = s.remarcar;
+          await chamar(caminho + '/scheduling/reschedule', { offerId: s.ofertaRemarcar.id, startsAt: s.alvo.inicio, patientConfirmed: true });
+          s.feito = { titulo: 'Remarcado', linha: `${rotuloDoDia(diaDe(s.alvo.inicio), hojeBr())} · ${horaDe(s.alvo.inicio)} · ${antes.specialtyName || ''} · ${profissionalCurto(antes.professional)}` };
+          pronta(Mensagens.remarcado({ paciente: c.patientName || c.name, servico: antes.specialtyName || 'consulta', antes: antes.startsAt, inicio: s.alvo.inicio, profissional: antes.professional }, hojeBr()));
+        } else {
+          // Marcar = reservar a vaga e confirmar no Clinica, no mesmo toque (o resumo É a confirmação explícita).
+          await chamar(caminho + '/booking/hold', { offerId: s.alvo.ofertaId, startsAt: s.alvo.inicio });
+          try { await chamar(caminho + '/booking/confirm', { offerId: s.alvo.ofertaId, patientConfirmed: true }); }
+          catch (e) { try { await chamar(caminho + '/booking/release', { offerId: s.alvo.ofertaId }); } catch { /* a reserva vence sozinha em 5 min */ } throw e; }
+          s.feito = { titulo: 'Marcado', linha: `${rotuloDoDia(diaDe(s.alvo.inicio), hojeBr())} · ${horaDe(s.alvo.inicio)} · ${s.opcao.rotulo} · ${profissionalCurto(s.alvo.profissional)}` };
+          pronta(Mensagens.marcado({ paciente: c.patientName || c.name, servico: s.opcao.rotulo, inicio: s.alvo.inicio, profissional: s.alvo.profissional }, hojeBr()));
+        }
+        s.tela = 'feito'; s.remarcar = null; s.ofertaRemarcar = null; s.alvo = null; s.vagas = null;
+        await recarregarHorarios(s);
+      } catch (e) { if (valido(s)) s.aviso = e.message; }
+      finally { if (valido(s)) { s.enviando = false; desenhar(); } }
+    }
+    async function desmarcar() {
+      const s = st, c = atual(); if (!valido(s) || !s.desmarcar || s.enviando) return;
+      const motivo = s.motivo === 'Outro motivo' ? s.outroMotivo.trim() : s.motivo;
+      if (motivo.length < 3) { s.aviso = 'Escreva o motivo do cancelamento.'; desenhar(); return; }
+      s.enviando = true; s.aviso = ''; desenhar();
+      try {
+        const a = s.desmarcar;
+        const r = await chamar('conversations/' + encodeURIComponent(s.id) + '/scheduling/cancel', { appointmentId: a.id, patientId: a.patientId, reason: motivo, patientConfirmed: true });
+        s.feito = { titulo: 'Desmarcado', linha: `${rotuloDoDia(diaDe(a.startsAt), hojeBr())} · ${horaDe(a.startsAt)} · ${a.specialtyName || ''} · ${profissionalCurto(a.professional)} · motivo: ${motivo.toLowerCase()}`, avisos: r.warnings || [] };
+        pronta(Mensagens.desmarcado({ paciente: c.patientName || c.name, inicio: a.startsAt, profissional: a.professional }, hojeBr()));
+        s.tela = 'feito'; s.desmarcar = null; s.vagas = null;
+        await recarregarHorarios(s);
+      } catch (e) { if (valido(s)) s.aviso = e.message; }
+      finally { if (valido(s)) { s.enviando = false; desenhar(); } }
+    }
+    async function recarregarHorarios(s) {
+      try { s.contexto = await chamar('conversations/' + encodeURIComponent(s.id) + '/clinic-context'); } catch { /* a lista se atualiza no próximo ciclo */ }
+      try { await refresh(); } catch { /* idem */ }
+    }
+
+    // ---- a mensagem pronta: vai para o campo, a secretária revisa e envia ----
+    function pronta(texto) {
+      const campo = $('replyText');
+      if (campo.value.trim() && campo.value.trim() !== texto) campo.value = campo.value.trimEnd() + '\n\n' + texto; else campo.value = texto;
+      campo.dispatchEvent(new Event('input', { bubbles: true })); marcarPronta(true);
+      if (matchMedia('(max-width: 760px)').matches) fecharFolha();
+    }
+    function marcarPronta(on) { const b = $('mensagemPronta'); if (b) b.hidden = !on; $('replyText').classList.toggle('ag-realce', on); }
+    function fecharFolha() { $('contactPanel').classList.remove('is-open'); $('toggleDetails')?.setAttribute('aria-expanded', 'false'); }
+    function enviarHorarios() {
+      const s = st, c = atual(); if (!valido(s)) return;
+      const vagas = vagasAtuais(s).slice(0, 3); if (!vagas.length) { toast('Nenhuma vaga para sugerir agora.'); return; }
+      const prof = s.remarcar ? s.remarcar.professional : s.profissionalId ? s.catalogo.professionals.find(p => String(p.id) === String(s.profissionalId))?.name : null;
+      pronta(Mensagens.horarios({ paciente: c.patientName || c.name, servico: s.remarcar ? (s.remarcar.specialtyName || 'consulta') : s.opcao.rotulo, profissional: prof, vagas: vagas.map(v => ({ inicio: v.inicio, profissional: v.profissional })) }, hojeBr()));
+    }
+
+    // =====================================================================================================
+    // O DESENHO
+    // =====================================================================================================
+    function desenhar() {
+      const s = st, c = atual(), el = corpo(); if (!el) return;
+      pe().hidden = true; pe().innerHTML = ''; pane.classList.remove('ag-decidindo');
+      if (!s || !c || s.id !== c.id) { el.innerHTML = ''; return; }
+      if (s.carregando) { el.innerHTML = '<p class="ag-vazio">Consultando a agenda da clínica…</p>'; return; }
+      if (s.erro) { el.innerHTML = `<div class="ag-aviso ag-er"><b>Não foi possível abrir a agenda</b><span>${esc(s.erro)}</span><div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-ag="recarregar">Tentar de novo</button></div></div>`; return; }
+      let h = secaoFicha(s, c);
+      if (!c.patientId) { el.innerHTML = h; return; }
+      const podeMexer = own(c) && !c.closed;
+      if (!podeMexer) h += '<p class="ag-dica">Assuma a conversa para marcar, remarcar ou desmarcar daqui.</p>';
+      if (s.tela === 'resumo' && s.alvo) { el.innerHTML = h + telaResumo(s, c); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-pri" data-ag="confirmar" ${s.enviando ? 'disabled' : ''}>${s.enviando ? 'Gravando…' : s.remarcar ? 'Remarcar' : 'Marcar'}</button>`); return; }
+      if (s.tela === 'desmarcar' && s.desmarcar) { el.innerHTML = h + telaDesmarcar(s); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Voltar</button><button type="button" class="ag-btn ag-perigo ag-cheio" data-ag="desmarcar" ${!s.motivo || s.enviando ? 'disabled' : ''}>${s.enviando ? 'Desmarcando…' : 'Desmarcar'}</button>`); return; }
+      if (s.tela === 'feito' && s.feito) { el.innerHTML = h + telaFeito(s); rodape(`<button type="button" class="ag-btn" data-ag="voltar">Ver a agenda</button><button type="button" class="ag-btn ag-pri" data-ag="ir-mensagem">Ir para a mensagem</button>`); return; }
+      h += secaoHorarios(s, c, podeMexer);
+      if (podeMexer) h += secaoMarcar(s);
+      el.innerHTML = h;
+    }
+    // Nas telas de decisão (resumo, desmarcar, feito) só a decisão aparece, com os botões presos embaixo do painel.
+    function rodape(html) { pe().hidden = false; pe().innerHTML = html; pane.classList.add('ag-decidindo'); }
+
+    function secaoFicha(s, c) {
+      let h = '<section class="ag-sec"><h3>Paciente</h3>';
+      if (c.patientId) {
+        const f = s.fichas.find(x => x.id === c.patientId);
+        const auto = (c.audit || []).slice().reverse().find(a => /ficha/i.test(a.action))?.action?.startsWith('Ficha vinculada pelo telefone');
+        const extra = f ? [`Ficha ${f.id}`, f.birthDate ? 'nasc. ' + f.birthDate.split('-').reverse().join('/') : '', f.insurance].filter(Boolean).join(' · ') : `Ficha ${c.patientId}`;
+        h += auto
+          ? `<div class="ag-cartao ag-ficha"><span class="ag-ok">${icone.ok}</span><div><b>${esc(c.patientName)}</b><small>${esc(extra)}</small><small class="ag-auto">Vinculada pelo telefone: é a única ficha com este número.</small><button type="button" class="ag-btn ag-txt ag-mini ag-trocar" data-patient-search>Não é esta pessoa? Trocar</button></div></div>`
+          : `<div class="ag-cartao ag-ficha"><span class="ag-ok">${icone.ok}</span><div><b>${esc(c.patientName)}</b><small>${esc(extra)}</small></div><button type="button" class="ag-btn ag-txt ag-mini" data-patient-search>Trocar</button></div>`;
+      } else {
+        const doTelefone = s.fichas.filter(f => f.phoneMatch);
+        if (doTelefone.length === 0) h += `<div class="ag-aviso"><b>Nenhuma ficha com este telefone</b><span>Busque pelo nome ou pelo documento. Se for paciente novo, cadastre no sistema da clínica e volte aqui.</span><div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-patient-search>Buscar ficha</button></div></div>`;
+        else h += `<div class="ag-aviso"><b>Confira a ficha antes de marcar</b><span>Este número aparece em ${doTelefone.length} ${doTelefone.length === 1 ? 'ficha' : 'fichas'}. A conversa continua normalmente.</span>`
+          + doTelefone.map(f => `<div class="ag-candidata"><div><b>${esc(f.name)}</b><small>${esc([f.birthDate ? 'nasc. ' + f.birthDate.split('-').reverse().join('/') : '', f.documentEnd ? 'CPF final ' + f.documentEnd : '', f.upcoming?.[0] ? 'horário ' + rotuloDoDia(diaDe(f.upcoming[0].startsAt), hojeBr()) : 'sem horário'].filter(Boolean).join(' · '))}</small></div><button type="button" class="ag-btn ag-mini" data-patient-confirm="${f.id}">É esta</button></div>`).join('')
+          + `<div class="ag-acoes"><button type="button" class="ag-btn ag-txt ag-mini" data-patient-search>Buscar outra ficha</button></div></div>`;
+      }
+      return h + '</section>';
+    }
+    // As mesmas palavras da agenda do balcão (CLAUDE.md, regra 2): "Não vem — remarcar", nunca "Confirmou" para quem não vem.
+    const SITUACAO = a => a.answer === 'not-coming' ? ['ag-av', 'Não vem — remarcar'] : a.answer === 'confirmed' ? ['ag-ok', 'Confirmou'] : ['ag-neu', 'Marcado'];
+    function secaoHorarios(s, c, podeMexer) {
+      const lista = (s.contexto?.appointments || []).filter(a => a.patientId === c.patientId && a.status === 'scheduled' && new Date(a.startsAt) > Date.now() - 2 * 36e5)
+        .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+      let h = `<section class="ag-sec"><h3>Horários de ${esc(primeiroNome(c.patientName))}</h3>`;
+      if (!lista.length) return h + '<p class="ag-vazio">Sem horário marcado.</p></section>';
+      return h + '<div class="ag-lista">' + lista.map(a => { const [tom, rot] = SITUACAO(a);
+        return `<div class="ag-item ${s.remarcar?.id === a.id ? 'ag-marca' : ''}"><div class="ag-linha"><div><b>${esc(rotuloDoDia(diaDe(a.startsAt), hojeBr()))} · ${esc(horaDe(a.startsAt))}</b><small>${esc([a.specialtyName, profissionalCurto(a.professional)].filter(Boolean).join(' · '))}</small></div><span class="ag-selo ${tom}">${esc(rot)}</span></div>`
+          + (podeMexer ? `<div class="ag-acoes"><button type="button" class="ag-btn ag-mini" data-ag="remarcar" data-id="${a.id}">Remarcar</button><button type="button" class="ag-btn ag-mini ag-perigo" data-ag="pedir-desmarcar" data-id="${a.id}">Desmarcar</button></div>` : '') + '</div>'; }).join('') + '</div></section>';
+    }
+    function secaoMarcar(s) {
+      if (s.semMarcar && !s.remarcar) return `<p class="ag-dica">${esc(s.semMarcar)}</p>`;
+      let h = `<section class="ag-sec"><h3>${s.remarcar ? 'Novo horário' : 'Marcar horário'}</h3>`;
+      if (s.remarcar) h += `<div class="ag-modo">Remarcando ${esc(rotuloDoDia(diaDe(s.remarcar.startsAt), hojeBr()))} ${esc(horaDe(s.remarcar.startsAt))}: escolha o novo horário <button type="button" class="ag-btn ag-txt ag-mini" data-ag="cancelar-remarcar">Cancelar</button></div>`;
+      else if (s.catalogo) {
+        const opcoes = opcoesDeAtendimento(s.catalogo), profs = s.opcao ? profissionaisDe(s.catalogo, s.opcao) : [];
+        const ficha = s.fichas.find(x => x.id === atual().patientId), prof = profs.find(p => String(p.id) === String(s.profissionalId)) || profs[0];
+        h += `<div class="ag-filtros"><label>Especialidade<select data-ag-campo="opcao">${opcoes.map(o => `<option value="${esc(o.chave)}" ${o.chave === s.opcao?.chave ? 'selected' : ''}>${esc(o.rotulo)}</option>`).join('')}</select></label>
+          <label>Profissional<select data-ag-campo="profissional"><option value="">Qualquer um</option>${profs.map(p => `<option value="${p.id}" ${String(p.id) === String(s.profissionalId) ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+          <div class="ag-info">${ficha?.insurance ? `<span class="ag-selo ag-neu">${esc(ficha.insurance)}</span>` : ''}<span>${esc(s.opcao?.rotulo || '')}${prof ? ' · ' + (prof.duration || 30) + ' min' : ''} · regras do convênio aplicadas pela agenda da clínica</span></div></div>`;
+      }
+      h += '</section>';
+      if (s.aviso) h += `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>`;
+      const vagas = vagasAtuais(s);
+      if (s.buscando || (!s.remarcar && s.vagas === null && !s.aviso) || (s.remarcar && !s.ofertaRemarcar && !s.aviso)) return h + '<p class="ag-vazio">Buscando vagas…</p>';
+      h += `<section class="ag-sec"><h3>Próximas vagas ${vagas.length ? '<button type="button" class="ag-btn ag-txt ag-mini" data-ag="enviar-horarios">Enviar estes horários</button>' : ''}</h3><div class="ag-proximas">`
+        + (vagas.slice(0, 3).map((v, i) => `<button type="button" class="ag-vaga" data-ag="escolher" data-i="${i}"><span><b>${esc(rotuloDoDia(diaDe(v.inicio), hojeBr()))} · ${esc(horaDe(v.inicio))}</b> <small>${esc(profissionalCurto(v.profissional))}</small></span>${icone.seta}</button>`).join('') || '<p class="ag-vazio">Nenhuma vaga nos próximos 30 dias com este filtro.</p>') + '</div></section>';
+      h += `<section class="ag-sec"><h3>Escolher o dia</h3>${calendario(s, vagas)}</section>`;
+      if (s.dia) {
+        const doDia = s.vagasDoDia ?? (porDia(vagas)[s.dia] || []);
+        h += `<section class="ag-sec"><h3>${esc(rotuloDoDia(s.dia, hojeBr()))} · ${doDia.length} ${doDia.length === 1 ? 'vaga' : 'vagas'}</h3>` + (doDia.length
+          ? '<div class="ag-slots">' + doDia.map((v, i) => `<button type="button" class="ag-slot" data-ag="escolher-dia" data-i="${i}">${esc(horaDe(v.inicio))}${s.profissionalId || s.remarcar ? '' : `<small>${esc(profissionalCurto(v.profissional).replace(/^Dra?\.\s*/, ''))}</small>`}</button>`).join('') + '</div>'
+          : '<p class="ag-vazio">Sem vagas neste dia. Os dias com ponto verde têm vaga.</p>') + '</section>';
+      }
+      return h;
+    }
+    function calendario(s, vagas) {
+      const [ano, mes] = s.mes.split('-').map(Number), ini = new Date(Date.UTC(ano, mes - 1, 1)), dias = new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+      const comVaga = new Set(vagas.map(v => diaDe(v.inicio))), hoje = hojeBr();
+      let g = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map(x => `<span class="ag-sem">${x}</span>`).join('') + '<span></span>'.repeat(ini.getUTCDay());
+      for (let k = 1; k <= dias; k++) {
+        const d = `${ano}-${String(mes).padStart(2, '0')}-${String(k).padStart(2, '0')}`, passado = d < hoje, tem = comVaga.has(d);
+        g += `<button type="button" class="ag-dia ${tem ? 'ag-tem' : ''} ${d === hoje ? 'ag-hoje' : ''} ${d === s.dia ? 'ag-sel' : ''}" ${passado ? 'disabled' : `data-ag="dia" data-dia="${d}"`} aria-label="${esc(rotuloDoDia(d, hoje))}${tem ? ', tem vaga' : ''}">${k}</button>`;
+      }
+      const nome = new Date(Date.UTC(ano, mes - 1, 15)).toLocaleDateString('pt-BR', { month: 'long', timeZone: 'UTC' });
+      return `<div class="ag-cal"><div class="ag-cal-topo"><button type="button" class="ag-icone" aria-label="Mês anterior" data-ag="mes" data-k="-1" ${s.mes <= hoje.slice(0, 8) + '01' ? 'disabled' : ''}>${icone.ant}</button><b>${esc(nome.charAt(0).toUpperCase() + nome.slice(1))} ${ano}</b><button type="button" class="ag-icone" aria-label="Próximo mês" data-ag="mes" data-k="1">${icone.prox}</button></div><div class="ag-grade">${g}</div></div>`;
+    }
+    function telaResumo(s, c) {
+      const a = s.alvo, rm = s.remarcar, ficha = s.fichas.find(x => x.id === c.patientId);
+      const conflito = (s.contexto?.appointments || []).find(x => x.patientId === c.patientId && x.status === 'scheduled' && x.id !== rm?.id && diaDe(x.startsAt) === diaDe(a.inicio));
+      const quando = `${rotuloDoDia(diaDe(a.inicio), hojeBr())} · ${horaDe(a.inicio)}`;
+      return `<button type="button" class="ag-btn ag-txt ag-mini ag-voltar" data-ag="voltar">${icone.volta} Voltar aos horários</button>
+        <section class="ag-sec"><h3>${rm ? 'Confirmar a remarcação' : 'Confirmar o horário'}</h3><div class="ag-cartao ag-resumo"><dl>
+        <dt>Paciente</dt><dd>${esc(c.patientName)} <span class="ag-selo ag-ok">ficha ${c.patientId}</span></dd>
+        <dt>Quando</dt><dd>${rm ? `<span class="ag-de-para"><s>${esc(rotuloDoDia(diaDe(rm.startsAt), hojeBr()))} ${esc(horaDe(rm.startsAt))}</s>${icone.seta}${esc(quando)}</span>` : esc(quando)}</dd>
+        <dt>Com</dt><dd>${esc(a.profissional)}</dd><dt>O quê</dt><dd>${esc(rm ? rm.specialtyName || 'Consulta' : s.opcao.rotulo)}</dd>${ficha?.insurance ? `<dt>Convênio</dt><dd>${esc(ficha.insurance)}</dd>` : ''}</dl></div></section>`
+        + (conflito ? `<div class="ag-aviso ag-er"><b>${esc(primeiroNome(c.patientName))} já tem horário neste dia</b><span>${esc(rotuloDoDia(diaDe(conflito.startsAt), hojeBr()))} · ${esc(horaDe(conflito.startsAt))} · ${esc(conflito.specialtyName || '')}. Marcar mesmo assim só se for de propósito (ex.: consulta + sessão).</span></div>` : '')
+        + (s.aviso ? `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>` : '')
+        + `<p class="ag-dica">Ao tocar em ${rm ? 'Remarcar' : 'Marcar'}, o horário vai para a agenda da clínica com as regras dela (convênio, prazo, conflito)${rm ? ' e o anterior é liberado' : ''}. A mensagem fica pronta no campo para você revisar.</p>`;
+    }
+    function telaDesmarcar(s) {
+      const a = s.desmarcar;
+      return `<button type="button" class="ag-btn ag-txt ag-mini ag-voltar" data-ag="voltar">${icone.volta} Voltar aos horários</button>
+        <section class="ag-sec"><h3>Desmarcar o horário</h3><div class="ag-cartao"><b>${esc(rotuloDoDia(diaDe(a.startsAt), hojeBr()))} · ${esc(horaDe(a.startsAt))}</b><div class="ag-mudo">${esc([a.specialtyName, a.professional].filter(Boolean).join(' · '))}</div></div></section>
+        <section class="ag-sec"><h3>Motivo (a agenda pede)</h3><div class="ag-motivos">${['Paciente pediu', 'A clínica precisou', 'Outro motivo'].map(m => `<label><input type="radio" name="agMotivo" value="${m}" ${s.motivo === m ? 'checked' : ''}> ${m}</label>`).join('')}
+        ${s.motivo === 'Outro motivo' ? `<input class="ag-outro" data-ag-campo="outro" maxlength="300" placeholder="Qual o motivo?" value="${esc(s.outroMotivo)}">` : ''}</div></section>`
+        + (s.aviso ? `<div class="ag-aviso ag-er" role="alert"><b>A agenda recusou</b><span>${esc(s.aviso)}</span></div>` : '')
+        + '<p class="ag-dica">O horário volta a ficar livre e as guias são suspensas pela agenda da clínica. Nenhuma mensagem sai sozinha: a mensagem pronta fica no campo para você revisar.</p>';
+    }
+    function telaFeito(s) {
+      return `<div class="ag-feito" role="status"><b>${icone.ok} ${esc(s.feito.titulo)}</b><span>${esc(s.feito.linha)}</span>${(s.feito.avisos || []).map(w => `<span class="ag-mudo">Atenção: ${esc(w)}</span>`).join('')}<span class="ag-mudo">Já está na agenda da clínica. A mensagem pronta está no campo da conversa: revise e envie.</span></div>`;
+    }
+
+    // ---- eventos ----
+    document.addEventListener('click', e => {
+      if (e.target.closest('[data-agenda-abrir]')) { e.preventDefault(); run(() => abrir()); return; }
+      if (e.target.closest('[data-patient-agenda]')) { e.preventDefault(); e.stopImmediatePropagation(); run(() => abrir({ remarcar: true })); return; }
+      const b = e.target.closest('[data-ag]'); if (!b || !st) return;
+      const s = st, acao = b.dataset.ag, vagas = vagasAtuais(s);
+      if (acao === 'recarregar') { st = novo(atual()); run(() => carregar(st)); return; }
+      if (acao === 'voltar') { s.tela = 'lista'; s.aviso = ''; s.alvo = null; desenhar(); if (s.vagas === null && !s.remarcar) void buscarVagas(s); return; }
+      if (acao === 'escolher') { s.alvo = vagas[Number(b.dataset.i)]; s.tela = 'resumo'; s.aviso = ''; desenhar(); topo(); return; }
+      if (acao === 'escolher-dia') { s.alvo = (s.vagasDoDia ?? porDia(vagas)[s.dia])[Number(b.dataset.i)]; s.tela = 'resumo'; s.aviso = ''; desenhar(); return; }
+      if (acao === 'confirmar') { run(confirmar); return; }
+      if (acao === 'desmarcar') { run(desmarcar); return; }
+      if (acao === 'ir-mensagem') { fecharFolhaNoCelular(); $('replyText').focus(); return; }
+      if (acao === 'enviar-horarios') { enviarHorarios(); return; }
+      if (acao === 'remarcar') { const a = (s.contexto?.appointments || []).find(x => String(x.id) === b.dataset.id); if (a) run(() => comecarRemarcar(a)); return; }
+      if (acao === 'cancelar-remarcar') { s.remarcar = null; s.ofertaRemarcar = null; s.aviso = ''; desenhar(); if (!s.vagas) void buscarVagas(s); return; }
+      if (acao === 'pedir-desmarcar') { s.desmarcar = (s.contexto?.appointments || []).find(x => String(x.id) === b.dataset.id); s.motivo = ''; s.outroMotivo = ''; s.aviso = ''; s.tela = 'desmarcar'; desenhar(); return; }
+      if (acao === 'mes') { const [y, m] = s.mes.split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + Number(b.dataset.k), 1)); s.mes = d.toISOString().slice(0, 10); s.dia = null; s.vagasDoDia = null; desenhar(); return; }
+      if (acao === 'dia') {
+        s.dia = b.dataset.dia; s.vagasDoDia = null; desenhar();
+        // Dia além das vagas já trazidas (a ponte devolve no máximo 80 por busca): pergunta só aquele dia.
+        const conhecidas = vagas.length ? diaDe(vagas[vagas.length - 1].inicio) : '';
+        if (!s.remarcar && (!conhecidas || s.dia > conhecidas)) void buscarVagas(s, { de: s.dia, ate: s.dia });
+      }
+    });
+    function fecharFolhaNoCelular() { if (matchMedia('(max-width: 760px)').matches) fecharFolha(); }
+    document.addEventListener('change', e => {
+      const s = st; if (!s) return;
+      if (e.target.name === 'agMotivo') { s.motivo = e.target.value; s.aviso = ''; desenhar(); return; }
+      const campo = e.target.closest?.('[data-ag-campo]')?.dataset.agCampo; if (!campo) return;
+      if (campo === 'opcao') { s.opcao = opcoesDeAtendimento(s.catalogo).find(o => o.chave === e.target.value) || null; s.profissionalId = ''; s.dia = null; s.vagas = null; s.aviso = ''; void buscarVagas(s); }
+      if (campo === 'profissional') { s.profissionalId = e.target.value; s.dia = null; s.vagas = null; s.aviso = ''; void buscarVagas(s); }
+    });
+    document.addEventListener('input', e => { if (st && e.target.dataset?.agCampo === 'outro') st.outroMotivo = e.target.value; });
+
+    // Trocou de conversa ou de ficha: a aba recomeça na próxima vez que abrir (ou já, se estiver à vista).
+    setInterval(() => {
+      const c = atual(), aberta = !document.querySelector('[data-side-pane="agenda"]')?.hidden && !$('contactPanel').hidden;
+      if (!c) { st = null; return; }
+      if (st && (st.id !== c.id || (st.fichaVista ?? c.patientId) !== c.patientId)) { st = null; marcarPronta(false); }
+      if (!st && aberta) { st = novo(c); st.fichaVista = c.patientId; run(() => carregar(st)); }
+      else if (st) st.fichaVista = c.patientId;
+    }, 700);
+    return { abrir };
+  }
+  raiz.AgendaNaConversa = { ...api, mount };
+})(typeof window !== 'undefined' ? window : globalThis);

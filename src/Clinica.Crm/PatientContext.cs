@@ -4,10 +4,11 @@ namespace Clinica.Crm;
 
 public sealed record ContextPatient(int Id, string Name);
 public sealed record ContextAppointment(int Id, int PatientId, string Name, DateTimeOffset StartsAt,
-    string SpecialtyName, string Professional, string Status, string Confirmation)
+    string SpecialtyName, string Professional, string Status, string Confirmation, string Answer = "")
 {
+    // A resposta ao lembrete (confirmou / não vem) vai junto: a aba Agenda da conversa a mostra no horário (26/11/2026).
     public static ContextAppointment From(ClinicAppointment a) => new(a.Id, a.PatientId, a.Name,
-        a.StartsAt, a.SpecialtyName, a.Professional, a.Status, a.Confirmation);
+        a.StartsAt, a.SpecialtyName, a.Professional, a.Status, a.Confirmation, a.Answer);
 }
 // The agenda needs the phone to open a conversation, but not a bridge revision or patient identifier.
 public sealed record ReceptionAppointment(int Id, string Name, string Phone, DateTimeOffset StartsAt,

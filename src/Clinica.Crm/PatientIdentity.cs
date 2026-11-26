@@ -18,7 +18,18 @@ public sealed class PatientIdentity(Store store, AccessPolicy access, IClinicCon
     {
         var c = access.Require(actor, conversationId);
         if (!clinic.Configured) throw new CrmException(409, "Conecte a agenda da clínica para identificar o paciente.");
-        return await clinic.Patients(new(c.Contact, string.IsNullOrWhiteSpace(query) ? null : query.Trim()), ct);
+        var cards = await clinic.Patients(new(c.Contact, string.IsNullOrWhiteSpace(query) ? null : query.Trim()), ct);
+        // A ficha se vincula SOZINHA quando o telefone tem exatamente UMA (26/11/2026, decisão do dono). Quem decide que é
+        // a única é o Clinica (a ponte marca AutoVincular); aqui só se grava, com a trilha, e a tela oferece "Não é esta
+        // pessoa? Trocar". Duas ou mais: a recepção escolhe (o telefone não é identidade). Vinculada uma vez, nunca troca
+        // sozinha — nem quando a recepção a desligou (a trilha guarda a escolha dela).
+        if (c.PatientId is null && string.IsNullOrWhiteSpace(query) && cards.Count(x => x.AutoVincular) == 1
+            && !c.Audit.Any(a => a.Action.StartsWith("Desligou a ficha", StringComparison.Ordinal)))
+        {
+            var unica = cards.Single(x => x.AutoVincular);
+            store.LinkPatient(conversationId, Store.VinculoPeloTelefone, unica.Id, unica.Name);
+        }
+        return cards;
     }
 
     public Conversation Link(string actor, string conversationId, PatientLink input)
@@ -33,11 +44,20 @@ public sealed class PatientIdentity(Store store, AccessPolicy access, IClinicCon
 
 public sealed partial class Store
 {
+    /// <summary>Quem "vinculou" quando foi a regra da ficha única pelo telefone (a trilha diz que foi o sistema).</summary>
+    public const string VinculoPeloTelefone = "Sistema";
+
     public Conversation LinkPatient(string id, string actor, int? patientId, string name) => Write(db =>
     {
         var c = Read(db, id);
         if (c.PatientId == patientId) return c;
         var who = settings.Agents.SingleOrDefault(a => a.Id == actor)?.Name ?? actor;
+        if (actor == VinculoPeloTelefone && patientId is not null && c.PatientId is null)
+        {
+            c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", $"Ficha vinculada pelo telefone (única com este número): {name} (nº {patientId})."));
+            c.PatientId = patientId; c.PatientName = name;
+            Save(db, c); return c;
+        }
         c.Audit.Add(new(DateTimeOffset.UtcNow, who, patientId is null
             ? $"Desligou a ficha {c.PatientName} desta conversa."
             : $"Identificou o paciente: ficha {name} (nº {patientId})."));

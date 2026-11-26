@@ -1,0 +1,88 @@
+# A agenda dentro da conversa do WhatsApp (26/11/2026)
+
+O dono pediu "agenda dentro da conversa do WhatsApp": marcar, desmarcar, remarcar e ver disponibilidade sem sair da conversa.
+
+A proposta aprovada é do Design SemDor e está em `Shared/Clinica/crm-ux/proposta/agenda-na-conversa/`. O Design SemDor faz o mesmo desenho nos apps Recepção e Gerente; este documento é a parte do CRM web e do celular.
+
+## Decisões do dono
+
+1. **Todas as especialidades aparecem**, desde que algum profissional atenda.
+2. **Toda a recepção marca e desmarca.** Não há permissão extra para desmarcar.
+3. **Os textos das mensagens prontas são os do protótipo.**
+4. **A ficha se vincula sozinha pelo telefone** quando o número tem exatamente UMA ficha:
+   - fica registrado na trilha e aparece "Não é esta pessoa? Trocar";
+   - com 2 ou mais fichas, a recepção escolhe;
+   - sem ficha, a tela pede para buscar.
+
+## Como funciona
+
+**Onde fica.** A aba **Agenda** do painel do contato, ao lado da conversa. Ela abre:
+- pelo botão **Agenda** no topo da conversa;
+- pelo "Agendar" do cartão do paciente;
+- pelo "Remarcar" da faixa do paciente;
+- pelo "Remarcar" de "Agenda e retornos".
+
+**Larguras:**
+- No notebook (1366 px), o painel alarga para 380 px e a lista de conversas encolhe para 272 px. A conversa continua visível e com o campo de mensagem ativo.
+- No celular (≤ 760 px), a aba vira uma folha de tela cheia. Ao concluir uma ação, volta para a conversa com a mensagem pronta.
+
+**Nenhuma regra de agenda nova.** Tudo passa pelas rotas da conversa que já falavam com a ponte do Clinica:
+
+| O quê | Rota (por conversa) | No Clinica |
+|---|---|---|
+| Horários da paciente | `GET clinic-context` | a agenda sincronizada |
+| Vagas | `POST booking/slots`, uma busca por profissional elegível, em fila | `BuscaDeVagas` |
+| Marcar | `POST booking/hold` → `booking/confirm` (no mesmo toque; o resumo é a confirmação) | `AgendaService.AgendarAsync` |
+| Remarcar | `POST scheduling/slots` → `scheduling/reschedule` | mesmo profissional e atendimento |
+| Desmarcar | `POST scheduling/cancel`, com motivo obrigatório | `CancelarAsync`, que suspende as guias |
+
+A recusa da agenda aparece no próprio painel, com a frase da ponte. Exemplos: prazo do convênio, conflito, vaga que deixou de existir.
+
+**Nada sai sozinho.** Depois de marcar, remarcar ou desmarcar, a mensagem pronta vai para o campo da conversa, com a faixa "Mensagem pronta. Revise e toque em enviar". "Enviar estes horários" cola 3 opções.
+
+Os textos ficam num lugar só: `wwwroot/agenda-na-conversa.js`, objeto `Mensagens`, com teste em `tests/agenda-na-conversa.test.cjs`.
+
+**A ficha pelo telefone.**
+- A ponte marca `ClinicPatientCard.AutoVincular`. É um campo no fim do record, com padrão `false`, e o `ClinicContracts.cs` continua idêntico nos dois repositórios.
+- A regra de ser a ÚNICA ficha do número mora no Clinica.
+- O CRM (`PatientIdentity.Candidates`) só grava, com a trilha "Ficha vinculada pelo telefone (única com este número)".
+- Nunca desfaz a escolha da recepção e nunca religa uma ficha que a recepção desligou.
+- Ponte antiga não manda o campo, então nada se vincula sozinho.
+
+**O painel antigo de agendar saiu inteiro.** O `booking.js` e o `booking.css`, com os campos de dias, horários e reserva de 5 minutos, foram removidos. As rotas continuam as mesmas.
+
+## 🧑‍💻 UX
+
+- Marcar passa a ser **Agenda → horário → Marcar → enviar**: 4 toques, sem perder a conversa de vista.
+- A conversa continua à vista no notebook.
+- No celular, a agenda é uma folha com alvos de 44 px e os botões de decisão presos embaixo.
+- O resumo antes de marcar mostra paciente, ficha, quando, com quem, o quê e convênio.
+- O mesmo dia com outro horário vira aviso.
+- "Não vem — remarcar" e "Confirmou" aparecem no horário, com a mesma palavra da agenda do balcão.
+
+## 🛠️ DX
+
+**Peças:**
+- um módulo de tela (`agenda-na-conversa.js` + `.css`), com as funções puras testadas em node;
+- o campo `AutoVincular` no contrato da ponte;
+- o vínculo automático em `PatientIdentity`, com `FichaPeloTelefoneTests`;
+- `ContextAppointment.Answer` (a resposta ao lembrete) na rota interna do CRM.
+
+**Para a próxima pessoa:**
+- a regra da agenda continua toda no Clinica;
+- se uma vaga "some", quem decidiu foi a ponte.
+
+## 🤝 CX
+
+- Menos troca de tela e menos horário errado: a ficha é conferida e a regra do convênio aparece na hora.
+- A paciente recebe a confirmação logo, porque a mensagem já vem escrita.
+- Sem custo novo: não há migração, e o SMS e o WhatsApp não mudam.
+- Risco: a ação usa as mesmas rotas que já estavam em produção (`CRM_BOOKING_ENABLED` e `CRM_SCHEDULING_ENABLED` estão ligadas).
+
+## O que não foi feito (e por quê)
+
+- **"Marcar como particular"** (saída do aviso de prazo do convênio, no protótipo): a ponte não oferece marcar fora do convênio. O aviso mostra a frase da agenda e a secretária escolhe outra data.
+- **"Ver vagas a partir de 05/12"** como botão: a recusa da ponte é uma frase, sem data estruturada. A secretária usa o calendário.
+- **"Cadastrar paciente"** quando o número não tem ficha: o CRM não cria ficha. A tela pede para buscar pelo nome ou pelo documento, ou cadastrar no sistema da clínica.
+- **O horário recém-marcado** aparece em "Horários de …" na próxima leitura da agenda (o ciclo da sincronização). O resumo "Marcado ✓" e a trilha já registram na hora.
+- **Vagas além das 80 primeiras** de cada busca: o calendário marca com ponto só os dias já conhecidos. Tocar num dia mais à frente busca aquele dia.

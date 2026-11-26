@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
 const source=fs.readFileSync('src/Clinica.Crm/wwwroot/app.js','utf8');
-const block=source.slice(source.indexOf('// Human-operated workflow;'),source.indexOf('globalThis.SemDorBooking?.mount'));
+const block=source.slice(source.indexOf('// Human-operated workflow;'),source.indexOf('// A agenda dentro da conversa (26/11/2026)'));
 function harness(api){
  const events={},forms={},elements={};
  const el=id=>elements[id]??=( {value:'',hidden:false,open:false,textContent:'',checked:true,focus(){},showModal(){this.open=true;},close(){this.open=false;events[id+':close']?.();},addEventListener(type,fn){events[id+':'+type]=fn;}} );

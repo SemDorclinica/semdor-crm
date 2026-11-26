@@ -626,7 +626,7 @@ $('patientContextDialog').addEventListener('close',()=>{patientContextData=null;
 $('patientContextBody').addEventListener('click',e=>{
  const button=e.target.closest('[data-context-reschedule]');if(!button)return;
  const appointment=patientContextData?.appointments.find(a=>String(a.id)===button.dataset.contextReschedule);
- if(appointment)run(()=>openScheduling(appointment));
+ if(appointment){$('patientContextDialog').close();run(()=>agendaNaConversa?.abrir({remarcar:appointment.id}));}
 });
 function prepareClinicConversation(name,phone){
  options('newConversationSender',senders(true));
@@ -876,7 +876,8 @@ $('schedulingHistory').addEventListener('click',e=>{
 $('schedulingDialog').addEventListener('close',()=>{schedulingContext=null;schedulingOffer=null;});
 
 
-globalThis.SemDorBooking?.mount({current:()=>current, $, esc, api, own, options, html, clinicTime, run, submit, toast, refresh});
+// A agenda dentro da conversa (26/11/2026): a aba Agenda do painel do contato. Substituiu o painel antigo de agendar (booking.js).
+const agendaNaConversa=globalThis.AgendaNaConversa?.mount({current:()=>current, $, esc, api, own, run, toast, refresh});
 const conversationWorkflow=globalThis.SemDorConversationWorkflow.mount({$,esc,html,api,run,refresh,toast,agent,date,own,current:()=>current,session:()=>session,page:()=>page,busy:()=>busy,open,renderDetail});
 const callbacksUi=globalThis.SemDorCallbacks.mount({$,esc,html,api,run,refresh,toast,error,agent,date,open,showPage,canManage,current:()=>current,session:()=>session,page:()=>page});
 const relationshipUi=globalThis.SemDorRelationship.mount({$,esc,html,api,run,toast,error,date,open,showPage,page:()=>page});const receptionUi=SemDorReception.mount({$,esc,api,run,toast,open,showPage,current:()=>current,reload:()=>refresh(),page:()=>page,renderToday:()=>renderToday(),session:()=>session});
