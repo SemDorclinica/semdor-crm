@@ -45,6 +45,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $jsTests = Get-ChildItem tests -Filter '*.test.cjs' | ForEach-Object { $_.FullName }
           node --test @jsTests
+      - name: Agenda da conversa sem corte (Chromium em 360, 390, 430 e 1366)
+        shell: pwsh
+        run: |
+          npm install --prefix tools/responsivo --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npx --prefix tools/responsivo playwright install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/responsivo/agenda-sem-corte.mjs
       - uses: actions/upload-artifact@v4
         with:
           name: semdor-crm-${{ github.sha }}
