@@ -46,17 +46,17 @@ public sealed partial class Store
     });
 
     /// <summary>
-    /// Pode "Tentar de novo"? A mensagem é da clínica, de gente (não automática), e falhou — ou ficou incerta há mais de 10 minutos
-    /// (antes disso ela pode ainda chegar, e repetir mandaria duas vezes). Devolve a original.
+    /// Pode "Tentar de novo"? A mensagem é da clínica, de gente (não automática), e falhou (a incerta se resolve sozinha: ConfirmacaoDoEnvio). Devolve a original.
     /// </summary>
     public Message PodeReenviar(string id, string messageId)
     {
         var c = Get(id);
         var m = c.Messages.FirstOrDefault(x => x.Id == messageId && x.Direction == "out") ?? throw new CrmException(404, "Mensagem não encontrada nesta conversa.");
         if (m.AgentId is null || m.Interactive is not null) throw new CrmException(400, "Esta mensagem foi da automação; ela não se reenvia por aqui.");
-        if (m.Status == "uncertain" && DateTimeOffset.UtcNow - m.At < TimeSpan.FromMinutes(10))
-            throw new CrmException(409, "Ainda não se sabe se esta mensagem saiu. Espere alguns minutos: se não aparecer como entregue, tente de novo.");
-        if (m.Status is not ("failed" or "uncertain")) throw new CrmException(409, "Esta mensagem não falhou.");
+        // Sem confirmação ainda (dez/2026): o CRM confere sozinho — webhook, um reenvio automático e, só então, a falha.
+        if (m.Status is "uncertain" or "sending")
+            throw new CrmException(409, "O envio desta mensagem ainda está sendo confirmado. Se não for confirmado em alguns minutos, ela aparece como não enviada.");
+        if (m.Status != "failed") throw new CrmException(409, "Esta mensagem não falhou.");
         if (c.Messages.Any(x => x.RetryOf == m.Id && x.Status is not "failed")) throw new CrmException(409, "Esta mensagem já foi enviada de novo.");
         return m;
     }

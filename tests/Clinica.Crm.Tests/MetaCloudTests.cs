@@ -70,16 +70,19 @@ public class MetaCloudTests
     }
 
     [Fact]
-    public void Status_casa_pelo_nosso_id_e_ignora_o_que_nao_e_nosso()
+    public void Status_traz_o_nosso_id_e_o_wamid_e_o_sem_id_segue_so_com_o_wamid()
     {
         var (_, rel) = MetaWebhooks.Parse(Json(Envelope("{" + Meta() + ",\"statuses\":[" +
             "{\"id\":\"wamid.X\",\"status\":\"delivered\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\",\"biz_opaque_callback_data\":\"nosso-1\"}," +
             "{\"id\":\"wamid.Y\",\"status\":\"read\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\",\"biz_opaque_callback_data\":\"nosso-2\"}," +
             "{\"id\":\"wamid.Z\",\"status\":\"failed\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\",\"biz_opaque_callback_data\":\"nosso-3\"}," +
-            "{\"id\":\"wamid.W\",\"status\":\"delivered\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\"}]}")), Opcoes);
+            "{\"id\":\"wamid.W\",\"status\":\"delivered\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\"}," +
+            "{\"id\":\"wamid.S\",\"status\":\"sent\",\"timestamp\":\"1760000000\",\"recipient_id\":\"5522988887777\",\"biz_opaque_callback_data\":\"nosso-4\"}]}")), Opcoes);
         // out/2026: a falha traz o motivo; sem "errors" no status, a frase genérica do WhatsApp. nov/2026: e o wamid da mensagem.
         Assert.Equal(new[] { new Receipt("nosso-1", "delivered", null, "wamid.X"), new Receipt("nosso-2", "seen", null, "wamid.Y"),
-            new Receipt("nosso-3", "failed", "O WhatsApp informou falha na entrega.", "wamid.Z") }, rel);
+            new Receipt("nosso-3", "failed", "O WhatsApp informou falha na entrega.", "wamid.Z"),
+            // dez/2026: sem o nosso id, o recibo segue com o wamid (o Store acha a mensagem por ele); "sent" confirma o envio (✓).
+            new Receipt("", "delivered", null, "wamid.W"), new Receipt("nosso-4", "accepted", null, "wamid.S") }, rel);
     }
 
     [Fact]

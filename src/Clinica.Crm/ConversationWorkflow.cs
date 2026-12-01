@@ -181,7 +181,8 @@ public sealed partial class Store {
     /// </summary>
     public static bool FalhaDeEnvioPendente(Conversation c)
     {
-        var falha = c.Messages.Where(m => m.Direction == "out" && m.Status is "failed" or "uncertain")
+        // Só a falha de verdade (dez/2026): "uncertain" agora se resolve sozinho em minutos (ConfirmacaoDoEnvio).
+        var falha = c.Messages.Where(m => m.Direction == "out" && m.Status == "failed")
             .Select(m => (DateTimeOffset?)m.At).Max();
         return falha is { } quando && !c.Messages.Any(m => m.At > quando
             && (m.Direction == "in" || m.Direction == "out" && m.Status is "delivered" or "seen" or "simulated"));

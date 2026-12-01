@@ -104,6 +104,13 @@ public sealed class Conversation
     public DateTimeOffset? AiHandoffAt { get; set; }
     public int AiTurnCount { get; set; }
     public string HandoffReason { get; set; } = "";
+    /// <summary>"Resolvido" (dez/2026, SituacaoDaConversa): quando, por quem e o motivo (null ou "scheduled" = Agendado).
+    /// Mensagem nova do paciente limpa os três.</summary>
+    public DateTimeOffset? ResolvedAt { get; set; }
+    public string? ResolvedBy { get; set; }
+    public string? ResolvedReason { get; set; }
+    /// <summary>A situação na lista: "resolved" | "window-closed" | "attend" (<see cref="SituacaoDaConversa.Estado"/>).</summary>
+    public string InboxState => SituacaoDaConversa.Estado(this, DateTimeOffset.UtcNow);
 }
 public sealed class Message
 {

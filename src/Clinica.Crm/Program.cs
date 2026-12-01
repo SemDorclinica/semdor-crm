@@ -57,7 +57,9 @@ builder.Services.AddSingleton<ISemDorSecretaria>(sp => sp.GetRequiredService<Set
 builder.Services.AddHostedService<SemDorTriagemWorker>();
 // Transcrição de áudio (§17): DESLIGADA — a IA do @SemDor (Anthropic) não aceita áudio; outro provedor é decisão do dono.
 builder.Services.AddSingleton<ITranscricaoDeAudio>(sp => sp.GetRequiredService<Settings>().Demo ? new TranscricaoDeDemonstracao() : new TranscricaoDesligada());
-builder.Services.AddHostedService<EnviosAgendadosWorker>(); // "enviar mais tarde" (§16): sem agendamento, a volta não faz nada
+builder.Services.AddHostedService<EnviosAgendadosWorker>();
+builder.Services.AddSingleton<ConfirmacaoDoEnvioWorker>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<ConfirmacaoDoEnvioWorker>()); // status real do envio (dez/2026) // "enviar mais tarde" (§16): sem agendamento, a volta não faz nada
 // Coexistência (nov/2026): a importação do histórico do celular só existe com CRM_IMPORTAR_HISTORICO_CELULAR=true.
 if (HistoryImport.Ligado(builder.Configuration)) builder.Services.AddHostedService<HistoryImportWorker>();
 // A auditoria do atendimento (CRM_QUALITY_SEMDOR_ENABLED, AuditoriaDoAtendimento.cs): a amostra da semana e as notas
@@ -127,6 +129,10 @@ RecoveryGuard.ValidateStartup(settings, app.Configuration);
 using var installationLock = new FileStream(settings.Database + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 DeploymentCheck.RequireExisting(settings, app.Configuration);
 app.Services.GetRequiredService<Store>();
+// "Resolvido / Não resolvido" (dez/2026): a migração ÚNICA das notas de status da recepção (SituacaoDaConversa).
+{ var m = app.Services.GetRequiredService<Store>().MigrarNotasDeStatus();
+  app.Logger.LogInformation("Situação das conversas (migração das notas): {Resolvidas} resolvida(s), {Agendadas} agendada(s); {Depois} com mensagem do paciente depois da nota e {Outra} com nota mais recente que não é de status ficaram a atender.",
+      m.Resolvidas, m.Agendadas, m.PacienteEscreveuDepois, m.NotaMaisRecenteNaoEStatus); }
 // O tipo de mensagem do WhatsApp que o CRM não mostra (ou descarta por não ser conteúdo) vai ao log: só o NOME do tipo.
 MetaWebhooks.AoTipoNaoMostrado = tipo => app.Logger.LogWarning("WhatsApp: tipo de mensagem não mostrado na conversa: {Tipo}", tipo);
 // TROCA PARA O NÚMERO OFICIAL (nov/2026): com META_WA_REMETENTE_ANTERIOR (o número aposentado, só dígitos), as
@@ -288,7 +294,7 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     var fixadas = store.Fixadas(actor).ToHashSet();
     var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); var triagens = store.Triagens(); var visiveis = access.Conversations(actor,snapshot.Conversations);
     object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
-    c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
+    c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), inboxState = c.InboxState, c.ResolvedAt, c.ResolvedBy, c.ResolvedReason, resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
     // As mensagens importadas do celular (coexistência) não contam como não lidas: são passado.
     incomingCount = c.Messages.Count(m => m.Direction == "in" && m.Status != HistoryImport.StatusImportada),
@@ -573,6 +579,7 @@ api.MapPost("/conversations/{id}/specialty",(string id,SpecialtyChange input,Htt
 api.MapPost("/tasks", (CrmTask input, HttpContext ctx, WorkspaceStore workspace, Store store) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;ctx.RequestServices.GetRequiredService<AccessPolicy>().TaskWrite(actor,input);return workspace.SaveTask(input,actor,store);});
 api.MapPost("/quick-replies", (QuickReply input, HttpContext ctx, WorkspaceStore workspace) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;workspace.RequireManager(actor);return workspace.SaveQuickReply(input,actor);});
 api.MapPost("/conversations/{id}/{action:regex(^(claim|transfer|reopen)$)}", (string id, string action, Change change, HttpContext ctx, Store store) => action == "transfer" ? store.RequestTransfer(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, new(change.Version, Guid.NewGuid().ToString(), change.AgentId, change.Queue ?? "", change.Note)) : store.Change(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, action, change));
+api.MapPost("/conversations/{id}/resolved", (string id, MarcarResolvido input, HttpContext ctx, Store store) => store.MarcarSituacao(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
 api.MapPost("/conversations/{id}/reassign", (string id, Change change, HttpContext ctx, Store store) => store.Reassign(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, change));
 // Nov/2026: o encerramento saiu das telas (só automático: inatividade e fim do dia). A rota fica para os apps antigos ainda instalados.
 api.MapPost("/conversations/{id}/close", (string id, ServiceClose input, HttpContext ctx, Store store) => store.CloseService(id,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,input));

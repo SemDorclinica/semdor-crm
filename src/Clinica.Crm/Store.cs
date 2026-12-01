@@ -33,7 +33,9 @@ public sealed partial class Store
         else if (settings.Production) InitializeProductionObserver();
         // After a process interruption, never automatically resend an ambiguous submission.
         Write(db => { foreach (var c in All(db)) { var changed = false;
-            foreach (var m in c.Messages.Where(m => m.Status == "sending")) { m.Status = "uncertain"; m.Error = "Envio interrompido. Confira no provedor antes de tentar novamente."; changed = true; }
+            // Interrompido não se reenvia sozinho (pode ter saído): fica na conferência, e sem recibo vira falha (ConfirmacaoDoEnvio).
+            foreach (var m in c.Messages.Where(m => m.Status == "sending")) { m.Status = "uncertain"; m.Error = "Envio interrompido. Confira no provedor antes de tentar novamente."; changed = true;
+                if (FlowRead<ConferenciaDoEnvio>(db, "send-check", m.Id) is null) FlowPut(db, "send-check", m.Id, new ConferenciaDoEnvio(c.Id, m.Id, 2, DateTimeOffset.UtcNow, false)); }
             if (changed) Save(db, c, bump: false);
         } return true; });
     }
@@ -207,6 +209,7 @@ public sealed partial class Store
                 Animated = item.Animated, ReplyToId = OrdemDaConversa.Citacao(c, item.ReplyTo),
                 ReactionTo = item.ReactionTo is null ? null : ReagirDoPaciente(c, item) });
             if (item.At > c.LastIncoming) c.LastIncoming = item.At;
+            VoltarParaAAtender(c, item.At);
             if (item.Anuncio is not null) MarcarAnuncio(db, c, item.Anuncio, "Anúncio da Meta");
             if(c.AttendanceMode=="ai"&&item.At>=c.LastIncoming)CancelAi(db,c);
             if (c.Closed) { c.ReturnAgentId = c.AgentId; c.Closed = false; c.ClosedAt = null; c.AgentId = null; c.AttendanceMode = "assisted"; c.HumanRequestedAt = null; c.HumanTakenAt = null; c.AiSessionStartedAt = null; c.AiHandoffAt = null; c.AiTurnCount = 0; c.HandoffReason = ""; c.Audit.Add(new(DateTimeOffset.UtcNow, "Sistema", "Reaberta após nova mensagem")); }
@@ -339,23 +342,37 @@ public sealed partial class Store
     public void Complete(string id, string messageId, SendResult result) => Write(db =>
     {
         var c = Read(db, id); var m = c.Messages.Single(m => m.Id == messageId && m.Direction == "out");
-        if (m.Status is "sending" or "uncertain") { m.Status = result.Status; m.Error = result.Error; m.ProviderId ??= result.ProviderId; Save(db, c, bump: false); }
+        if (m.Status is "sending" or "uncertain") { m.Status = result.Status; m.Error = result.Error; m.ProviderId ??= result.ProviderId; Save(db, c, bump: false);
+            // Sem confirmação: o webhook ainda pode resolver; senão, um reenvio só (ConfirmacaoDoEnvio).
+            if (result.Status == "uncertain") ConferirDepois(db, c, m, podeReenviar: true, DateTimeOffset.UtcNow); }
         else if (m.ProviderId is null && result.ProviderId is not null) { m.ProviderId = result.ProviderId; Save(db, c, bump: false); }
+        GuardarWamid(db, c.Id, m);
         if (result.Status is "accepted" or "delivered" or "seen" or "simulated") PlanContactNotice(db, c, m);
         CaptureLearning(db, c, m);
         return true;
     });
     public void Receipts(IReadOnlyList<Receipt> batch) => Write(db =>
     {
-        foreach (var item in batch)
+        foreach (var recibo in batch)
         {
+            // O nosso id (biz_opaque_callback_data) e, sem ele, o wamid guardado (dez/2026).
+            var nosso = recibo.Id is { Length: > 0 } ? recibo.Id : MensagemPeloWamid(db, recibo.ProviderId);
+            if (nosso is null) continue;
+            var item = recibo with { Id = nosso };
             using var cmd = db.CreateCommand(); cmd.CommandText = "SELECT conversation_id FROM outgoing WHERE id=$id"; cmd.Parameters.AddWithValue("$id", item.Id);
             if (cmd.ExecuteScalar() is not string id) continue;
             var c = Read(db, id); var m = c.Messages.Single(m => m.Direction == "out" && m.Id == item.Id);
             // O wamid chega em todo recibo: guardado, a reação e a citação a esta mensagem passam a funcionar.
             var guardouId = m.ProviderId is null && item.ProviderId is not null;
-            if (guardouId) m.ProviderId = item.ProviderId;
+            if (guardouId) { m.ProviderId = item.ProviderId; GuardarWamid(db, c.Id, m); }
             if (m.Status == "seen" || (m.Status == "delivered" && item.Status != "seen")) { if (guardouId) Save(db, c, bump: false); continue; }
+            // "sent" da Meta (dez/2026): saiu. Tira do relógio (e da falha que o CRM declarou por falta de confirmação);
+            // não desfaz uma falha que a própria Meta mandou.
+            if (item.Status == "accepted") {
+                if (m.Status is "sending" or "uncertain" || FalhaPorFaltaDeConfirmacao(m)) { m.Status = "accepted"; m.Error = null; Save(db, c, bump: false); PlanContactNotice(db, c, m); }
+                else if (guardouId) Save(db, c, bump: false);
+                continue;
+            }
             if (item.Status is "delivered" or "seen" or "failed") {
                 m.Status = item.Status; m.Error = item.Status == "failed" ? item.Reason ?? "O provedor informou falha na entrega." : null; Save(db,c,bump:false);
                 CaptureLearning(db, c, m);

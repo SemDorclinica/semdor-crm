@@ -131,9 +131,12 @@ public static class MetaWebhooks
                     foreach (var s in sts.EnumerateArray())
                     {
                         var nosso = Str(s, "biz_opaque_callback_data");
-                        var estado = Str(s, "status") switch { "delivered" => "delivered", "read" => "seen", "failed" => "failed", _ => "" };
+                        // "sent" = a Meta aceitou e mandou (✓): é o que confirma o envio cuja resposta HTTP se perdeu (dez/2026).
+                        var estado = Str(s, "status") switch { "sent" => "accepted", "delivered" => "delivered", "read" => "seen", "failed" => "failed", _ => "" };
                         var wamid = Str(s, "id") is { Length: > 0 and <= 300 } w ? w : null;
-                        if (nosso.Length is > 0 and <= 300 && estado != "") relatorios.Add(new(nosso, estado, estado == "failed" ? MotivoDaFalha(s) : null, wamid));
+                        // Sem o nosso id, o recibo segue só com o wamid: o Store acha a mensagem pelo wamid guardado.
+                        if (estado != "" && (nosso.Length is > 0 and <= 300 || wamid is not null))
+                            relatorios.Add(new(nosso.Length is > 0 and <= 300 ? nosso : "", estado, estado == "failed" ? MotivoDaFalha(s) : null, wamid));
                     }
             }
         }
