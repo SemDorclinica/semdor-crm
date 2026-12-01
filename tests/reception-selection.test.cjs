@@ -21,7 +21,7 @@ function harness(conversations){
  Object.assign(elements,{onlyUnread:{checked:false},activeInboxFilters:{},activeInboxFilterText:{},nextWaiting:{},serviceQueueSummary:{}});
  elements.responseFilter.value='all';elements.sortConversations.value='recent';
  const events={},opened=[],notices=[];
- const context={WorkspaceTools,conversations,current:null,filter:'all',session:{agentId:'ana'},Date,
+ const context={WorkspaceTools,SituacaoDaConversa:require('../src/Clinica.Crm/wwwroot/situacao-da-conversa.js'),situacao:'attend',conversations,current:null,filter:'all',session:{agentId:'ana'},Date,
   $:id=>elements[id],name:c=>c.name,card:c=>({tags:c.tags}),specialtyName:code=>code==='acu'?'Acupuntura':'Psiquiatria',agent:id=>id==='ana'?'Ana · recepção':'Bia · recepção',
   html:(id,value)=>elements[id].content=value,on:(id,event,handler)=>events[id]=handler,run:fn=>fn(),open:async id=>opened.push(id),toast:value=>notices.push(value)};
  vm.createContext(context);vm.runInContext(functionCode+'\n'+responseCode+'\n'+filterCode+'\n'+clickCode+'\n'+queueCode,context);
@@ -65,9 +65,11 @@ test('Meus não avança para uma conversa aberta sem responsável',()=>{
  h.context.filter='mine';assert.equal(h.context.nextInboxConversation(),null);
  h.context.filter='all';assert.equal(h.context.nextInboxConversation().id,'waiting');
 });
-test('nov/2026: Todos e a busca mostram as encerradas; Novos e Meus só as abertas',()=>{
- const h=harness([record('aberta'),record('antiga',{closed:true,name:'Paciente Fictícia Antiga'})]);
- h.context.filter='all';assert.deepEqual(h.context.inboxSelection().map(c=>c.id).sort(),['aberta','antiga']);
+test('dez/2026: as abas da situação — A atender só as abertas, Resolvidos as resolvidas (que o servidor conclui); a busca acha todas',()=>{
+ const h=harness([record('aberta'),record('antiga',{closed:true,name:'Paciente Fictícia Antiga'}),record('resolvida',{closed:true,inboxState:'resolved'})]);
+ h.context.filter='all';assert.deepEqual(h.context.inboxSelection().map(c=>c.id),['aberta']);
+ h.context.situacao='resolved';assert.deepEqual(h.context.inboxSelection().map(c=>c.id),['resolvida']);
+ h.context.situacao='attend';
  h.context.filter='waiting';assert.deepEqual(h.context.inboxSelection().map(c=>c.id),['aberta']);
  h.elements.search.value='Fictícia Antiga';assert.deepEqual(h.context.inboxSelection().map(c=>c.id),['antiga']);
 });
