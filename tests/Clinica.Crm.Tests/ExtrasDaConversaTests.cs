@@ -48,7 +48,7 @@ public class ExtrasDaConversaTests : IDisposable
         Assert.Equal("Texto do áudio", store.SalvarTranscricao(id, "wamid.a1", "Texto do áudio").Messages[0].Transcript);
     }
 
-    [Fact] public void Tentar_de_novo_so_vale_para_falha_de_gente_e_incerta_antiga()
+    [Fact] public void Tentar_de_novo_so_vale_para_falha_de_gente()
     {
         store.Receive([new Incoming("wamid.p1", "5522999990000", "5522988887777", "Paciente", "Oi", "TEXT", DateTimeOffset.UtcNow)]);
         var id = store.List().Single().Id;
@@ -58,7 +58,8 @@ public class ExtrasDaConversaTests : IDisposable
 
         var r2 = store.Reserve(id, "ana", new Reply(store.Get(id).Version, Guid.NewGuid().ToString("D"), "De novo"));
         store.Complete(id, r2.Message.Id, new SendResult("uncertain", "A Meta não confirmou."));
-        Assert.StartsWith("Ainda não se sabe se esta mensagem saiu.", Assert.Throws<CrmException>(() => store.PodeReenviar(id, r2.Message.Id)).Message);
+        // dez/2026: a sem confirmação o CRM confere sozinho (webhook, um reenvio e só então a falha) — não se reenvia à mão.
+        Assert.StartsWith("O envio desta mensagem ainda está sendo confirmado.", Assert.Throws<CrmException>(() => store.PodeReenviar(id, r2.Message.Id)).Message);
 
         var r3 = store.Reserve(id, "ana", new Reply(store.Get(id).Version, Guid.NewGuid().ToString("D"), "Falhou"));
         store.Complete(id, r3.Message.Id, new SendResult("failed", "A Meta recusou."));
