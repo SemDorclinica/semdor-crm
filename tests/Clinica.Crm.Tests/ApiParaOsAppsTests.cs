@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "8ed3df138fb5676e92e83b758da83726f5632558a361bb0429692f729e819bef";
+    const string HashDoContrato = "4dce95932f6bcdb2be4d01067f197d79562974758bc04e20102b83690bf2d964";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -125,6 +125,24 @@ public sealed class ApiParaOsAppsTests : IDisposable
         // read → 200 sem corpo; a contagem de não lidas é de QUEM pediu.
         Assert.Equal(HttpStatusCode.OK, (await Postar(ana, $"/api/conversations/{id}/read", new AppReadMarker(1))).StatusCode);
         Assert.Equal(0, Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations")))).Unread);
+    }
+
+    // Dez/2026: "Resolvido / Não resolvido" nos apps — o AppResolved vai pela rota do CRM e a situação volta na lista e na conversa.
+    [Fact] public async Task Resolvido_vai_pelo_AppResolved_e_volta_na_lista_e_na_conversa()
+    {
+        var id = Receber(Paciente, "Paciente fictício", "Bom dia");
+        using var ana = await PeloBilhete();
+        var linha = Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations"))));
+        Assert.Equal(("attend", (DateTimeOffset?)null), (linha.InboxState, linha.ResolvedAt));
+
+        var c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/resolved", new AppResolved(linha.Version, true, "scheduled"))));
+        Assert.Equal(("resolved", "ana", "scheduled", true), (c.InboxState, c.ResolvedBy, c.ResolvedReason, c.Closed));
+        linha = Assert.Single(Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations"))));
+        Assert.Equal(("resolved", "ana", "scheduled"), (linha.InboxState, linha.ResolvedBy, linha.ResolvedReason));
+        Assert.NotNull(linha.ResolvedAt);
+
+        c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/resolved", new AppResolved(c.Version, false))));
+        Assert.Equal(("attend", false), (c.InboxState, c.Closed));
     }
 
     [Fact] public async Task Marcar_como_nao_lida_conta_a_ultima_so_para_quem_pediu_volta_no_desde_e_abrir_limpa()
