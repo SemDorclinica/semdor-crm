@@ -27,7 +27,7 @@ function row(conversation,contact={tags:[]}){
  const source=fs.readFileSync(require.resolve('../src/Clinica.Crm/wwwroot/app.js'),'utf8');
  const start=source.indexOf('function conversationRow(c){');
  const end=source.indexOf('async function open(',start);
- const context={WorkspaceTools:tools,current:null,data:{outcomes:{scheduled:'Consulta agendada'}},card:()=>contact,specialtyName:c=>c||'',name:c=>c.name,
+ const context={WorkspaceTools:tools,SituacaoDaConversa:require('../src/Clinica.Crm/wwwroot/situacao-da-conversa.js'),current:null,data:{outcomes:{scheduled:'Consulta agendada'}},card:()=>contact,specialtyName:c=>c||'',name:c=>c.name,
   initials:()=>'<',agent:()=>'<operator>',date:()=>'',time:()=>'',icon:()=>'<svg></svg>',
   esc:v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
   conversationWorkflow:{badge:()=>'<span>Retorno vencido</span>'}};
@@ -49,7 +49,10 @@ test('retorno vencido e espera em expediente permanecem visíveis na fila',()=>{
  assert.ok(markup.includes('Retorno vencido'));
  assert.ok(markup.includes('Espera acima de 15 min em expediente'));
  assert.ok(!row({waitingSince:'2020-01-01T00:00:00Z',waitingBusinessSeconds:null}).includes('Espera acima'));
- assert.ok(row({deliveryAttention:true}).includes('Falha ou envio não confirmado'));
+ // Dez/2026 (dono): só a falha definitiva acusa; o envio sem confirmação é relógio dentro da conversa.
+ assert.ok(row({deliveryAttention:true}).includes('Mensagem não enviada'));
+ assert.ok(row({inboxState:'resolved'}).includes('Resolvido'));
+ assert.ok(row({inboxState:'window-closed'}).includes('Janela fechada'));
  // A IA saiu do produto: conversa que o servidor ainda marca como 'ai' aparece como aguardando a recepção.
  const urgentAi=row({attendanceMode:'ai',priority:'Urgente'});
  assert.ok(urgentAi.includes('Aguardando responsável')&&!urgentAi.includes('IA'));

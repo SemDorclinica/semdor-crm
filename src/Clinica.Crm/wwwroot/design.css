@@ -387,7 +387,7 @@ body:has(#navigation[hidden]) .app-header .brand { position: static !important; 
 .messages .message.out p::after { width: 80px; }
 .msg-meta { position: absolute; right: 9px; bottom: 5px; display: inline-flex; align-items: center; gap: 3px; font-size: 11px; color: #67759a; line-height: 1; white-space: nowrap; }
 .msg-tick { width: 16px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .msg-tick.tick-two { width: 18px; }
-.msg-tick.is-read { stroke: #1d8bf1; } .msg-tick.tick-clock { width: 13px; height: 13px; } .msg-tick.tick-alert { stroke: var(--stop); }
+.msg-tick.is-read { stroke: #1d8bf1; } .msg-tick.tick-clock { width: 13px; height: 13px; } .msg-tick.tick-failed { stroke: var(--stop); } .msg-tick.tick-clock { stroke: var(--ink-3, #8a94a6); }
 .message.failed, .message.uncertain { box-shadow: inset 0 0 0 1px #f3b8b2, 0 1px .5px rgba(15, 27, 51, .13) !important; }
 .message small { display: block; font-size: 11.5px; color: var(--ink-3); }
 .message .note-author { display: flex; align-items: center; gap: 5px; font-size: 11px !important; font-weight: 700; letter-spacing: .04em; color: #8a6400 !important; margin-bottom: 2px; }
@@ -697,3 +697,29 @@ body:has(#login:not([hidden])) { background: var(--ground) !important; }
 .messages .message.importada { padding-bottom: 28px !important; }
 .messages .message .auto-message-author { display: block; margin-bottom: 8px; }
 .messages .message p + .auto-message-author { margin: 4px 0 0; }
+
+/* ===== A situação da conversa e a falha de envio (dez/2026, pedido do dono) =====
+   As abas da situação (abaixo de Novos/Meus/Todos), o "Não resolvido | Resolvido" do topo, o selo da linha, o atalho
+   "Modelos WhatsApp" na janela fechada e o aviso vermelho só na falha definitiva. Branco, contorno fino, pouco texto. */
+.situacao-abas { margin: 8px 16px 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.situacao-abas button { flex: 1 1 auto; min-height: 32px; padding: 0 10px; border: 1px solid var(--line, #e3e6ea); border-radius: 99px; background: #fff;
+  font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+.situacao-abas button b { font-size: 11px; font-weight: 700; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.situacao-abas button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-50); color: var(--brand); }
+.situacao-abas button[aria-pressed="true"] b { color: var(--brand); }
+.resolvido-alternar { display: inline-flex; padding: 2px; border: 1px solid var(--line, #e3e6ea); border-radius: 10px; background: #fff; }
+.resolvido-alternar button { min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.resolvido-alternar button[aria-pressed="true"][data-resolvido="1"] { background: var(--ok); color: #fff; }
+.resolvido-alternar button[aria-pressed="true"][data-resolvido="0"] { background: var(--brand-50); color: var(--brand); }
+.resolvido-alternar button:disabled { opacity: .6; cursor: default; }
+.pill.situacao-resolved { background: var(--ok-50); color: var(--ok); }
+.pill.situacao-window-closed { background: #fff; color: var(--ink-2); border: 1px solid var(--line, #e3e6ea); }
+.janela-modelos { margin-left: 8px; }
+.msg-falha { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--stop); }
+.msg-falha button { min-height: 28px; padding: 0 10px; border: 1px solid var(--stop); border-radius: 8px; background: #fff; color: var(--stop); font: inherit; font-weight: 700; cursor: pointer; }
+.msg-falha button:disabled { opacity: .5; }
+@media (max-width: 760px) {
+  .situacao-abas button, .resolvido-alternar button { min-height: 44px; }
+  .msg-falha button { min-height: 44px; padding: 0 16px; }
+  .chat-actions .resolvido-alternar button { padding: 0 10px; }
+}
