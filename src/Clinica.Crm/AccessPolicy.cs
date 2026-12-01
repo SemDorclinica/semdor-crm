@@ -23,15 +23,15 @@ public sealed class AccessPolicy(WorkspaceStore workspace, Store store)
         return (snapshot ?? store.List()).Where(c => store.NaCaixa(c.Sender)).Where(c => profile.Role is "admin" or "supervisor"
             || c.AgentId == actor && specialtyRouting || profile.Queues.Contains(c.Queue)).ToList();
     }
-    public List<ContactCard> Contacts(string actor)
+    public List<ContactCard> Contacts(string actor, IEnumerable<Conversation>? snapshot = null)
     {
-        var conversations = Conversations(actor);
+        var conversations = Conversations(actor, snapshot);
         var phones = conversations.Select(c => c.Contact).ToHashSet();
         return workspace.Contacts(conversations).Where(c => workspace.Manager(actor) || phones.Contains(c.Phone) || c.OwnerId == actor).ToList();
     }
-    public List<CrmTask> Tasks(string actor)
+    public List<CrmTask> Tasks(string actor, IEnumerable<Conversation>? snapshot = null)
     {
-        var visible = Conversations(actor).Select(c => c.Id).ToHashSet();
+        var visible = Conversations(actor, snapshot).Select(c => c.Id).ToHashSet();
         return workspace.List<CrmTask>("task").Where(t => workspace.Manager(actor) || t.AgentId == actor && (t.ConversationId is null || visible.Contains(t.ConversationId))).ToList();
     }
     public void ContactWrite(string actor, ContactCard input)

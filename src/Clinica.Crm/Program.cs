@@ -292,7 +292,13 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     DateTimeOffset? since = desde is null ? null : ListaDesde.Ler(desde) ?? throw new CrmException(400, "Parâmetro \"desde\" inválido. Use data e hora ISO-8601, como 2026-10-24T12:00:00Z.");
     var now = DateTimeOffset.UtcNow; // ANTES de ler: o que mudar durante a leitura volta na próxima releitura.
     var fixadas = store.Fixadas(actor).ToHashSet();
-    var reads = store.ReadMarkers(actor); var snapshot = store.MetricSnapshot(); var triagens = store.Triagens(); var visiveis = access.Conversations(actor,snapshot.Conversations);
+    var reads = store.ReadMarkers(actor); var triagens = store.Triagens();
+    // Com "desde", o SQLite separa antes só o que pode ter mudado (Store.MetricSnapshotSince, dez/2026): a releitura de 7 s
+    // abria as 1.700 conversas a cada pedido. A etiqueta do @SemDor e a marca de leitura ficam fora da conversa: vão como ids.
+    var marcas = since is { } ds ? store.ReadMarkerChanges(actor) : null;
+    var snapshot = since is { } dd ? store.MetricSnapshotSince(dd, triagens.Where(t => ListaDesde.Mudou(t.Value, dd)).Select(t => t.Key)
+        .Concat(marcas!.Where(m => ListaDesde.MarcaMudou(m.Value, dd)).Select(m => m.Key)).Distinct().ToArray()) : store.MetricSnapshot();
+    var visiveis = access.Conversations(actor,snapshot.Conversations);
     object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), inboxState = c.InboxState, c.ResolvedAt, c.ResolvedBy, c.ResolvedReason, resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
@@ -312,9 +318,8 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     // A etiqueta do @SemDor chega DEPOIS da mensagem (a leitura roda a cada 20 s) e fica fora da conversa: sem
     // olhar a hora dela, o app só a veria na próxima lista inteira (minutos depois).
     // A marca de leitura de QUEM pede (ler, "marcar como não lida") também fica fora da conversa: volta pela hora dela.
-    var marcas = store.ReadMarkerChanges(actor);
     var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d) || triagens.GetValueOrDefault(c.Id) is { } t && ListaDesde.Mudou(t, d)
-        || marcas.TryGetValue(c.Id, out var marcada) && ListaDesde.MarcaMudou(marcada, d)).ToArray();
+        || marcas!.TryGetValue(c.Id, out var marcada) && ListaDesde.MarcaMudou(marcada, d)).ToArray();
     return Results.Ok(new { conversations = mudaram.Select(Linha).ToArray(), closed = mudaram.Where(c => c.Closed).Select(c => c.Id).ToArray(), now }); });
 // O @SemDor das secretárias: só lê e redige; quem envia e decide é a secretária (regra 3 do CRM).
 api.MapPost("/conversations/{id}/semdor/sugestao", async (string id, PedidoAoSemDor input, Store store, ISemDorSecretaria ia, HttpContext ctx) => {
@@ -445,7 +450,7 @@ api.MapPost("/demo/human-request/{id}", (string id, HttpContext ctx, AccessPolic
 });
 api.MapPost("/conversations/{id}/details", (string id, ConversationDetails input, HttpContext ctx, Store store) => store.Details(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
 api.MapPost("/conversations/{id}/notes", (string id, InternalNote input, HttpContext ctx, Store store) => store.AddNote(id, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input));
-api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, Store store, HttpContext ctx) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;return new { contacts = access.Contacts(actor), tasks = access.Tasks(actor), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.Manager(actor)?workspace.List<RoutingRule>("rule"):[], team = workspace.Team(), teamCapacity=store.Capacities(actor), teamConnections=store.TeamConnections(), outcomes=Store.Outcomes };});
+api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, Store store, HttpContext ctx) => {var actor=ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;var cabecalhos=store.Cabecalhos();return new { contacts = access.Contacts(actor,cabecalhos), tasks = access.Tasks(actor,cabecalhos), quickReplies = workspace.List<QuickReply>("quick"), rules = workspace.Manager(actor)?workspace.List<RoutingRule>("rule"):[], team = workspace.Team(), teamCapacity=store.Capacities(actor,cabecalhos), teamConnections=store.TeamConnections(), outcomes=Store.Outcomes };});
 api.MapPost("/routing-rules", (RoutingRule input, HttpContext ctx, WorkspaceStore workspace) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; workspace.RequireManager(actor); return workspace.SaveRule(input, actor); });
 api.MapPost("/team", (TeamProfile input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveTeam(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/availability", (Availability input, HttpContext ctx, WorkspaceStore workspace) => workspace.SetAvailability(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Available));
