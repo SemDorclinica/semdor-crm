@@ -31,6 +31,9 @@ public sealed class ClinicFlowConfig : WorkspaceItem
     /// <summary>Mensagem ao marcar: o paciente recebe a data e a hora assim que a clínica marca o horário.</summary>
     public bool BookingEnabled { get; set; }
     public string BookingTemplateName { get; set; } = "";
+    /// <summary>Pedir a guia ao confirmar (dez/2026): quando o paciente confirma a presença e ainda deve guia de
+    /// convênio à clínica, a resposta automática pede a foto dela pela conversa. Desligado, a resposta é a de sempre.</summary>
+    public bool GuideRequestEnabled { get; set; }
 }
 public sealed class ClinicFlowJob
 {
@@ -378,11 +381,25 @@ public sealed partial class Store
         var c=Read(db,job.ConversationId);c.Audit.Add(new(DateTimeOffset.UtcNow,"Agenda da clínica",result.Description));
         // The message says what the clinic actually did: the canonical bridge does not cancel by
         // itself (the reception calls to reschedule); the patient already got the reschedule ack.
-        var ack=result.Status switch{"confirmed"=>"Sua intenção de comparecer foi registrada. Esperamos você no horário combinado.",
-            "cancelled"=>"Seu agendamento foi cancelado. Para marcar outro horário, fale com nossa equipe.",
-            "cancel-requested"=>"Recebemos seu pedido de cancelamento. Nossa equipe vai confirmar o cancelamento com você em breve.",_=>null};
+        // A guia é pedida com a conta MAIS RECENTE da clínica (o snapshot), e só na falta dela com a do lembrete.
+        var atual=FlowRead<ClinicSnapshot>(db,"clinic","snapshot")?.Appointments.FirstOrDefault(a=>a.Id==latest.Appointment?.Id)??latest.Appointment;
+        var ack=RespostaDaDecisao(result.Status,FlowConfig(db).GuideRequestEnabled&&atual?.PendingGuides>0);
         if(ack is not null)EnqueueText(db,c,"ack",ack);Save(db,c);return true;
     });
+    /// <summary>
+    /// O que o paciente lê depois de responder ao lembrete. Diz o que a clínica FEZ; nulo = nada a dizer.
+    /// Com <paramref name="pedirGuia"/> (o paciente confirmou e ainda deve guia de convênio), a confirmação
+    /// pede a foto da guia pela conversa: é o momento em que ele está com o telefone na mão e a janela de
+    /// 24 horas do WhatsApp está aberta — sem modelo novo e sem mensagem a mais. Puro, com teste.
+    /// </summary>
+    public static string? RespostaDaDecisao(string status,bool pedirGuia) => status switch
+    {
+        "confirmed"=>"Sua intenção de comparecer foi registrada. Esperamos você no horário combinado."
+            +(pedirGuia?" Para o atendimento pelo convênio, envie por aqui a foto da guia autorizada.":""),
+        "cancelled"=>"Seu agendamento foi cancelado. Para marcar outro horário, fale com nossa equipe.",
+        "cancel-requested"=>"Recebemos seu pedido de cancelamento. Nossa equipe vai confirmar o cancelamento com você em breve.",
+        _=>null
+    };
     public Conversation SetSpecialty(string id,string actor,int version,string code,WorkspaceStore workspace) => Write(db=>
     {var c=Read(db,id);CheckTeam(c,version);if(c.AgentId!=actor&&!workspace.Manager(actor))throw new CrmException(403,"Somente o responsável ou a gestão pode alterar a especialidade.");
         if(code is null)throw new CrmException(400,"Especialidade inválida.");

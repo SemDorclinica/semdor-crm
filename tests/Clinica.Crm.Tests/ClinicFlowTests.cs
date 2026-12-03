@@ -109,6 +109,28 @@ public sealed class ClinicFlowTests : IDisposable
     [Fact] public void AttendantCannotConfigureAndVersionsAreChecked(){var c=Configure();Assert.Equal(403,Assert.Throws<CrmException>(()=>store.SaveFlow(c,"bia",workspace)).Status);c.Version=0;Assert.Equal(409,Assert.Throws<CrmException>(()=>store.SaveFlow(c,"ana",workspace)).Status);}
     [Fact] public void NumericAnswerCannotCancelAndReminderBoundToConversation(){Configure(false,true);var ap=Appointment();store.SyncClinic(new(DateTimeOffset.UtcNow,[],[ap]));store.PlanReminders(DateTimeOffset.UtcNow);store.PlanReminders(DateTimeOffset.UtcNow);var job=Assert.Single(store.Jobs());Assert.NotNull(store.TakeFlowJob(job.Id));store.FinishJob(job.Id,"simulated","Teste");store.Receive([Input("2"),Input("cancelar")]);Assert.Single(store.Jobs());var wrong=Input("CANCELAR "+job.Token) with {Contact="5511999999999"};store.Receive([wrong]);Assert.Single(store.Jobs());var response=Input("CANCELAR "+job.Token);store.Receive([response,response,Input("CONFIRMAR "+job.Token)]);Assert.Single(store.Jobs().Where(j=>j.Kind=="decision"));Assert.Equal("cancel",store.Jobs().Single(j=>j.Kind=="decision").Decision!.Decision);}
     [Fact] public void ReminderTimingAndChangesAreIdempotent(){Configure(false,true);var now=DateTimeOffset.UtcNow;var ap=Appointment();store.SyncClinic(new(now,[],[ap with{StartsAt=now.AddHours(25)}]));store.PlanReminders(now);Assert.Empty(store.Jobs());store.SyncClinic(new(now,[],[ap,ap with{Id=2,StartsAt=now.AddMinutes(-1)},ap with{Id=3,Status="Cancelado"}]));store.PlanReminders(now);Assert.Single(store.Jobs());store.SyncClinic(new(now,[],[ap with{Revision="revision2",StartsAt=now.AddHours(20)}]));store.PlanReminders(now);Assert.Equal(2,store.Jobs().Count);}
+    // Pedir a guia ao confirmar (dez/2026): só com a função ligada E com guia devendo na conta da clínica.
+    [Theory]
+    [InlineData(false,2,false)]
+    [InlineData(true,0,false)]
+    [InlineData(true,2,true)]
+    public void ConfirmacaoPedeAGuiaSoQuandoLigadoEDevendo(bool ligado,int guias,bool pede)
+    {
+        var config=Configure(false,true);config.GuideRequestEnabled=ligado;store.SaveFlow(config,"ana",workspace);
+        var ap=Appointment() with{PendingGuides=guias};store.SyncClinic(new(DateTimeOffset.UtcNow,[],[ap]));store.PlanReminders(DateTimeOffset.UtcNow);
+        var lembrete=Assert.Single(store.Jobs());Assert.NotNull(store.TakeFlowJob(lembrete.Id));store.FinishJob(lembrete.Id,"simulated","Teste");
+        store.Receive([Input("CONFIRMAR "+lembrete.Token)]);
+        store.DecisionApplied(Assert.Single(store.Jobs(),j=>j.Kind=="decision"),new("confirmed","Presença confirmada"));
+        var ack=Assert.Single(store.Jobs(),j=>j.Kind=="ack").Text;
+        Assert.StartsWith("Sua intenção de comparecer foi registrada.",ack);
+        Assert.Equal(pede,ack.Contains("foto da guia autorizada"));
+    }
+    [Fact] public void SoAConfirmacaoPedeAGuia()
+    {
+        Assert.DoesNotContain("guia",Store.RespostaDaDecisao("cancelled",true)!);
+        Assert.DoesNotContain("guia",Store.RespostaDaDecisao("cancel-requested",true)!);
+        Assert.Null(Store.RespostaDaDecisao("reschedule-requested",true));
+    }
     [Fact] public void StaleSnapshotDoesNotSchedule(){Configure(false,true);store.SyncClinic(new(DateTimeOffset.UtcNow.AddMinutes(-10),[],[Appointment()]));store.PlanReminders(DateTimeOffset.UtcNow);Assert.Empty(store.Jobs());}
     [Fact] public void BotMessageDoesNotCountAsHumanQualityResponse(){var c=new Conversation{Messages=[new(){Direction="in",Text="Oi",At=DateTimeOffset.UtcNow},new(){Direction="out",AgentId="automation",Status="simulated",At=DateTimeOffset.UtcNow,Text="Menu"}]};Assert.Empty(QualityAudit.Subjects(c));Assert.Contains(QualityAudit.Findings(c,DateTimeOffset.UtcNow),f=>f.Code=="no_reply");}
     [Fact] public async Task WorkerRequiresApprovedTemplateThenRecordsMessage(){Configure(false,true);var clinic=new FakeClinic(Appointment());var sender=new FakeSender();var rich=new RichMessaging(settings,new HttpClient());var worker=new ClinicFlowWorker(store,clinic,sender,rich,NullLogger<ClinicFlowWorker>.Instance);await worker.Tick(default);Assert.Equal("blocked",Assert.Single(store.Jobs()).State);Assert.Equal(0,sender.Count);}
