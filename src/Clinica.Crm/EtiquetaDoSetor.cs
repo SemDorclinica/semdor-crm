@@ -29,6 +29,14 @@ public sealed partial class Store
         if (!novas.SequenceEqual(c.Labels)) c.Labels = novas;
     }
 
+    /// <summary>Tira da conversa a etiqueta de setor (a opção recomeça: saudação de novo, MENU, "0").
+    /// As manuais da equipe ficam.</summary>
+    static void LimparSetor(Conversation c)
+    {
+        if (c.Labels.Any(l => l.StartsWith(PrefixoDaEtiquetaDeSetor, StringComparison.Ordinal)))
+            c.Labels = c.Labels.Where(l => !l.StartsWith(PrefixoDaEtiquetaDeSetor, StringComparison.Ordinal)).ToList();
+    }
+
     /// <summary>
     /// Cria a etiqueta do setor no cadastro de etiquetas, se faltar. Enquanto a gestão não salvou nenhuma, a lista mostra as
     /// de partida (Agendar, Convênio…); gravar a primeira as faria sumir — por isso elas são gravadas junto, como no

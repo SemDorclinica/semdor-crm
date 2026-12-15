@@ -263,7 +263,7 @@ public sealed partial class Store
         {
             case "claim":
                 if (c.Closed || c.AgentId is not null) throw new CrmException(409, "Esta conversa já tem responsável ou está encerrada.");
-                RequireSectorTurn(db,c,actor); RequireCapacity(db,actor,c.Id);
+                RequireCapacity(db,actor,c.Id);
                 c.AgentId = actor; MarkHumanTaken(db, c); note = "Assumiu o atendimento humano; respostas automáticas suspensas"; break;
             case "transfer":
                 Owner(c, actor);
@@ -318,9 +318,10 @@ public sealed partial class Store
         c.Messages.Add(message); Save(db, c); return (c, message, true);
     });
     /// <summary>Escrever é assumir (out/2026, pedido da direção): sem o botão "Reabrir". Conversa concluída
-    /// reabre com quem escreve; conversa sem responsável fica com quem escreve (com a regra do setor e o
-    /// limite de atendimentos). Conversa de outra pessoa: todos escrevem (nov/2026) e ela segue com o
-    /// responsável. Se o envio falhar na validação, a transação desfaz tudo.</summary>
+    /// reabre com quem escreve; conversa sem responsável fica com quem escreve. Conversa de outra pessoa:
+    /// todos escrevem (nov/2026) e ela segue com o responsável. Escrever nunca é barrado (dez/2026, caixa
+    /// única): nem vez do setor nem limite de atendimentos — quem responde o WhatsApp é uma pessoa só.
+    /// Se o envio falhar na validação, a transação desfaz tudo.</summary>
     void TakeForSending(SqliteConnection db, Conversation c, string actor) {
         if (!c.Closed && c.AgentId == actor) return;
         if (!c.Closed && c.AgentId is not null)
@@ -331,8 +332,6 @@ public sealed partial class Store
                 "Respondeu na conversa de " + (settings.Agents.FirstOrDefault(a => a.Id == c.AgentId)?.Name ?? "outra pessoa")));
             return;
         }
-        if (!c.Closed) RequireSectorTurn(db, c, actor);
-        RequireCapacity(db, actor, c.Id);
         var reopened = c.Closed;
         if (reopened) { c.ReturnAgentId = c.AgentId; c.Closed = false; c.ClosedAt = null; }
         c.AgentId = actor; MarkHumanTaken(db, c);

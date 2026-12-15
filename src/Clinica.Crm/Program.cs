@@ -287,7 +287,8 @@ api.MapPost("/presence", (HttpContext ctx, ReceptionSessions sessions) =>
 // A lista da caixa de entrada. Sem "desde": a lista inteira, como o app.js sempre leu. Com "desde" (ISO-8601):
 // AppConversationsSince (docs/api-para-os-apps.md) — só o que mudou, os ids encerrados entre elas e o "now"
 // da próxima releitura. Toda escrita na conversa passa por Store.Save, que carimba UpdatedAt (ListaDesde.cs).
-// previewDirection/previewStatus: a direção e o Status da última mensagem, para o tick da lista nos apps.
+// preview/previewDirection/previewStatus: o texto, a direção e o Status da mensagem da VITRINE (VitrineDaLista: a automática
+// que saiu depois da fala do paciente não conta como resposta), para a linha e o tick da lista nos apps.
 api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, AccessPolicy access) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     DateTimeOffset? since = desde is null ? null : ListaDesde.Ler(desde) ?? throw new CrmException(400, "Parâmetro \"desde\" inválido. Use data e hora ISO-8601, como 2026-10-24T12:00:00Z.");
     var now = DateTimeOffset.UtcNow; // ANTES de ler: o que mudar durante a leitura volta na próxima releitura.
@@ -299,17 +300,19 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     var snapshot = since is { } dd ? store.MetricSnapshotSince(dd, triagens.Where(t => ListaDesde.Mudou(t.Value, dd)).Select(t => t.Key)
         .Concat(marcas!.Where(m => ListaDesde.MarcaMudou(m.Value, dd)).Select(m => m.Key)).Distinct().ToArray()) : store.MetricSnapshot();
     var visiveis = access.Conversations(actor,snapshot.Conversations);
-    object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault(); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
+    object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault();
+    // A linha mostra a fala do paciente mesmo depois da saudação automática (VitrineDaLista).
+    var vitrine = VitrineDaLista.Mensagem(c); return new { c.Id, c.Name, c.Contact, c.Channel, c.Sender, c.Queue, c.AgentId, c.Closed, c.Version, c.UpdatedAt, c.LastIncoming, c.Stage, c.Priority, c.PatientId, c.PatientName, c.AttendanceMode, c.HumanRequestedAt, c.HumanTakenAt, c.HandoffReason, c.AiTurnCount,
     c.FollowupState, c.ResumeAt, c.ClosedAt, c.SpecialtyCode, c.ServiceGroup, c.ReceptionTopic, waitingSince = Store.WaitingSince(c), deliveryAttention = Store.FalhaDeEnvioPendente(c), inboxState = c.InboxState, c.ResolvedAt, c.ResolvedBy, c.ResolvedReason, resolution = c.Closed ? c.Resolutions.LastOrDefault() : null, awaitingMenu = c.Menu is not null && c.AgentId is null, createdAt = c.Audit.FirstOrDefault()?.At, firstAt = c.Messages.FirstOrDefault()?.At,
     firstIncomingAt = latest?.FirstIncomingAt, firstReplyAt = latest?.FirstReplyAt, services, waitingBusinessSeconds = store.BusinessWait(c,snapshot.Calendar,snapshot.At), waitingMeasuredAt = snapshot.At,
     // As mensagens importadas do celular (coexistência) não contam como não lidas: são passado.
     incomingCount = c.Messages.Count(m => m.Direction == "in" && m.Status != HistoryImport.StatusImportada),
     unread = Math.Max(0, c.Messages.Count(m => m.Direction == "in" && m.Status != HistoryImport.StatusImportada) - reads.GetValueOrDefault(c.Id)),
-    messageCount = c.Messages.Count, preview = c.Messages.LastOrDefault() is { } last ? (last.Text.Length > 0 ? last.Text : last.Sticker ? "Figurinha" : last.Type == "VIDEO" && last.Animated ? "GIF" : last.FileName ?? last.Type) : "Nova conversa",
+    messageCount = c.Messages.Count, preview = vitrine is { } last ? (last.Text.Length > 0 ? last.Text : last.Sticker ? "Figurinha" : last.Type == "VIDEO" && last.Animated ? "GIF" : last.FileName ?? last.Type) : "Nova conversa",
     // A etiqueta do @SemDor só vale enquanto o paciente espera a clínica (a última fala é dele).
-    semdor = !c.Closed && c.Messages.LastOrDefault()?.Direction == "in" && triagens.GetValueOrDefault(c.Id) is { } t
+    semdor = !c.Closed && vitrine?.Direction == "in" && triagens.GetValueOrDefault(c.Id) is { } t
         ? new { tema = t.Tema, rotulo = TemasDoSemDor.Rotulo(t.Tema), atencao = t.Urgente } : null,
-    previewDirection = c.Messages.LastOrDefault()?.Direction ?? "in", previewStatus = c.Messages.LastOrDefault()?.Status ?? "",
+    previewDirection = vitrine?.Direction ?? "in", previewStatus = vitrine?.Status ?? "",
     // O pedido para uma pessoa que espera o aceite (a tela dos apps mostra Aceitar/Recusar a quem recebe e Cancelar a quem pediu).
     pendingTransfer = Store.PendingTransferOf(c),
     // F2a (§15): as etiquetas da conversa e se QUEM pede a fixou no topo.
@@ -454,7 +457,6 @@ api.MapGet("/workspace", (WorkspaceStore workspace, AccessPolicy access, Store s
 api.MapPost("/routing-rules", (RoutingRule input, HttpContext ctx, WorkspaceStore workspace) => { var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!; workspace.RequireManager(actor); return workspace.SaveRule(input, actor); });
 api.MapPost("/team", (TeamProfile input, HttpContext ctx, WorkspaceStore workspace) => workspace.SaveTeam(input, ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!));
 api.MapPost("/availability", (Availability input, HttpContext ctx, WorkspaceStore workspace) => workspace.SetAvailability(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, input.Available));
-api.MapPost("/reception/rules", (ReceptionRules input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveRules(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapPost("/reception/menu", (MenuSave input, HttpContext ctx, WorkspaceStore workspace, Store store) => store.SaveMenu(input,ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!,workspace));
 api.MapGet("/quality", (HttpContext ctx, QualityAudit audit, Store store) => audit.Overview(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store));
 api.MapGet("/quality/painel", (int? dias, HttpContext ctx, QualityAudit audit, Store store, AuditoriaSemanalWorker rodada) => audit.Painel(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!, store, dias ?? 7, rodada.Ligada));
@@ -489,7 +491,7 @@ api.MapPost("/notices/read", (NoticeKeys input, HttpContext ctx, WorkspaceStore 
 api.MapGet("/clinic", (Store store, IClinicConnector clinic, ClinicFlowWorker worker, HttpContext ctx, WorkspaceStore workspace) => {
     var manager=workspace.Manager(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     var visiblePhones = manager ? null : ctx.RequestServices.GetRequiredService<AccessPolicy>().Conversations(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!).Select(c=>c.Contact).ToHashSet();
-    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), sectors=store.SectorList(), rules=store.Rules(), assistantMode=store.AiConfiguration().Mode, assistantSuspended=settings.AiSuspended,
+    return Results.Ok(new { configured=clinic.Configured, worker.ConnectionStatus, worker.LastSync, specialties=store.Specialties(), sectors=store.SectorList(), assistantMode=store.AiConfiguration().Mode, assistantSuspended=settings.AiSuspended,
         appointments=(store.ClinicData()?.Appointments??[]).Where(a=>manager||visiblePhones!.Contains(a.Phone)).Select(ReceptionAppointment.From).ToArray(), config=manager?store.FlowConfig():null,
         jobs=manager?store.Jobs().Take(250).Select(j=>new{j.Id,j.Kind,j.State,j.Description,j.At,j.ConversationId,appointmentId=j.Appointment?.Id}):[] });
 });

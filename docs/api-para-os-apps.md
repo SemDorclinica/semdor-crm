@@ -523,3 +523,30 @@ custo e o provedor ficam para o dono decidir.
 - **Provedor de transcrição.** É decisão do dono: custo e LGPD.
 - **"Fora do horário".** O expediente saiu em out/2026; ver acima.
 - **Reenvio automático.** Continua proibido (regra 8 do CLAUDE.md).
+
+## Caixa única do WhatsApp (dez/2026)
+
+Decisão em [`crm-caixa-unica.md`](crm-caixa-unica.md).
+
+| Rota | Mudança |
+|---|---|
+| `GET /api/greeting` · `POST /api/greeting` | `AppGreeting` ganhou `Options` (`AppGreetingOption[]?`, no fim, padrão `null`): as opções da saudação, na ordem em que o paciente as vê |
+| `GET /api/conversations` | `preview`, `semdor`, `previewDirection` e `previewStatus` passam por cima da mensagem automática que veio depois do paciente (`VitrineDaLista`) |
+
+**Record novo:** `AppGreetingOption(Label, LabelId)`. `Label` é o nome da opção no WhatsApp, e `LabelId`
+é a etiqueta que a escolha grava na conversa (`setor-<opção>`). A Recepção usa os dois para montar
+um chip por opção e filtrar pelas etiquetas da conversa.
+
+**A prévia da lista.** A automação (saudação, "encaminhado para…") escreve depois do paciente. Sem esse
+ajuste, a linha mostraria a automação, com a seta "out", e pareceria respondida. Agora:
+- quando a última mensagem humana é do paciente, a linha mostra a mensagem dele, com a seta "in";
+- quando quem escreveu por último foi a recepção, nada muda.
+
+A mensagem automática nunca conta como resposta.
+
+Testes: `ApiParaOsAppsTests.Saudacao_traz_as_opcoes_e_a_lista_mostra_o_paciente_depois_da_automatica` e
+`VitrineDaListaTests`. SHA-256 do contrato: `31331f2b0084bdf5f68cfa649eabebc1e7f7f6d92acfafdb05cda0c76f7df34f`.
+
+🧑‍💻 **UX**: a secretária vê o rótulo completo de cada opção e sabe pela linha quem espera resposta.
+🛠️ **DX**: um campo no fim de um record e um record novo no fim do arquivo; a regra da prévia mora em `VitrineDaLista`.
+🤝 **CX**: sem custo nem mensagem nova; uma leitura a menos para a tela, que não precisa adivinhar as opções pelas etiquetas.

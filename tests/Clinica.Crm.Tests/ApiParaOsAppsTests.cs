@@ -32,7 +32,7 @@ public sealed class ApiParaOsAppsTests : IDisposable
     // com valor padrão — nunca renomear nem remover; (2) copie o arquivo inteiro para o Clinica (só o
     // namespace muda — ver o cabeçalho dele) e troque a constante lá também, no PR que sai junto deste;
     // (3) diga no PR que o contrato mudou. Trocar só a constante daqui esconde a quebra até a clínica.
-    const string HashDoContrato = "4dce95932f6bcdb2be4d01067f197d79562974758bc04e20102b83690bf2d964";
+    const string HashDoContrato = "31331f2b0084bdf5f68cfa649eabebc1e7f7f6d92acfafdb05cda0c76f7df34f";
 
     const string Remetente = "5511000000001", Paciente = "5511999990001", OutroPaciente = "5511999990002";
     static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -377,6 +377,30 @@ public sealed class ApiParaOsAppsTests : IDisposable
         // Para a FILA (o setor), sem pessoa: passa na hora, sem pedido pendente.
         c = Contrato<AppConversation>(await Json(await Postar(ana, $"/api/conversations/{id}/transfer", new AppChange(c.Version, null, "Agendamento"))));
         Assert.Null(c.AgentId); Assert.Equal("Agendamento", c.Queue); Assert.Null(c.PendingTransfer);
+    }
+
+    [Fact] public async Task Saudacao_traz_as_opcoes_e_a_lista_mostra_o_paciente_depois_da_automatica()
+    {
+        // Caixa única (dez/2026): cada opção da saudação é um filtro do app, achado pela etiqueta.
+        store.ReceptionPreset(store.FlowConfig().Version, "direcao", factory.Services.GetRequiredService<WorkspaceStore>());
+        using var ana = await PeloBilhete();
+        var saudacao = Contrato<AppGreeting>(await Json(await ana.GetAsync("/api/greeting")));
+        Assert.Equal(["Clínica SemDor", "SemDor Acupuntura", "Clínica Mater Yang", "Outras especialidades"], saudacao.Options!.Select(o => o.Label));
+        Assert.Equal("setor-clinica-mater-yang", saudacao.Options![2].LabelId);
+
+        // A saudação sai automática: a linha continua mostrando o que o paciente escreveu, sem tick de resposta.
+        var id = Receber(Paciente, "Paciente fictício", "Bom dia");
+        var menu = store.Jobs().Single(j => j.ConversationId == id && j.Kind == "menu");
+        Assert.NotNull(store.TakeFlowJob(menu.Id));
+        var enviada = store.ReserveFlowMessage(menu, new() { Text = menu.Text, Interactive = menu.Interactive, Type = "INTERACTIVE" });
+        store.Complete(id, enviada.Message.Id, new("simulated")); store.FinishJob(menu.Id, "simulated", "Teste");
+        var linha = Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations"))).Single(c => c.Id == id);
+        Assert.Equal(("Bom dia", "in", "received", true), (linha.Preview, linha.PreviewDirection, linha.PreviewStatus, linha.AwaitingMenu));
+
+        // Escolheu: a conversa ganha a etiqueta da opção, que é a do filtro.
+        store.Receive([new(Guid.NewGuid().ToString("N"), Remetente, Paciente, "Paciente fictício", menu.Interactive!.Choices[2].Id, "TEXT", DateTimeOffset.UtcNow)]);
+        linha = Contrato<AppConversationSummary[]>(await Json(await ana.GetAsync("/api/conversations"))).Single(c => c.Id == id);
+        Assert.Contains(saudacao.Options![2].LabelId, linha.Labels!); Assert.Null(linha.AgentId); Assert.Equal("in", linha.PreviewDirection);
     }
 
     [Fact] public async Task Sessao_diz_se_o_lembrete_automatico_esta_ligado()

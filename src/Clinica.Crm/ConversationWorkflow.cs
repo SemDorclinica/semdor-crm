@@ -74,16 +74,15 @@ public sealed partial class Store {
             if (sector.Queue != input.Queue) throw new CrmException(400, "Confira o setor de destino.");
         }
         if (input.AgentId is null && sector is not null) {
-            // Regra de transferência: para o setor, sem aceite. A equipe dele recebe pela mesma regra do menu
-            // (responsável, depois cobertura); quem passou não recebe de volta sozinha.
+            // Regra de transferência: para o setor, sem aceite. Desde dez/2026 (caixa única) a conversa vai para
+            // o filtro da opção, sem responsável, como quando o paciente a escolhe na saudação.
             var from = c.AgentId;
             c.Transfers.Add(new() { Id = input.Id, From = from, RequestedBy = actor, SourceQueue = c.Queue, Queue = input.Queue, Sector = sector.Label,
                 Context = context, Status = "released", At = presenceClock.GetUtcNow(), DecidedAt = presenceClock.GetUtcNow() });
             if (context.Length > 0) c.Notes.Add(new(Guid.NewGuid().ToString(), "Encaminhamento para " + sector.Label + ": " + context, actor, presenceClock.GetUtcNow()));
             CancelReceptionAutomation(db, c); CancelAi(db, c);
-            RouteToSector(db, c, sector, SectorTransferred, except: from);
-            c.Audit.Add(new(presenceClock.GetUtcNow(), WorkflowActor(actor), "Encaminhou para o setor " + sector.Label
-                + (c.AgentId is null ? ", aguardando a equipe do setor" : ", entregue a " + WorkflowActor(c.AgentId))));
+            RouteToSector(db, c, sector, SectorTransferred);
+            c.Audit.Add(new(presenceClock.GetUtcNow(), WorkflowActor(actor), "Encaminhou para o setor " + sector.Label + ", sem responsável"));
         } else if (input.AgentId is null) {
             c.Transfers.Add(new() { Id = input.Id, From = c.AgentId, RequestedBy = actor, SourceQueue = c.Queue, Queue = input.Queue,
                 Context = context, Status = "released", At = presenceClock.GetUtcNow(), DecidedAt = presenceClock.GetUtcNow() });

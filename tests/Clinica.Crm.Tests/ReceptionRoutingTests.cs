@@ -50,14 +50,15 @@ public sealed class ReceptionRoutingTests : IDisposable {
         Assert.Single(store.Jobs().Where(job => job.Kind == "route"));
         Assert.Contains(c.Messages, message => message.Text == "Gostaria de saber os horários.");
     }
-    [Fact] public void SemDorPresetPreservesDestinationsAlreadyConfiguredForSpecialties() {
+    [Fact] public void SemDorPresetKeepsTheQueueOfTheSameSpecialtyButNoOwner() {
         var config = Configure();
         config.Submenus[0] = config.Submenus[0] with { Options = [new("1", "Acupuntura", "Agendamento", "bia", "Acupuntura")] };
         config = store.SaveFlow(config, "ana", workspace);
         config = store.ReceptionPreset(config.Version, "ana", workspace);
-        // A opção mudou de nome ("SemDor Acupuntura"), mas a especialidade é a mesma: a responsável fica.
+        // A opção mudou de nome ("SemDor Acupuntura"), mas a especialidade é a mesma: a fila fica. Desde a caixa
+        // única (dez/2026) a responsável antiga não: a opção é só um filtro da lista.
         var acupuncture = config.Options.Single(option => option.Label == "SemDor Acupuntura");
-        Assert.Equal("Agendamento", acupuncture.Queue); Assert.Equal("bia", acupuncture.AgentId);
+        Assert.Equal("Agendamento", acupuncture.Queue); Assert.Null(acupuncture.AgentId); Assert.Empty(acupuncture.CoverAgentIds ?? []);
         Assert.Equal("Acupuntura", acupuncture.SpecialtyCode);
         Assert.Empty(config.Submenus);
         Assert.Contains(config.Options, option => option.Label == "Clínica Mater Yang" && option.Group == "Clínica Mater Yang");

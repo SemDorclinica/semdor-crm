@@ -4,7 +4,8 @@ using Xunit;
 namespace Clinica.Crm.Tests;
 
 // As conversas da retenção (nov/2026): um número só, duas caixas. Ana é a gestão; Patrycia cuida da
-// retenção; Flávia é a recepção e responde pela acupuntura.
+// retenção; Flávia é a recepção. Flávia continua gravada como responsável da acupuntura, como numa
+// configuração de antes da caixa única (dez/2026): a escolha do paciente não entrega nada a ela.
 public sealed class RetentionRoutingTests : IDisposable {
     readonly string dir = Path.Combine(Path.GetTempPath(), "retencao-" + Guid.NewGuid());
     readonly Settings settings; readonly Store store; readonly WorkspaceStore workspace;
@@ -97,7 +98,7 @@ public sealed class RetentionRoutingTests : IDisposable {
         clock.Advance(TimeSpan.FromDays(8)); Connect("fla"); // a sessão de antes do avanço venceu
         c = Write(c, "Olá"); Deliver(Jobs(c, "menu").MaxBy(j => j.At)!);
         c = Write(c, "acupuntura");
-        Assert.Equal("fla", c.AgentId); Assert.NotEqual(Settings.RetentionQueue, c.Queue); Assert.Equal("SemDor Acupuntura", c.ReceptionTopic);
+        Assert.Null(c.AgentId); Assert.Contains(Store.IdDaEtiquetaDoSetor("SemDor Acupuntura"), c.Labels); Assert.NotEqual(Settings.RetentionQueue, c.Queue); Assert.Equal("SemDor Acupuntura", c.ReceptionTopic);
         Assert.Equal("pat", c.RetentionAgentId); // o caso continua aberto para a próxima vez
     }
 
@@ -112,8 +113,8 @@ public sealed class RetentionRoutingTests : IDisposable {
         var c = Invited();
         clock.Advance(TimeSpan.FromDays(8)); Connect("fla"); // a sessão de antes do avanço venceu
         c = Write(c, "Olá"); Deliver(Jobs(c, "menu").MaxBy(j => j.At)!);
-        c = Write(c, "acupuntura"); Assert.Equal("fla", c.AgentId);
-        c = Send(c, "fla", "A nota fiscal segue em anexo.", invite: false);
+        c = Write(c, "acupuntura"); Assert.Null(c.AgentId);
+        c = Send(c, "fla", "A nota fiscal segue em anexo.", invite: false); Assert.Equal("fla", c.AgentId);
         c = Close(c, "fla");
         clock.Advance(TimeSpan.FromDays(1));
         c = Write(c, "Obrigada!");
@@ -124,9 +125,10 @@ public sealed class RetentionRoutingTests : IDisposable {
         var c = Invited();
         clock.Advance(TimeSpan.FromDays(8)); Connect("fla"); // a sessão de antes do avanço venceu
         c = Write(c, "Olá"); Deliver(Jobs(c, "menu").MaxBy(j => j.At)!);
-        c = Write(c, "acupuntura"); Assert.Equal("fla", c.AgentId);
+        c = Write(c, "acupuntura"); Assert.Null(c.AgentId);
+        c = Send(c, "fla", "Oi! Já vejo para você.", invite: false); // quem escreve fica com a conversa
         c = Write(c, "Era sobre a nota fiscal");
-        Assert.Equal("fla", c.AgentId);
+        Assert.Equal("fla", c.AgentId); Assert.NotEqual(Settings.RetentionQueue, c.Queue);
     }
 
     [Fact] public void A_recepcao_nao_ve_a_fila_Retencao_e_quem_cuida_ve_as_suas() {

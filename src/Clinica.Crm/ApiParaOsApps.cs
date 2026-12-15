@@ -34,8 +34,9 @@ public sealed record AppSession(string? AgentId, string Csrf, AppAgent[] Agents,
 public sealed record AppResolution(string Outcome, string Summary, string ActorId, DateTimeOffset At);
 /// <summary>
 /// Uma linha de GET /api/conversations. Channel: "whatsapp" | "sms". Unread: recebidas depois da
-/// última leitura de QUEM pediu. Preview: o texto (ou o nome do arquivo) da última mensagem;
-/// PreviewDirection "in" | "out" e PreviewStatus (o Status da mensagem) desenham o tick na lista.
+/// última leitura de QUEM pediu. Preview: o texto (ou o nome do arquivo) da última mensagem — desde dez/2026, a do paciente
+/// quando só saíram automáticas depois dela (a automática não conta como resposta); PreviewDirection "in" | "out" e
+/// PreviewStatus (o Status dessa mensagem) desenham o tick na lista.
 /// Labels: ids de AppLabel (GET /api/labels) — o filtro por etiqueta é da tela. Pinned: QUEM pediu fixou esta conversa (§15).
 /// InboxState (dez/2026): "attend" | "resolved" | "window-closed" (WhatsApp sem resolução e 24 h sem mensagem do paciente);
 /// ResolvedAt/ResolvedBy (id de AppAgent)/ResolvedReason (null ou "scheduled" = Agendado): quem marcou Resolvido e quando.
@@ -249,8 +250,13 @@ public sealed record AppSemDorOptions(string[] Options);
 /// falhou ("failed": a incerta o CRM confere sozinho). Version: a da conversa. Resposta: AppConversation.</summary>
 public sealed record AppRetry(int Version, string Id);
 /// <summary>GET /api/greeting e POST (só a gestão) — a saudação do menu, a primeira mensagem ao paciente que escreve, e se o menu
-/// está ligado. Version: a da configuração (409 quando outra pessoa salvou antes).</summary>
-public sealed record AppGreeting(bool Enabled, string Text, int Version);
+/// está ligado. Version: a da configuração (409 quando outra pessoa salvou antes). Options (dez/2026): as opções da saudação, na
+/// ordem do menu — os filtros da lista de conversas. Só leitura: o POST as ignora. Null = CRM anterior a dez/2026.</summary>
+public sealed record AppGreeting(bool Enabled, string Text, int Version, AppGreetingOption[]? Options = null);
 /// <summary>POST /api/conversations/{id}/resolved (dez/2026) — "Resolvido" / "Não resolvido". Resolved true conclui a conversa no
 /// CRM; false a reabre. Reason: null ou "scheduled" (Agendado). Idempotente. Version: a da conversa. Resposta: AppConversation.</summary>
 public sealed record AppResolved(int Version, bool Resolved, string? Reason = null);
+/// <summary>Uma opção da saudação (dez/2026, caixa única). Label: o nome no WhatsApp ("Clínica Mater Yang"). LabelId: a etiqueta
+/// que a escolha do paciente põe na conversa ("setor-clinica-mater-yang", em AppConversationSummary.Labels): é por ela que o filtro
+/// da opção acha as conversas.</summary>
+public sealed record AppGreetingOption(string Label, string LabelId);

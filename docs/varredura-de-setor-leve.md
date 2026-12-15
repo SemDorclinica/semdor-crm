@@ -1,5 +1,9 @@
 # Varredura de setor mais leve (nov/2026)
 
+> ⚠️ **Dez/2026:** a varredura de distribuição saiu inteira, com a caixa única
+> ([`crm-caixa-unica.md`](crm-caixa-unica.md)). O `ReceptionFlowWorker` não entrega mais conversas
+> a ninguém. Este documento fica como histórico da medição.
+
 Após a publicação de 24/11 (F2 + #61), o processo do CRM ficou em cerca de 60% de um núcleo. A
 média da versão anterior era cerca de 38%.
 

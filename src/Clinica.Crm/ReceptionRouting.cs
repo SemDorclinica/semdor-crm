@@ -11,8 +11,8 @@ public sealed partial class Store {
         config.RouteBySpecialty = true;
         var previous = config.Options.Concat(config.Submenus.SelectMany(page => page.Options))
             .Where(option => option.SubmenuId is null).ToArray();
-        // Os quatro setores pedidos pela direção (out/2026), cada um com a sua equipe: a mesma mensagem
-        // do CRM antigo, com a acupuntura separada da clínica da dor.
+        // As quatro opções pedidas pela direção (out/2026): a mesma mensagem do CRM antigo, com a acupuntura
+        // separada da clínica da dor. Desde dez/2026 cada opção é só um filtro da lista: sem responsável.
         config.Greeting = "Olá, seja bem-vindo(a)!\n\nPara direcionarmos seu atendimento corretamente, informe qual opção deseja:";
         config.Options = [
             Option("1", "Clínica SemDor", "ClinicaDaDor", "Clínica da dor, bloqueio simpático venoso e infiltrações", "Clínica SemDor"),
@@ -22,12 +22,12 @@ public sealed partial class Store {
         ];
         config.Submenus = [];
         return SaveFlow(config, actor, workspace);
-        // Quem já respondia pelo setor continua respondendo: pelo mesmo texto ou pela mesma especialidade.
+        // A fila de antes continua: pelo mesmo texto ou pela mesma especialidade.
         MenuOption Option(string key, string label, string code, string description, string group) {
             var specialty = Specialties().Any(s => s.Active && s.Code == code) ? code : "";
             var old = previous.FirstOrDefault(option => NormalizeReceptionText(option.Label) == NormalizeReceptionText(label))
-                ?? (specialty.Length > 0 ? previous.FirstOrDefault(option => option.SpecialtyCode == specialty && (option.AgentId is not null || option.CoverAgentIds is { Length: > 0 })) : null);
-            return new(key, label, old?.Queue ?? "Recepção", old?.AgentId, specialty, Description: description, CoverAgentIds: old?.CoverAgentIds, Group: group);
+                ?? (specialty.Length > 0 ? previous.FirstOrDefault(option => option.SpecialtyCode == specialty) : null);
+            return new(key, label, old?.Queue ?? "Recepção", null, specialty, Description: description, Group: group);
         }
     }
     void ValidateReceptionMenu(ClinicFlowConfig config) {
@@ -90,7 +90,7 @@ public sealed partial class Store {
         if (input.At < c.LastIncoming) return true; // An older webhook cannot change the current menu.
         var text = input.Text.Trim();
         if (text.Equals("MENU", StringComparison.OrdinalIgnoreCase) || text.Equals("VOLTAR", StringComparison.OrdinalIgnoreCase)) {
-            c.ServiceGroup = ""; c.ReceptionTopic = ""; c.SpecialtyCode = ""; ShowReceptionMenu(db, c, config, "root"); return true;
+            LimparOpcao(c); ShowReceptionMenu(db, c, config, "root"); return true;
         }
         if (c.Menu is {} pending && DateTimeOffset.UtcNow - pending.At < TimeSpan.FromHours(24)) {
             if (pending.ConfigVersion != config.Version) { ShowReceptionMenu(db, c, config, "root", "As opções foram atualizadas. Escolha o atendimento abaixo."); return true; }
@@ -114,7 +114,7 @@ public sealed partial class Store {
             }
             if (IsRetentionOption(option)) { ChooseRetention(db, c, option); return true; }
             if (choice == "0" || option.Key == "0") {
-                c.ServiceGroup = ""; c.ReceptionTopic = ""; c.SpecialtyCode = ""; ShowReceptionMenu(db, c, config, "root"); return true;
+                LimparOpcao(c); ShowReceptionMenu(db, c, config, "root"); return true;
             }
             if (option.SubmenuId is {} nextPage) {
                 if (pending.PageId == "root") c.ServiceGroup = option.Label;
@@ -122,28 +122,19 @@ public sealed partial class Store {
             }
             // A clínica escolhida numa etapa anterior continua sendo a do atendimento.
             var group = pending.PageId == "root" ? "" : c.ServiceGroup;
-            if (config.RouteBySpecialty) RouteToSector(db, c, option, SectorChosen);
-            else {
-                c.Queue = option.Queue; c.AgentId = null; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label; c.Menu = null;
-                c.ServiceGroup = string.IsNullOrWhiteSpace(option.Group) ? "Clínica SemDor" : option.Group;
-                c.AttendanceMode = "waiting-human"; c.HandoffReason = SectorChosen;
-                StartHumanWait(db,c,DateTimeOffset.UtcNow,true);
-                if (option.AgentId is {} id && EligibleTeam(db,c).Any(p => p.Id == id)) { c.AgentId = id; MarkHumanTaken(db, c); }
-            }
+            // Caixa única (dez/2026): a escolha põe a conversa no filtro da opção, sem responsável.
+            RouteToSector(db, c, option, SectorChosen);
             if (group.Length > 0) c.ServiceGroup = group;
-            EtiquetarSetor(db, c, option.Label);
-            c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", config.RouteBySpecialty
-                ? $"Escolheu {option.Label}; " + (c.AgentId is null ? "aguardando responsável disponível" : "encaminhado ao responsável")
-                : $"Escolheu {c.ServiceGroup} / {option.Label}; aguardando a equipe em {c.Queue}"));
-            EnqueueSectorMessage(db, c, config, ReceptionRules.RoutedMessage, option);
+            c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", $"Escolheu {option.Label}"));
+            EnqueueSectorMessage(db, c, config, RoutedMessage, option);
             return true;
         }
         c.Menu = null;
         if (!newSession) return false;
-        if (config.RouteBySpecialty && ReturnToSector(db, c, config)) return true;
-        c.ServiceGroup = ""; c.ReceptionTopic = ""; c.SpecialtyCode = "";
+        if (ReturnToSector(db, c, config)) return true;
+        LimparOpcao(c);
         // A primeira mensagem já é um pedido ("Gostaria de marcar fisioterapia da mão, meu plano é Amil…"): o menu só atrasaria.
-        // Vai direto à recepção (o setor padrão das regras) com UMA mensagem automática. Saudação ("Oiii", "boa noite") recebe o menu.
+        // Vai direto à recepção, sem opção escolhida, com UMA mensagem automática. Saudação ("Oiii", "boa noite") recebe o menu.
         // Quem tem a opção "Falar com <responsável>" (retenção) recebe o menu mesmo assim: o atalho não pode esconder essa porta.
         if (PrimeiraMensagem.PedidoConcreto(text) && RetentionOption(c) is null) {
             HandoffAi(db, c, PrimeiraMensagem.PedidoNaPrimeira, notify: false);
@@ -155,9 +146,8 @@ public sealed partial class Store {
     static bool ReceptionJobCurrent(ClinicFlowJob job, Conversation c, ClinicFlowConfig config) {
         if (!config.MenuEnabled || c.Closed) return false;
         if (job.ConfigVersion > 0 && config.Version != job.ConfigVersion) return false;
-        // O "encaminhado" sai mesmo quando a responsável já recebeu a conversa (o paciente sabe que foi
-        // ouvido), mas não depois que alguém da equipe escreveu.
-        if (job.RoutingTopic.Length > 0) return c.Menu is null && c.HandoffReason is SectorChosen or SectorReturned
+        // O "encaminhado" sai enquanto ninguém da equipe escreveu.
+        if (job.RoutingTopic.Length > 0) return c.Menu is null && c.HandoffReason is SectorChosen
             && c.ReceptionTopic == job.RoutingTopic && c.ServiceGroup == job.RoutingGroup
             && !c.Messages.Any(m => ServiceMetrics.HumanSent(m) && m.At > job.At);
         if (c.AgentId is not null) return false;
