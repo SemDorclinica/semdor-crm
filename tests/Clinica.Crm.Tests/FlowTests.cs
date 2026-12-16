@@ -44,7 +44,10 @@ public sealed class FlowTests : IDisposable
         // Todos escrevem (nov/2026): quem transferiu ainda responde; a conversa continua com quem recebeu.
         var r2=store.Reserve(c.Id,"ana",new(c.Version,Guid.NewGuid().ToString(),"Complemento de quem transferiu."));Assert.True(r2.Created);Assert.Equal("bia",store.Get(c.Id).AgentId);
         store.Complete(c.Id,r2.Message.Id,new("simulated"));c=store.Get(c.Id);
-        Assert.True(store.Reserve(c.Id,"bia",new(c.Version,Guid.NewGuid().ToString(),"Vamos agendar.")).Created);
+        // A trava da conversa (dez/2026, TravaDaConversa.cs): quem enviou por último (Ana) segura a conversa por 15 min, e
+        // transferir não passa a trava — ninguém fura. Quem recebeu lê e deixa nota; responde quando a trava vencer.
+        var travada=Assert.Throws<CrmException>(()=>store.Reserve(c.Id,"bia",new(c.Version,Guid.NewGuid().ToString(),"Vamos agendar.")));
+        Assert.Equal((409,TravaDaConversa.Codigo),(travada.Status,(travada.Corpo as Clinica.Crm.Contracts.AppLockedError)?.Code));
     }
     [Fact] public void RepeatedSendIdDoesNotReserveAgain()
     {

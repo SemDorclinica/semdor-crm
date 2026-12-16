@@ -111,7 +111,7 @@ public sealed partial class Store
                 {
                     if (tipo.Type != typeof(Conversation)) return;
                     for (var i = tipo.Properties.Count - 1; i >= 0; i--)
-                        if (tipo.Properties[i].Name == nameof(Conversation.Timeline)) tipo.Properties.RemoveAt(i);
+                        if (tipo.Properties[i].Name is nameof(Conversation.Timeline) or nameof(Conversation.Lock)) tipo.Properties.RemoveAt(i);
                 }
             }
         }

@@ -194,6 +194,7 @@ public static class RotasDosRecursosDaConversa
         {
             var actor = Quem(ctx); var emoji = (input.Emoji ?? "").Trim();
             var alvo = store.PodeReagir(id, input.MessageId ?? "", emoji);
+            store.TravarParaEnviar(id, actor); // a reação vai ao paciente: a mesma trava do Enviar (TravaDaConversa.cs)
             var c = store.Get(id);
             var reacao = new Message { Id = Guid.NewGuid().ToString("D"), Direction = "out", Type = MetaWebhooks.TipoReacao, Text = emoji, ReplyToId = alvo.Id, AgentId = actor, At = DateTimeOffset.UtcNow };
             var r = await sender.Send(c, reacao, ctx.RequestAborted);
@@ -221,6 +222,8 @@ public static class RotasDosRecursosDaConversa
         {
             var actor = Quem(ctx);
             QuemEscreve.Pulsar(id, actor);
+            // Digitar pega ou renova a trava de quem digita; a de outra pessoa volta na resposta, sem ser furada (TravaDaConversa.cs).
+            var trava = store.PulsarTrava(id, actor);
             if (settings.PatientTyping && store.Get(id) is var c && Store.UltimaRecebidaNaJanela(c) is { } wamid)
             {
                 var agora = DateTimeOffset.UtcNow;
@@ -230,9 +233,9 @@ public static class RotasDosRecursosDaConversa
                     _ = await services.GetRequiredService<MetaCloudSender>().Digitando(wamid, ctx.RequestAborted);
                 }
             }
-            return new AppTyping(QuemEscreve.Agora(id).Where(a => a != actor).ToArray());
+            return new AppTyping(QuemEscreve.Agora(id).Where(a => a != actor).ToArray(), trava);
         });
-        api.MapGet("/conversations/{id}/typing", (string id, HttpContext ctx) => new AppTyping(QuemEscreve.Agora(id).Where(a => a != Quem(ctx)).ToArray()));
+        api.MapGet("/conversations/{id}/typing", (string id, HttpContext ctx, Store store) => new AppTyping(QuemEscreve.Agora(id).Where(a => a != Quem(ctx)).ToArray(), store.TravaDeOutra(id, Quem(ctx))));
         api.MapPost("/conversations/{id}/typing/stop", (string id, HttpContext ctx) => { QuemEscreve.Parou(id, Quem(ctx)); return Results.Ok(); });
     }
 

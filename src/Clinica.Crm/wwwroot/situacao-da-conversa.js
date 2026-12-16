@@ -63,7 +63,23 @@
   const mostraFalha = (m, conversa) => m?.direction === 'out' && m.status === 'failed'
     && !(conversa?.messages || []).some(x => x.retryOf === m.id && x.status !== 'failed');
 
-  const api = { estados, rotulos, selos, de, naAba, contar, selo, tique, frase, mostraFalha };
+  /**
+   * A TRAVA DA CONVERSA (dez/2026, TravaDaConversa.cs no servidor): a conversa fica com quem digitou ou enviou por último,
+   * por 15 min depois da última atividade. O servidor manda `lock` só quando a trava é de OUTRA pessoa e recusa o envio com
+   * 409; aqui a tela só deixa de oferecer o que seria recusado. Vencida pelo relógio, some sem esperar a releitura.
+   */
+  const trava = (c, agora = Date.now()) => c?.lock && Date.parse(c.lock.until) > agora ? c.lock : null;
+
+  /** A hora em que libera, em Brasília, arredondada para cima (a mesma do servidor). */
+  const horaDaTrava = t => new Date(Math.ceil(Date.parse(t.until) / 60000) * 60000)
+    .toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+
+  /** A frase do campo travado — a mesma do 409 do servidor. */
+  // O primeiro nome, como no servidor (TravaDaConversa.PrimeiroNome) e nos apps: "Ana do balcão" vira "Ana".
+  const primeiroNome = nome => { const p = String(nome || '').trim().split(/\s+/)[0] || ''; return /\p{L}/u.test(p) ? p : 'Outra pessoa da equipe'; };
+  const fraseDaTrava = t => `${primeiroNome(t.name)} está respondendo esta conversa. Libera às ${horaDaTrava(t)} se parar de responder.`;
+
+  const api = { estados, rotulos, selos, de, naAba, contar, selo, tique, frase, mostraFalha, trava, horaDaTrava, fraseDaTrava };
   if (typeof window !== 'undefined') window.SituacaoDaConversa = api;
   if (typeof module !== 'undefined') module.exports = api;
 })();

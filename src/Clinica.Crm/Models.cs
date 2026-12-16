@@ -97,6 +97,9 @@ public sealed class Conversation
     public List<EnvioAgendado> Scheduled { get; set; } = [];
     /// <summary>Quem da equipe está escrevendo nesta conversa agora (ids de agente; <see cref="QuemEscreve"/>). Calculado: não se grava.</summary>
     public string[] Typing => QuemEscreve.Agora(Id);
+    /// <summary>A trava de OUTRA pessoa para quem pediu (AppConversation.Lock, TravaDaConversa.cs): preenchida na resposta da
+    /// API pelo filtro do grupo /api, conforme quem pede. Não se grava (<see cref="Store.ArmazenamentoJson"/>).</summary>
+    public Clinica.Crm.Contracts.AppConversationLock? Lock { get; set; }
     public string AttendanceMode { get; set; } = "assisted";
     public DateTimeOffset? HumanRequestedAt { get; set; }
     public DateTimeOffset? HumanTakenAt { get; set; }
@@ -167,7 +170,11 @@ public sealed class Message
 public sealed record Audit(DateTimeOffset At, string Actor, string Action);
 public sealed class CrmException(int status, string message) : Exception(message)
 {
+    /// <summary>O erro com corpo próprio (a trava da conversa responde <see cref="Contracts.AppLockedError"/>).</summary>
+    public CrmException(int status, string message, object corpo) : this(status, message) => Corpo = corpo;
     public int Status { get; } = status;
+    /// <summary>O JSON do erro quando não é só <c>{ error }</c>; nulo nos demais.</summary>
+    public object? Corpo { get; }
 }
 
 /// <summary>Uma reação a uma mensagem. FromPatient: do paciente; senão, da clínica, com quem reagiu (AgentId).</summary>

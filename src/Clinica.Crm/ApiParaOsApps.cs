@@ -8,10 +8,14 @@ namespace Clinica.Crm.Contracts;
 // e o PR do outro repositório traz o arquivo e a constante iguais.
 // Regras: campo novo entra no FIM do record, com valor padrão; nunca renomear nem remover (o app
 // em produção quebraria em runtime). O CRM serializa em camelCase (JsonSerializerDefaults.Web) e o
-// app lê com as mesmas opções. Erro é sempre AppError ({ "error": "frase em pt-BR" }).
+// app lê com as mesmas opções. Erro é sempre AppError ({ "error": "frase em pt-BR" }); o da trava da conversa
+// é AppLockedError, que traz o mesmo "error" e mais "code" e "lock".
 
 /// <summary>Erro de qualquer rota: a frase que a tela mostra, em pt-BR, sem pilha.</summary>
 public sealed record AppError(string Error);
+/// <summary>O 409 da TRAVA DA CONVERSA (<see cref="AppConversationLock"/>): Error é a frase pronta (o app antigo a mostra como
+/// qualquer AppError), Code é sempre "conversa-travada" e Lock diz de quem é e até quando.</summary>
+public sealed record AppLockedError(string Error, string Code, AppConversationLock Lock);
 
 // ---------- Sessão e entrada ----------
 /// <summary>POST /api/login/ticket — o mesmo JSON do ClinicTicketLogin (o app não enxerga o ClinicContracts.cs da ponte).</summary>
@@ -47,7 +51,8 @@ public sealed record AppConversationSummary(string Id, string Name, string Conta
     int? PatientId, string PatientName, int Unread, string Preview, bool AwaitingMenu, bool DeliveryAttention,
     AppResolution? Resolution, DateTimeOffset? ClosedAt, string PreviewDirection = "in", string PreviewStatus = "",
     AppSemDorTag? Semdor = null, AppPendingTransfer? PendingTransfer = null, string[]? Labels = null, bool Pinned = false,
-    string? InboxState = null, DateTimeOffset? ResolvedAt = null, string? ResolvedBy = null, string? ResolvedReason = null);
+    string? InboxState = null, DateTimeOffset? ResolvedAt = null, string? ResolvedBy = null, string? ResolvedReason = null,
+    AppConversationLock? Lock = null);
 /// <summary>A etiqueta do @SemDor na linha: o assunto da mensagem nova de quem espera a clínica. Nula quando a IA
 /// está desligada, quando a clínica já respondeu ou a conversa encerrou. Atencao: sintoma grave, reação ao tratamento ou reclamação.</summary>
 public sealed record AppSemDorTag(string Tema, string Rotulo, bool Atencao);
@@ -85,7 +90,18 @@ public sealed record AppConversation(string Id, string Name, string Contact, str
     string PatientName, AppMessage[] Messages, AppNote[] Notes, AppAudit[] Audit, AppResolution[] Resolutions,
     DateTimeOffset? ClosedAt, AppPendingTransfer? PendingTransfer = null, string[]? Labels = null, string[]? Typing = null,
     AppScheduledMessage[]? Scheduled = null, AppTimelineItem[]? Timeline = null,
-    string? InboxState = null, DateTimeOffset? ResolvedAt = null, string? ResolvedBy = null, string? ResolvedReason = null);
+    string? InboxState = null, DateTimeOffset? ResolvedAt = null, string? ResolvedBy = null, string? ResolvedReason = null,
+    AppConversationLock? Lock = null);
+/// <summary>
+/// A TRAVA DA CONVERSA (dez/2026, decisão do dono: "duas pessoas diferentes não podem responder a mesma conversa"). A
+/// conversa fica com quem DIGITOU (o pulso de POST …/typing) ou ENVIOU por último ao paciente, por 15 min depois da última
+/// atividade dessa pessoa; cada atividade renova. Ninguém fura: enquanto vale, todo envio de OUTRA pessoa (reply, share,
+/// scheduled, react, retry) recebe 409 AppLockedError, Code "conversa-travada", com a frase pronta. A nota interna passa. Libera antes
+/// dos 15 min só quando quem tem a trava marca Resolvido. Automáticas (saudação, lembretes, @SemDor) não pegam nem respeitam.
+/// Vem em AppConversation.Lock, AppConversationSummary.Lock e AppTyping.Lock SÓ quando a trava é de OUTRA pessoa (nula para
+/// quem a tem e sem trava). AgentId: id de AppAgent; Name: o nome dela; Until: quando libera se ela parar (UTC).
+/// </summary>
+public sealed record AppConversationLock(string AgentId, string Name, DateTimeOffset Until);
 /// <summary>
 /// Um item da LINHA DO TEMPO da conversa (24/11/2026): <see cref="AppConversation.Timeline"/> já vem na ordem certa —
 /// mensagens, notas e eventos intercalados pelo horário real do fato (UTC), com desempate estável. Kind: "message" (Ref =
@@ -213,8 +229,9 @@ public sealed record AppPin(bool Pinned);
 /// <summary>GET /api/pins e a resposta do /pin: as conversas fixadas por quem pediu, na ordem em que fixou.</summary>
 public sealed record AppPins(string[] ConversationIds, int Max);
 /// <summary>POST …/{id}/typing (corpo "{}") — o pulso de "estou escrevendo" (vale 6 s; pulse a cada ~3 s enquanto digita) e
-/// GET …/{id}/typing: Agents = quem MAIS da equipe escreve agora (ids de AppAgent, sem quem pediu). POST …/typing/stop esquece o pulso.</summary>
-public sealed record AppTyping(string[] Agents);
+/// GET …/{id}/typing: Agents = quem MAIS da equipe escreve agora (ids de AppAgent, sem quem pediu). POST …/typing/stop esquece o pulso.
+/// O POST pega ou renova a trava de quem pulsa (AppConversationLock); Lock: a trava de OUTRA pessoa, quando há — o pulso não a fura.</summary>
+public sealed record AppTyping(string[] Agents, AppConversationLock? Lock = null);
 
 // ---------- "CRM com cara de WhatsApp" (nov/2026, F2b — docs/api-para-os-apps.md §16) ----------
 /// <summary>O endereço da clínica (mensagem de localização da Meta). Também vem em AppMessage.Location da mensagem enviada (Type "LOCATION").</summary>

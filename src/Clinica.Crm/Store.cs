@@ -303,6 +303,9 @@ public sealed partial class Store
             if (old.AgentId != actor || old.Text != (input.Template is not null ? prepared?.Text : text) || old.AttachmentId != input.AttachmentId || old.ReplyToId != input.ReplyToId || JsonSerializer.Serialize(old.Template) != JsonSerializer.Serialize(input.Template)) throw new CrmException(409, "Identificador de envio já utilizado.");
             return (c, old, false);
         }
+        // A TRAVA DA CONVERSA (TravaDaConversa.cs): decidida AQUI, na mesma transação do envio — de dois envios ao mesmo tempo,
+        // o segundo encontra a trava do primeiro. Vem antes da versão: "Fulana está respondendo" diz mais que "alguém mexeu".
+        TravarParaResponder(db, c.Id, actor);
         CheckTeam(c, input.Version); TakeForSending(db, c, actor);
         if(prepared?.TemplateCategory=="MARKETING" && FlowRead<RecallOptOut>(db,"recall-optout",c.Contact) is not null)
             throw new CrmException(409,"Este contato pediu para não receber marketing e convites de retorno. Mensagens de atendimento continuam disponíveis.");

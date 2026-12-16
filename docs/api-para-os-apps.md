@@ -550,3 +550,51 @@ Testes: `ApiParaOsAppsTests.Saudacao_traz_as_opcoes_e_a_lista_mostra_o_paciente_
 🧑‍💻 **UX**: a secretária vê o rótulo completo de cada opção e sabe pela linha quem espera resposta.
 🛠️ **DX**: um campo no fim de um record e um record novo no fim do arquivo; a regra da prévia mora em `VitrineDaLista`.
 🤝 **CX**: sem custo nem mensagem nova; uma leitura a menos para a tela, que não precisa adivinhar as opções pelas etiquetas.
+
+## A trava da conversa (dez/2026)
+
+Pedido do dono: "Duas pessoas diferentes não podem responder a mesma conversa." A regra, decidida por ele e que não se
+negocia aqui:
+
+1. A conversa fica com quem **digitou** (o pulso de "escrevendo") ou **enviou** por último ao paciente.
+2. A trava dura **15 minutos** depois da última atividade dessa pessoa; cada atividade renova os 15 minutos.
+3. **Ninguém fura**: não há "Assumir", "Responder mesmo assim" nem exceção de perfil, nem para a gestão.
+4. Quem não tem a trava lê a conversa e escreve **nota interna**; nada vai ao paciente.
+5. Solta antes dos 15 minutos só quando **quem tem a trava** marca **Resolvido**.
+6. Saudação, lembretes e @SemDor (as automáticas) não tomam nem respeitam a trava; mensagem do paciente não a solta.
+7. Não volta dono permanente, transferência nem turno.
+
+| Rota | Mudança |
+|---|---|
+| `POST …/{id}/reply` · `…/share` · `…/messages/{messageId}/retry` · `…/react` | 409 `AppLockedError` quando a trava é de outra pessoa; senão toma ou renova a trava |
+| `POST …/{id}/scheduled` | 409 `AppLockedError` (agendar confere, não toma); o disparo passa pela mesma reserva e falha com a frase se, na hora, a trava for de outra pessoa |
+| `POST …/{id}/typing` | toma ou renova a trava; `AppTyping.Lock` traz a de outra pessoa (e aí nada é tomado) |
+| `GET …/{id}/typing` · `GET …/{id}` · `GET /api/conversations` (e `?desde=`) | `Lock` (`AppConversationLock?`) **só quando a trava é de OUTRA pessoa** |
+| `POST …/{id}/resolved` | `Resolved: true` de quem tem a trava a solta |
+| `POST …/{id}/notes` | nada muda: a nota passa sempre |
+
+**O 409.** `AppLockedError(Error, Code, Lock)`, com `Code = "conversa-travada"` (estável) e `Error` = a frase pronta,
+"Ana está respondendo esta conversa. Libera às 14:32 se parar de responder." (primeiro nome; a hora é a de São Paulo,
+arredondada para cima ao minuto). O CRM é publicado ANTES dos apps: o app antigo lê só o `error` e mostra a frase como
+está no envio de texto; nos outros caminhos (anexo, endereço, reação, reenviar, agendar) ele ainda trata todo 409 como
+"Alguém mexeu nesta conversa" e relê — nada sai, e a frase certa chega com o app novo.
+
+**Onde mora.** `TravaDaConversa.cs`. A trava é decidida **dentro da mesma transação do envio** (`Store.Reserve`, antes da
+versão): de dois envios ao mesmo tempo, o segundo encontra a trava do primeiro e toma 409. Ela fica na tabela `workspace`
+(`kind = 'conversation-lock'`), e não numa tabela nova: o `DeploymentCheck` recusa tabela desconhecida, e o rollback para a
+versão anterior precisa abrir o mesmo banco. Sobrevive a reiniciar o CRM. A caixa web do próprio CRM respeita a mesma trava
+(a faixa no lugar do campo, `SituacaoDaConversa.trava`).
+
+**Quem é quem.** Com `CRM_CLINIC_LOGIN`, o `AgentId` é o login do sistema da clínica (`UsuarioSistema.Login`): cada
+pessoa com o próprio login tem a própria trava. Duas pessoas que entram com o MESMO login são, para o CRM, uma pessoa só,
+e a trava não as separa.
+
+Testes: `TravaDaConversaTests` (Store: os caminhos de envio, a nota, o relógio, o Resolver, a corrida com duas instâncias,
+a trava que sobrevive a recarregar o Store, as automáticas) e `TravaDaConversaHttpTests` (as rotas, o `Lock` só para quem
+não tem a trava, a lista e o `?desde=`). SHA-256 do contrato: `0551ab08cdff67eafd3a2bfe9f26da5ffa0a586f6ca03b05d887538e0ff85f65`.
+
+🧑‍💻 **UX**: a secretária que chega numa conversa que a colega está respondendo vê quem é e até quando, e pode deixar nota.
+Não existe mais a mensagem dupla ao paciente. Quem tem a trava não vê nada de diferente.
+🛠️ **DX**: um arquivo (`TravaDaConversa.cs`), uma chamada dentro do `Reserve`, um campo no fim de três records e um record
+novo; sem tabela nova nem migração.
+🤝 **CX**: o paciente recebe uma resposta, não duas; sem custo de SMS a mais. O risco é o login compartilhado (acima).

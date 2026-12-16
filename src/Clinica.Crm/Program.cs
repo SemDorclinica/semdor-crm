@@ -175,7 +175,7 @@ app.Use(async (ctx, next) =>
     ctx.Response.Headers["Content-Security-Policy"] = csp;
     if (settings.Production && !ctx.Request.IsHttps) { ctx.Response.StatusCode = 400; return; }
     try { await next(); }
-    catch (CrmException ex) { ctx.Response.StatusCode = ex.Status; await ctx.Response.WriteAsJsonAsync(new { error = ex.Message }); }
+    catch (CrmException ex) { ctx.Response.StatusCode = ex.Status; await ctx.Response.WriteAsJsonAsync(ex.Corpo ?? new { error = ex.Message }); }
     catch (AntiforgeryValidationException) { ctx.Response.StatusCode = 400; await ctx.Response.WriteAsJsonAsync(new { error = "Sessão desatualizada. Recarregue a página." }); }
     catch (JsonException) { ctx.Response.StatusCode = 400; await ctx.Response.WriteAsJsonAsync(new { error = "JSON inválido." }); }
     catch (BadHttpRequestException ex) { ctx.Response.StatusCode = ex.StatusCode; await ctx.Response.WriteAsJsonAsync(new { error = "Solicitação inválida ou acima do limite permitido." }); }
@@ -274,7 +274,12 @@ api.AddEndpointFilter(async (context, next) =>
     var actor = ctx.User.FindFirstValue(ClaimTypes.NameIdentifier)!;
     if (ctx.Request.Path.StartsWithSegments("/api/conversations") && ctx.Request.RouteValues["id"] is string conversationId)
         ctx.RequestServices.GetRequiredService<AccessPolicy>().Require(actor, conversationId);
-    return await next(context);
+    var resultado = await next(context);
+    // A trava da conversa (TravaDaConversa.cs) depende de QUEM pede: toda resposta que é uma conversa sai com a trava de
+    // outra pessoa em Lock (AppConversation.Lock) — um lugar só, e nenhuma rota esquece.
+    if ((resultado as Conversation ?? (resultado as IValueHttpResult)?.Value as Conversation) is { } conversa)
+        conversa.Lock = ctx.RequestServices.GetRequiredService<Store>().TravaDeOutra(conversa.Id, actor);
+    return resultado;
 });
 CadastroIncorporado.Mapear(app, api); // Cadastro incorporado em coexistência (EmbeddedSignup.cs); desligado sem META_ES_APP_ID/META_ES_CONFIG_ID.
 HistoryImport.Mapear(api); // Progresso da importação do histórico do celular, só para a gestão (HistoryImport.cs).
@@ -297,8 +302,10 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     // Com "desde", o SQLite separa antes só o que pode ter mudado (Store.MetricSnapshotSince, dez/2026): a releitura de 7 s
     // abria as 1.700 conversas a cada pedido. A etiqueta do @SemDor e a marca de leitura ficam fora da conversa: vão como ids.
     var marcas = since is { } ds ? store.ReadMarkerChanges(actor) : null;
+    // A trava da conversa também fica fora dela (TravaDaConversa.cs): o selo "Fulana respondendo" e os ids cuja trava mudou.
+    var travas = store.TravasDaLista(actor, since);
     var snapshot = since is { } dd ? store.MetricSnapshotSince(dd, triagens.Where(t => ListaDesde.Mudou(t.Value, dd)).Select(t => t.Key)
-        .Concat(marcas!.Where(m => ListaDesde.MarcaMudou(m.Value, dd)).Select(m => m.Key)).Distinct().ToArray()) : store.MetricSnapshot();
+        .Concat(marcas!.Where(m => ListaDesde.MarcaMudou(m.Value, dd)).Select(m => m.Key)).Concat(travas.Mudaram).Distinct().ToArray()) : store.MetricSnapshot();
     var visiveis = access.Conversations(actor,snapshot.Conversations);
     object Linha(Conversation c) { var services = store.Metrics(c,snapshot.Calendar); var latest = services.LastOrDefault();
     // A linha mostra a fala do paciente mesmo depois da saudação automática (VitrineDaLista).
@@ -316,12 +323,15 @@ api.MapGet("/conversations", (string? desde, Store store, HttpContext ctx, Acces
     // O pedido para uma pessoa que espera o aceite (a tela dos apps mostra Aceitar/Recusar a quem recebe e Cancelar a quem pediu).
     pendingTransfer = Store.PendingTransferOf(c),
     // F2a (§15): as etiquetas da conversa e se QUEM pede a fixou no topo.
-    labels = c.Labels, pinned = fixadas.Contains(c.Id) }; }
+    labels = c.Labels, pinned = fixadas.Contains(c.Id),
+    // A trava de OUTRA pessoa (TravaDaConversa.cs): o selo da linha. Nula para quem a tem.
+    @lock = travas.DeOutra(c.Id) }; }
     if (since is not { } d) return Results.Ok(visiveis.Select(Linha));
     // A etiqueta do @SemDor chega DEPOIS da mensagem (a leitura roda a cada 20 s) e fica fora da conversa: sem
     // olhar a hora dela, o app só a veria na próxima lista inteira (minutos depois).
     // A marca de leitura de QUEM pede (ler, "marcar como não lida") também fica fora da conversa: volta pela hora dela.
-    var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d) || triagens.GetValueOrDefault(c.Id) is { } t && ListaDesde.Mudou(t, d)
+    var travasQueMudaram = travas.Mudaram.ToHashSet(StringComparer.Ordinal);
+    var mudaram = visiveis.Where(c => ListaDesde.Mudou(c, d) || travasQueMudaram.Contains(c.Id) || triagens.GetValueOrDefault(c.Id) is { } t && ListaDesde.Mudou(t, d)
         || marcas!.TryGetValue(c.Id, out var marcada) && ListaDesde.MarcaMudou(marcada, d)).ToArray();
     return Results.Ok(new { conversations = mudaram.Select(Linha).ToArray(), closed = mudaram.Where(c => c.Closed).Select(c => c.Id).ToArray(), now }); });
 // O @SemDor das secretárias: só lê e redige; quem envia e decide é a secretária (regra 3 do CRM).
