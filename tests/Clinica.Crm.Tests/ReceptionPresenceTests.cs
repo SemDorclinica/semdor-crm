@@ -83,11 +83,14 @@ public sealed class ReceptionPresenceTests : IDisposable {
         var reserved = store.ReserveFlowMessage(job, new() { Text = job.Text }); store.Complete(c.Id, reserved.Message.Id, new("simulated")); store.FinishJob(job.Id, "simulated", "Fictício");
         store.Receive([new("choice-" + c.Id, "sender", c.Contact, c.Name, "1", "TEXT", clock.GetUtcNow())]);
     }
-    [Fact] public void FixedRulesAndMenuDestinationsRequireTheSameFreshPresence() {
+    // Caixa única (dez/2026): a opção da saudação só põe a conversa no filtro dela. Nem com a pessoa
+    // conectada a escolha entrega a conversa a alguém (um responsável gravado numa config antiga não vale mais).
+    [Fact] public void FixedRulesRequireFreshPresenceAndMenuDestinationsAssignNobody() {
         Rule("agent", "bia"); Assert.Null(Receive().AgentId);
         var flow = store.FlowConfig(); flow.MenuEnabled = true; flow.Options = [new("1", "Agendamento", "Recepção", "bia", "")]; store.SaveFlow(flow, "ana", workspace);
         var offline = Receive(); ChooseMenu(offline); Assert.Null(store.Get(offline.Id).AgentId); Assert.Equal("waiting-human", store.Get(offline.Id).AttendanceMode);
-        Connect("bia"); var online = Receive(); ChooseMenu(online); Assert.Equal("bia", store.Get(online.Id).AgentId);
+        Connect("bia"); var online = Receive(); ChooseMenu(online);
+        Assert.Null(store.Get(online.Id).AgentId); Assert.Contains(Store.IdDaEtiquetaDoSetor("Agendamento"), store.Get(online.Id).Labels);
     }
     [Fact] public async Task ConcurrentLogoutAndHeartbeatLeaveTheSessionRevokedRegardlessOfOrder() {
         var other = new ReceptionSessions(settings, clock);

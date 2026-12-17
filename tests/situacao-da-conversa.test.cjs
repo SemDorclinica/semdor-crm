@@ -49,3 +49,18 @@ test('o selo diz Agendado quando a resolução foi marcar horário', () => {
   assert.equal(S.selo({ inboxState: 'window-closed' }, agora), 'Janela fechada');
   assert.equal(S.selo({ inboxState: 'attend' }, agora), null);
 });
+
+test('a trava da conversa: só a que vale agora; vencida some sem esperar a releitura', () => {
+  const lock = { agentId: 'ana', name: 'Ana', until: '2026-12-01T15:10:00Z' };
+  assert.equal(S.trava({ lock }, agora), lock);
+  assert.equal(S.trava({ lock }, Date.parse('2026-12-01T15:10:00Z')), null, 'na hora em que libera, já não trava');
+  assert.equal(S.trava({ lock: null }, agora), null);
+  assert.equal(S.trava(null, agora), null);
+});
+
+test('a frase da trava é a do servidor: hora de Brasília, arredondada para cima', () => {
+  assert.equal(S.fraseDaTrava({ name: 'Ana', until: '2026-12-01T17:32:01Z' }), 'Ana está respondendo esta conversa. Libera às 14:33 se parar de responder.');
+  assert.equal(S.fraseDaTrava({ name: 'Ana do balcão', until: '2026-12-01T17:32:00Z' }), 'Ana está respondendo esta conversa. Libera às 14:32 se parar de responder.');
+  assert.equal(S.fraseDaTrava({ name: '  ', until: '2026-12-01T17:32:00Z' }), 'Outra pessoa da equipe está respondendo esta conversa. Libera às 14:32 se parar de responder.');
+  assert.equal(S.horaDaTrava({ until: '2026-12-01T17:32:00Z' }), '14:32');
+});

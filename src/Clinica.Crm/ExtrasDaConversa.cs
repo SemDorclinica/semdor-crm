@@ -168,11 +168,13 @@ public static class RotasDosExtrasDaConversa
         });
 
         // A saudação do menu (a primeira mensagem ao paciente que escreve) e o liga/desliga do menu. Só a gestão salva.
-        api.MapGet("/greeting", (Store store) => { var f = store.FlowConfig(); return new AppGreeting(f.MenuEnabled, f.Greeting, f.Version); });
+        // As opções vão junto (dez/2026, caixa única): são os filtros da lista de conversas nos apps. O POST não as muda
+        // (quem edita as opções é Configurações → Saudação, no CRM).
+        api.MapGet("/greeting", (Store store) => { var f = store.FlowConfig(); return new AppGreeting(f.MenuEnabled, f.Greeting, f.Version, Store.OpcoesDaSaudacao(f)); });
         api.MapPost("/greeting", (AppGreeting input, HttpContext ctx, Store store, WorkspaceStore workspace) =>
         {
             var f = store.SalvarSaudacao(input.Enabled, input.Text ?? "", input.Version, Quem(ctx), workspace);
-            return new AppGreeting(f.MenuEnabled, f.Greeting, f.Version);
+            return new AppGreeting(f.MenuEnabled, f.Greeting, f.Version, Store.OpcoesDaSaudacao(f));
         });
     }
 }

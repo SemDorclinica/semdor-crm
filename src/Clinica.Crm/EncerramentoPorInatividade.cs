@@ -19,7 +19,7 @@ namespace Clinica.Crm;
 /// </list>
 /// "Úteis" conta só o expediente da recepção (<see cref="Expediente"/>). Liga com
 /// <c>CRM_INACTIVITY_CLOSE_ENABLED=true</c>. Os avisos do sino vêm da agenda e não dependem de a
-/// conversa estar aberta; quem volta em até 7 dias reencontra a mesma equipe (ReceptionRules.ReturnDays).
+/// conversa estar aberta; quem volta em até 24 h segue na mesma opção da saudação (Store.PrazoDoRetorno).
 /// </summary>
 public static class EncerramentoPorInatividade
 {

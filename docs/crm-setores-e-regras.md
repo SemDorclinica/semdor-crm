@@ -1,5 +1,10 @@
 # Atendimento por setores: menu, regras e configuração (out/2026)
 
+> ⚠️ **Substituído em dez/2026 por [`crm-caixa-unica.md`](crm-caixa-unica.md).** O menu e o
+> reconhecimento da opção (seção "Como o sistema reconhece o setor") continuam valendo. Saíram:
+> responsável, cobertura, as regras de assumir, o tempo do setor, o setor padrão e a distribuição
+> automática. A opção escolhida agora vira um filtro da lista, e ninguém recebe a conversa sozinho.
+
 Pedido da direção para a entrada em produção. A primeira mensagem do paciente recebe a mesma
 mensagem do CRM antigo. A Clínica SemDor foi dividida em duas, para cada setor ter a sua equipe:
 

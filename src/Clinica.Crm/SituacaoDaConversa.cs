@@ -65,6 +65,8 @@ public sealed partial class Store
         var c = Read(db, id);
         if (!new AccessPolicy(new WorkspaceStore(settings), this).CanRead(actor, c)) throw new CrmException(403, "Atendimento fora do seu acesso.");
         if (input.Reason is not (null or SituacaoDaConversa.Agendado)) throw new CrmException(400, "Motivo inválido.");
+        // Resolvido por quem tem a trava libera a conversa na hora (TravaDaConversa.cs, regra 5) — também no clique repetido.
+        if (input.Resolved) LiberarTrava(db, c.Id, actor);
         var ja = input.Resolved ? c.ResolvedAt is not null && c.ResolvedReason == input.Reason : c.ResolvedAt is null;
         if (ja) return c; // idempotente: o mesmo clique de novo não mexe
         CheckTeam(c, input.Version);

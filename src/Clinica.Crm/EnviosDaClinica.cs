@@ -79,6 +79,9 @@ public sealed partial class Store
         if (!Guid.TryParseExact(envio.Id, "D", out _)) throw new CrmException(400, "Identificador inválido (Guid com hífens).");
         if (c.Scheduled.FirstOrDefault(s => s.Id == envio.Id) is { } igual)
             return igual.AgentId == actor && igual.Text == envio.Text && igual.At == envio.At ? c : throw new CrmException(409, "Identificador já usado em outro agendamento.");
+        // A trava da conversa (TravaDaConversa.cs): quem não a tem também não agenda. Agendar não pega a trava (nada sai agora);
+        // na hora de sair, o envio passa pelo Reserve e confere de novo.
+        ConferirTrava(db, c.Id, actor, presenceClock.GetUtcNow());
         if (envio.Template is null && string.IsNullOrWhiteSpace(envio.Text) && envio.AttachmentId is null) throw new CrmException(400, "Escreva a mensagem a agendar.");
         if ((envio.Text ?? "").Length > 4096) throw new CrmException(400, "Mensagem inválida (limite de 4.096 caracteres).");
         if (envio.At - agora < MenorEspera || envio.At - agora > MaiorEspera) throw new CrmException(400, "Escolha um horário de 1 minuto a 30 dias à frente.");
