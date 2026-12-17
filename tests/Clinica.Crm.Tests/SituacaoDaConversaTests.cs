@@ -34,6 +34,19 @@ public sealed class SituacaoDaConversaTests : IDisposable
         Assert.Contains(c.Audit, a => a.Action.Contains("voltou para A atender"));
     }
 
+    [Fact] public void Resolver_e_reabrir_nao_mexem_na_atividade_que_ordena_a_lista_e_a_nota_nao_reabre()
+    {
+        var id = Conversa("5522900000009");
+        var atividade = store.Get(id).UpdatedAt;
+        Thread.Sleep(20);
+        var c = store.MarcarSituacao(id, "ana", new(store.Get(id).Version, true));
+        Assert.Equal(atividade, c.UpdatedAt); // a resolvida não salta ao topo da busca
+        c = store.AddNote(id, "ana", new(c.Version, Guid.NewGuid().ToString(), "Nota da equipe depois de resolver"));
+        Assert.Equal("resolved", c.InboxState); // só mensagem do PACIENTE reabre
+        c = store.MarcarSituacao(id, "ana", new(c.Version, false));
+        Assert.Equal("attend", c.InboxState);
+    }
+
     [Fact] public void Nao_resolvido_reabre_e_versao_velha_e_recusada()
     {
         var id = Conversa("5522900000002");
