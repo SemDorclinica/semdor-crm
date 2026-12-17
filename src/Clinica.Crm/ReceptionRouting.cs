@@ -86,7 +86,7 @@ public sealed partial class Store {
     }
     bool ApplyReceptionMenu(SqliteConnection db, Conversation c, Incoming input, bool newSession) {
         var config = FlowConfig(db);
-        if (!config.MenuEnabled || c.AgentId is not null || c.AttendanceMode is "waiting-human" or "human") { c.Menu = null; return false; }
+        if (!config.MenuEnabled || c.AgentId is not null || c.AttendanceMode is "waiting-human" or "human") { c.Menu = null; return ApplyLateOptionChoice(db, c, input, config); }
         if (input.At < c.LastIncoming) return true; // An older webhook cannot change the current menu.
         var text = input.Text.Trim();
         if (text.Equals("MENU", StringComparison.OrdinalIgnoreCase) || text.Equals("VOLTAR", StringComparison.OrdinalIgnoreCase)) {
@@ -142,6 +142,45 @@ public sealed partial class Store {
             return true;
         }
         ShowReceptionMenu(db, c, config, "root"); return true;
+    }
+    /// <summary>
+    /// A ESCOLHA TARDIA (dez/2026, conversa de 16/12): o paciente disse "Bom dia", perguntou "Aceita plano…" e SÓ ENTÃO respondeu
+    /// à saudação ("Outras especialidades"). A primeira mensagem livre já tinha mandado a conversa à recepção e apagado o menu
+    /// pendente — e a resposta ficava "Sem opção escolhida", sem etiqueta. Enquanto a conversa AINDA NÃO TEM opção, e a saudação
+    /// foi mesmo apresentada a ela, a escolha explícita vale: o toque no botão ou na lista do menu (<c>MENU:id:chave</c>), o texto
+    /// igual ao nome da opção, ou — respondendo (citando) a saudação — o número ou uma resposta curta parecida com a opção.
+    /// Texto livre solto NUNCA vale (a recepção lê, como antes). Só põe a opção (etiqueta, fila, tema): não devolve a conversa
+    /// ao menu, não reinicia o relógio de espera e, se a equipe já respondeu, não manda mensagem automática.
+    /// </summary>
+    bool ApplyLateOptionChoice(SqliteConnection db, Conversation c, Incoming input, ClinicFlowConfig config) {
+        if (!config.MenuEnabled || c.Closed || c.AgentId is not null || c.ReceptionTopic.Length > 0 || c.Messages.Count == 0
+            || c.AttendanceMode is not ("waiting-human" or "human") || SmsChannel.Is(c) || input.Type != "TEXT") return false;
+        var jobs = FlowJobs(db).Where(j => j.ConversationId == c.Id && j.Kind == "menu").ToList();
+        if (jobs.Count == 0) return false;
+        var text = input.Text.Trim();
+        MenuOption? option = null;
+        if (text.StartsWith("MENU:", StringComparison.Ordinal)) {
+            var partes = text.Split(':', 3);
+            if (partes.Length == 3 && jobs.Any(j => j.Id == partes[1])) option = config.Options.FirstOrDefault(o => o.Key == partes[2]);
+        } else {
+            option = config.Options.FirstOrDefault(o => NormalizeReceptionText(o.Label) == NormalizeReceptionText(text));
+            // Citando a saudação, a resposta curta basta ("2", "acupuntura"): o paciente está respondendo àquela pergunta.
+            if (option is null && CitaASaudacao(c, input, jobs) && PrimeiraMensagem.RespostaCurta(text))
+                option = config.Options.FirstOrDefault(o => o.Key == text) ?? SectorMatcher.Find(text, config.Options);
+        }
+        if (option is null || option.Key == "0" || option.SubmenuId is not null || IsRetentionOption(option)) return false;
+        var aguardando = c.AttendanceMode == "waiting-human";
+        c.Queue = option.Queue; c.SpecialtyCode = option.SpecialtyCode; c.ReceptionTopic = option.Label; c.ServiceGroup = SectorGroup(option);
+        EtiquetarSetor(db, c, option.Label);
+        if (aguardando) c.HandoffReason = SectorChosen;
+        c.Audit.Add(new(DateTimeOffset.UtcNow, "Menu de atendimento", $"Escolheu {option.Label} (depois de outras mensagens)"));
+        if (aguardando) EnqueueSectorMessage(db, c, config, RoutedMessage, option);
+        return true;
+    }
+    /// <summary>A mensagem do paciente cita a saudação (o menu) que a clínica mandou.</summary>
+    static bool CitaASaudacao(Conversation c, Incoming input, List<ClinicFlowJob> menus) {
+        var citada = OrdemDaConversa.Citacao(c, input.ReplyTo);
+        return citada is not null && menus.Any(j => j.MessageId == citada);
     }
     static bool ReceptionJobCurrent(ClinicFlowJob job, Conversation c, ClinicFlowConfig config) {
         if (!config.MenuEnabled || c.Closed) return false;

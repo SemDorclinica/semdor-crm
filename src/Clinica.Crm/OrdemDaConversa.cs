@@ -54,6 +54,25 @@ public static class OrdemDaConversa
     }
 
     /// <summary>
+    /// A hora de uma mensagem que o SERVIDOR carimba agora (a saudação automática, o envio da equipe): o relógio do servidor,
+    /// mas nunca antes da última mensagem já na conversa. A hora da Meta chega em segundos inteiros e pode estar alguns
+    /// segundos à frente do relógio do servidor — sem este piso, a saudação enviada DEPOIS do "Bom dia" ficava com hora
+    /// anterior e a conversa a mostrava ANTES dele, como se a clínica tivesse começado (dez/2026). O piso é 1 ms depois da
+    /// última, o mesmo critério da <see cref="Corrigir"/>, e o desempate fica na ordem em que o CRM gravou. Só vale para a
+    /// diferença de relógio de segundos (<see cref="ToleranciaDoRelogio"/>): uma mensagem datada muito à frente é outro
+    /// problema (relógio errado, dado estranho) e não arrasta a hora da resposta junto.
+    /// </summary>
+    public static DateTimeOffset CarimboDoEnvio(Conversation c, DateTimeOffset agora)
+    {
+        var teto = agora + ToleranciaDoRelogio;
+        var ultima = c.Messages.Where(m => m.At <= teto).Select(m => m.At).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+        return agora > ultima ? agora : ultima.AddMilliseconds(1);
+    }
+
+    /// <summary>Quanto a hora da Meta pode estar adiantada em relação ao relógio do servidor e ainda ser tratada como atraso de relógio.</summary>
+    public static readonly TimeSpan ToleranciaDoRelogio = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// A hora desta mensagem veio do RELÓGIO DO SERVIDOR (o envio da equipe ou da automação), e não da Meta (recebida,
     /// eco do celular, histórico importado) — é a hora que o relógio atrasado deixou errada.
     /// </summary>

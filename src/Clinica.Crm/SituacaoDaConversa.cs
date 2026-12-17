@@ -92,7 +92,7 @@ public sealed partial class Store
             if (c.Closed) { c.Closed = false; c.ClosedAt = null; }
             c.Audit.Add(new(agora, nome, "Marcou como não resolvido"));
         }
-        Save(db, c); return c;
+        Save(db, c, mantemAtividade: true); return c;
     });
 
     /// <summary>Mensagem nova do paciente: a resolvida volta para "A atender" (chamado no <see cref="Receive"/>).</summary>

@@ -67,8 +67,13 @@ public sealed class MenosMensagensAutomaticasTests : IDisposable {
         var c = Conversa(phone);
         Assert.Null(c.Menu); Assert.Equal("waiting-human", c.AttendanceMode);
         Assert.DoesNotContain(Saidas(c), j => j.Kind == "route" || j.State == "queued");
+        // Dez/2026: a resposta à saudação, mesmo depois de outras mensagens, põe a opção (escolha tardia) e confirma UMA vez.
         store.Receive([Input(phone, "Clínica SemDor")]);
-        Assert.DoesNotContain(Saidas(Conversa(phone)), j => j.State == "queued");
+        var depois = Conversa(phone);
+        Assert.Equal("Clínica SemDor", depois.ReceptionTopic); Assert.Equal("waiting-human", depois.AttendanceMode);
+        Assert.Single(Saidas(depois), j => j.Kind == "route");
+        store.Receive([Input(phone, "Clínica SemDor")]);
+        Assert.Single(Saidas(Conversa(phone)), j => j.Kind == "route");
     }
 
     [Fact] public void Escolha_curta_encaminha_com_uma_confirmacao_so() {

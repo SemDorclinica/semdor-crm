@@ -48,7 +48,7 @@ public sealed partial class Store {
         cmd.Parameters.AddWithValue("$id", id); cmd.Parameters.AddWithValue("$c", c.Id);
         if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador de envio já utilizado.");
         message.Id = id; message.Direction = "out"; message.AgentId = "clinic"; message.ActionId = "clinic:" + row.Id;
-        message.At = DateTimeOffset.UtcNow; message.Status = "sending"; c.Messages.Add(message);
+        message.At = OrdemDaConversa.CarimboDoEnvio(c, DateTimeOffset.UtcNow); message.Status = "sending"; c.Messages.Add(message);
         c.Audit.Add(new(message.At, "clinic", "Envio solicitado por " + row.Actor + " · " + row.Source)); Save(db, c);
         FlowPut(db, "clinical-dispatch", row.Id, new ClinicalDispatchState(row with { File = null, Text = null, Email = null, Subject = null }, c.Id, "sending", "Aguardando o provedor"));
         return (c, message, true);
