@@ -7,17 +7,14 @@ using Xunit;
 namespace Clinica.Crm.Tests;
 
 /// <summary>
-/// O @SemDor com IA nos apps (out/2026 — Clinica#307): o CRM relê a fila do chat dos apps e devolve
-/// a releitura (nula quando a IA não acha pergunta conhecida), e manda ao sino da Recepção só os
-/// avisos "Atenção", com o primeiro nome e o link da conversa. Desligado, não chama a ponte. A IA
-/// aqui é FALSA — nenhum teste chama a internet.
+/// O @SemDor nos apps (Clinica#307, sem IA desde 17/12/2026): o CRM manda ao sino da Recepção só os
+/// avisos "Atenção", com o primeiro nome e o link da conversa. Desligado, não chama a ponte.
 /// </summary>
 public sealed class SemDorNosAppsTests : IDisposable
 {
     readonly string dir = Path.Combine(Path.GetTempPath(), "crm-apps-" + Guid.NewGuid());
     readonly Store store;
     readonly FakeClinic clinic = new();
-    readonly FakeIA ia = new();
 
     public SemDorNosAppsTests()
     {
@@ -31,26 +28,12 @@ public sealed class SemDorNosAppsTests : IDisposable
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             [SemDorNosAppsWorker.ChaveDeLigar] = ligado ? "true" : null, ["CRM_UI_URL"] = tela,
-        }).Build(), NullLogger<SemDorNosAppsWorker>.Instance, ia);
+        }).Build(), NullLogger<SemDorNosAppsWorker>.Instance);
 
     [Fact]
-    public async Task Rele_cada_pergunta_e_devolve_a_releitura_ou_nulo()
+    public async Task Desligado_nao_manda_avisos()
     {
-        clinic.Fila = [new(1, "tem gente pra amanhã cedo?"), new(2, "qual a senha do wifi")];
-        ia.Respostas["tem gente pra amanhã cedo?"] = "agenda de amanhã";
-
-        Assert.Equal(2, await Worker().ResponderFilaAsync(default));
-
-        Assert.Equal([(1, "agenda de amanhã"), (2, (string?)null)], clinic.Releituras.Select(r => (r.Id, r.Rewritten)));
-    }
-
-    [Fact]
-    public async Task Desligado_nao_le_a_fila_nem_manda_avisos()
-    {
-        clinic.Fila = [new(1, "qualquer coisa")];
-        Assert.Equal(0, await Worker(ligado: false).ResponderFilaAsync(default));
         Assert.False(await Worker(ligado: false).EnviarAvisosAsync(default));
-        Assert.Equal(0, clinic.LeiturasDaFila);
         Assert.Empty(clinic.Avisos);
     }
 
@@ -80,25 +63,12 @@ public sealed class SemDorNosAppsTests : IDisposable
         Assert.False(await Worker(tela: null).EnviarAvisosAsync(default));
     }
 
-    sealed class FakeIA : ISemDorIA
-    {
-        public Dictionary<string, string> Respostas { get; } = [];
-        public bool Ligada => true;
-        public Task<LeituraDoPaciente?> LerPacienteAsync(string texto, DateTimeOffset sessao, CancellationToken ct) => Task.FromResult<LeituraDoPaciente?>(null);
-        public Task<string?> ReescreverEquipeAsync(string texto, CancellationToken ct) => Task.FromResult(Respostas.GetValueOrDefault(texto));
-    }
-
     sealed class FakeClinic : IClinicConnector
     {
-        public StaffQuestion[] Fila { get; set; } = [];
-        public int LeiturasDaFila { get; private set; }
-        public List<StaffRewrite> Releituras { get; } = [];
         public List<SemDorAlerts> Avisos { get; } = [];
         public bool Configured => true;
         public Task<ClinicSnapshot> Snapshot(CancellationToken ct) => Task.FromResult(new ClinicSnapshot(DateTimeOffset.UtcNow, [], []));
         public Task<ClinicDecisionResult> Decide(ClinicDecision c, CancellationToken ct) => throw new NotImplementedException();
-        public Task<StaffQuestion[]> StaffQuestions(CancellationToken ct) { LeiturasDaFila++; return Task.FromResult(Fila); }
-        public Task<ClinicDecisionResult> StaffRewrite(StaffRewrite input, CancellationToken ct) { Releituras.Add(input); return Task.FromResult(new ClinicDecisionResult("answered", "")); }
         public Task<ClinicDecisionResult> SemDorAlerts(SemDorAlerts input, CancellationToken ct) { Avisos.Add(input); return Task.FromResult(new ClinicDecisionResult("recorded", "")); }
     }
 }
