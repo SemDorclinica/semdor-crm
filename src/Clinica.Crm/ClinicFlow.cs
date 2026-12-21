@@ -366,7 +366,7 @@ public sealed partial class Store
             throw new CrmException(409,"Automação pausada ou conversa assumida antes do envio.");
         if(SmsChannel.Is(c)){prepared.Text=SmsChannel.Prepare(SmsChannel.Render(prepared));prepared.Type="TEXT";prepared.Template=null;prepared.Interactive=null;}
         else if(prepared.Template is null && DateTimeOffset.UtcNow-c.LastIncoming>=TimeSpan.FromHours(24))throw new CrmException(409,"Janela de atendimento expirada.");
-        prepared.Id=job.MessageId;prepared.AgentId="automation";prepared.Direction="out";prepared.At=DateTimeOffset.UtcNow;prepared.Status="sending";
+        prepared.Id=job.MessageId;prepared.AgentId="automation";prepared.Direction="out";prepared.At=OrdemDaConversa.CarimboDoEnvio(c,DateTimeOffset.UtcNow);prepared.Status="sending";
         using var cmd=db.CreateCommand();cmd.CommandText="INSERT INTO outgoing VALUES($i,$c)";cmd.Parameters.AddWithValue("$i",prepared.Id);cmd.Parameters.AddWithValue("$c",c.Id);cmd.ExecuteNonQuery();
         if(job.Kind=="ai-reply")c.AiTurnCount++;
         c.Messages.Add(prepared);Save(db,c);return(c,prepared);

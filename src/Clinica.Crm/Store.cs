@@ -66,13 +66,16 @@ public sealed partial class Store
     /// (assumir, transferir, encerrar, responder, nota…) a move. Mensagem do paciente que só chega, "entregue", "lido",
     /// a conclusão de um envio e o eco do celular gravam com <paramref name="bump"/> falso: antes, cada recibo da Meta
     /// derrubava o clique da secretária com "Alguém mexeu nesta conversa".</summary>
-    private static void Save(SqliteConnection db, Conversation c, bool bump = true)
+    /// <param name="mantemAtividade">Resolver e reabrir não são atividade da conversa: o <c>UpdatedAt</c> (que ordena a lista dos apps
+    /// e mostra a hora da linha) fica onde estava, senão a resolvida salta ao topo da busca (Design, dez/2026).</param>
+    private static void Save(SqliteConnection db, Conversation c, bool bump = true, bool mantemAtividade = false)
     {
+        var atividade = c.UpdatedAt;
         NormalizeConversationWorkflow(c);
         OrdemDaConversa.Ordenar(c.Messages); // a regra única da ordem (também na leitura)
         c.Version++;
         if (bump) c.TeamVersion = c.Version;
-        c.UpdatedAt = DateTimeOffset.UtcNow;
+        c.UpdatedAt = mantemAtividade ? atividade : DateTimeOffset.UtcNow;
         using var cmd = db.CreateCommand();
         cmd.CommandText = "INSERT INTO conversations VALUES($id,$sender,$contact,$data) ON CONFLICT(id) DO UPDATE SET data=$data";
         cmd.Parameters.AddWithValue("$id", c.Id); cmd.Parameters.AddWithValue("$sender", c.Sender);
@@ -316,7 +319,7 @@ public sealed partial class Store
         cmd.Parameters.AddWithValue("$id", input.Id); cmd.Parameters.AddWithValue("$c", c.Id);
         if (cmd.ExecuteNonQuery() == 0) throw new CrmException(409, "Identificador já utilizado em outra conversa.");
         var message = prepared ?? new Message { Text = text };
-        message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=DateTimeOffset.UtcNow;message.Status="sending";message.ContactRecordedByApp=input.ContactRecordedByApp;
+        message.Id=input.Id;message.Direction="out";message.AgentId=actor;message.At=OrdemDaConversa.CarimboDoEnvio(c,DateTimeOffset.UtcNow);message.Status="sending";message.ContactRecordedByApp=input.ContactRecordedByApp;
         MarkHumanTaken(db, c); MarkRetention(c, actor, input.ContactRecordedByApp, message.At);
         c.Messages.Add(message); Save(db, c); return (c, message, true);
     });

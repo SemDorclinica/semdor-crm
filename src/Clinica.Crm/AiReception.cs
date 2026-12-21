@@ -159,7 +159,7 @@ public sealed partial class Store
                 if (c.Messages.Any(m => m.Direction == "out" && m.ReplyToId == incoming.Id && m.AgentId == "automation"))
                     throw new CrmException(409, "Esta mensagem fictícia já recebeu resposta.");
                 c.Messages.Add(new() { Id = Guid.NewGuid().ToString(), Direction = "out", AgentId = "automation", Type = "TEXT", Text = run.Answer,
-                    At = DateTimeOffset.UtcNow, Status = "simulated", ReplyToId = incoming.Id });
+                    At = OrdemDaConversa.CarimboDoEnvio(c, DateTimeOffset.UtcNow), Status = "simulated", ReplyToId = incoming.Id });
                 c.AiSessionStartedAt ??= incoming.At;
                 run.InboxSimulation = true; run.SendStatus = "simulated";
                 if (run.Handoff) {
