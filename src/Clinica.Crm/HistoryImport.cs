@@ -290,7 +290,7 @@ public sealed class HistoryImportWorker(Store store, Settings settings, IClinicC
         while (!ct.IsCancellationRequested)
         {
             try { while (await ProcessarUmAsync(ct)) { } }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("Importação do histórico do celular falhou: {Tipo}", e.GetType().Name); }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { log.LogWarning("Importação do histórico do celular falhou: {Tipo}", e.GetType().Name); }
             await Task.Delay(Intervalo, ct);
         }
     }
@@ -303,7 +303,7 @@ public sealed class HistoryImportWorker(Store store, Settings settings, IClinicC
         if (clinic.Configured)
         {
             try { equipe = (await clinic.StaffNumbers(ct)).Phones.Select(StaffPhone.Key).OfType<string>().ToHashSet(); }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 log.LogWarning("Histórico do celular aguardando: a lista da equipe não veio da ponte ({Tipo}).", e.GetType().Name);
                 return false;

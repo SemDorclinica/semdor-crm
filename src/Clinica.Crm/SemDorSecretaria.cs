@@ -260,7 +260,7 @@ public sealed class SemDorTriagemWorker(Store store, ISemDorSecretaria ia, ILogg
         while (!stoppingToken.IsCancellationRequested)
         {
             try { await RodarAsync(stoppingToken); }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             { log.LogWarning("@SemDor: a leitura da fila falhou ({Erro}); tenta de novo.", ex.GetType().Name); }
             try { await Task.Delay(Intervalo, stoppingToken); } catch (OperationCanceledException) { return; }
         }

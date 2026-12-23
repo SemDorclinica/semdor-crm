@@ -310,7 +310,7 @@ public sealed class EnviosAgendadosWorker(Store store, IMessageSender sender, Ri
         do
         {
             try { await EnviarVencidosAsync(DateTimeOffset.UtcNow, ct); }
-            catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("Envio agendado: volta interrompida ({Tipo}).", e.GetType().Name); }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested) { log.LogWarning("Envio agendado: volta interrompida ({Tipo}).", e.GetType().Name); }
         } while (await timer.WaitForNextTickAsync(ct));
     }
 
@@ -326,7 +326,10 @@ public sealed class EnviosAgendadosWorker(Store store, IMessageSender sender, Ri
                 var reply = new Reply(c.Version, s.Id, s.Text, s.AttachmentId, template);
                 var preparada = await rich.Prepare(c, s.AgentId, reply, media);
                 var reserva = store.Reserve(s.ConversationId, s.AgentId, reply, preparada);
-                var r = reserva.Created ? await sender.Send(reserva.Conversation, reserva.Message, ct) : new SendResult(reserva.Message.Status);
+                SendResult r;
+                // Sem resposta do provedor, a mensagem pode ter saído: fica "sem confirmação" (ConfirmacaoDoEnvio), e não presa em "enviando".
+                try { r = reserva.Created ? await sender.Send(reserva.Conversation, reserva.Message, ct) : new SendResult(reserva.Message.Status); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { r = new("uncertain", "O provedor não confirmou o envio a tempo."); }
                 if (reserva.Created) store.Complete(s.ConversationId, s.Id, r);
                 store.FecharAgendamento(s.ConversationId, s.Id, s.Id, r.Status == "failed" ? r.Error ?? "o provedor recusou" : null);
                 enviados++;

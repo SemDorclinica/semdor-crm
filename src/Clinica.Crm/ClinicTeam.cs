@@ -29,7 +29,9 @@ public sealed class ClinicTeamWorker(Settings settings, IServiceScopeFactory sco
             settings.ReplaceAgents(Agentes(team));
             return true;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        // TEMPO ESGOTADO NÃO É DESLIGAMENTO (23/12/2026): o prazo do HttpClient chega como TaskCanceledException. Sem o
+        // "!ct.IsCancellationRequested", ela escapava daqui e o .NET encerrava o CRM inteiro — 26 vezes em dezembro.
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             log.LogWarning("Equipe do CRM não atualizada (fica a última lista): {Motivo}", ex.Message);
             return false;
