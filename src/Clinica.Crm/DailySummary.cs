@@ -102,7 +102,7 @@ public sealed class DailySummaryWorker(IConfiguration configuration, Store store
                 enviados++;
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // A direção vê o atraso na Mesa ("o último resumo chegou em …"); aqui fica o motivo.
             log.LogWarning("Resumo diário não enviado à clínica: {Motivo}", ex.Message);
