@@ -15,11 +15,10 @@ public sealed partial class Store {
             learning.Audit.Add(new(learning.UpdatedAt, "system", "Coleta de aprendizado suspensa; registros anteriores preservados"));
             FlowPut(db, "ai-learning-config", "main", learning);
         }
-        foreach (var c in All(db)) {
-            CancelAi(db, c);
-            if (c.AttendanceMode == "ai" && !c.Closed) {
-                HandoffAi(db, c, "Atendimento de IA suspenso; continuidade pela recepção", false); Save(db, c);
-            }
+        var conversas = All(db);
+        CancelAi(db, conversas.Select(c => c.Id).ToHashSet());
+        foreach (var c in conversas.Where(c => c.AttendanceMode == "ai" && !c.Closed)) {
+            HandoffAi(db, c, "Atendimento de IA suspenso; continuidade pela recepção", false); Save(db, c);
         }
         return true;
     });

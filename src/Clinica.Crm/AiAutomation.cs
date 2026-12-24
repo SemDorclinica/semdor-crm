@@ -17,11 +17,14 @@ public sealed partial class Store
 {
     public static Message? LatestPatient(Conversation c) => c.Messages.Where(m => m.Direction == "in").OrderBy(m => m.At).LastOrDefault();
     public List<AiJob> AiJobs() { using var db = Open(); return AiItems<AiJob>(db, "ai-job"); }
-    static void CancelAi(SqliteConnection db, Conversation c) {
-        foreach (var job in AiItems<AiJob>(db, "ai-job").Where(j => j.ConversationId == c.Id && j.State is "queued" or "processing")) {
+    static void CancelAi(SqliteConnection db, Conversation c) => CancelAi(db, new HashSet<string> { c.Id });
+    /// <summary>Cancela o que a IA tinha na fila destas conversas, lendo a fila UMA vez. Quem cancela em muitas conversas passa
+    /// todas juntas: chamado uma por uma na partida, relia a fila inteira a cada conversa (198 s em 23/12/2026).</summary>
+    static void CancelAi(SqliteConnection db, IReadOnlySet<string> conversas) {
+        foreach (var job in AiItems<AiJob>(db, "ai-job").Where(j => conversas.Contains(j.ConversationId) && j.State is "queued" or "processing")) {
             job.State = "skipped"; FlowPut(db, "ai-job", job.Id, job);
         }
-        foreach (var job in FlowJobs(db).Where(j => j.ConversationId == c.Id && j.Kind == "ai-reply" && j.State is "queued" or "processing")) {
+        foreach (var job in FlowJobs(db).Where(j => conversas.Contains(j.ConversationId) && j.Kind == "ai-reply" && j.State is "queued" or "processing")) {
             job.State = "skipped"; job.Description = "Nova mensagem ou controle humano invalidou a resposta"; FlowPut(db, "flowjob", job.Id, job);
         }
     }
